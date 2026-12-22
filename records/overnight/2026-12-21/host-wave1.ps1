@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Wave 1 host tests, one at a time, portable OBS only. Results go to <out>\results.txt.
+# -Only names a subset (for a re-run after a fix).
+param([string[]]$Only = @(), [string]$Out = 'D:\Dev\Hobby\MilkDOBS\hosts\night-runs\w1')
+$root = 'D:\Dev\Hobby\MilkDOBS'
+$obs = "$root\hosts\obs-33.0.3-m3"
+$h = "$root\obs\tests\host"
+$click = "$root\hosts\m3-runs\click-128.wav"
+$clap = "$root\hosts\m3-runs\clap-ref.mkv"
+$pack = 'D:\Dev\Hobby\MilkDAWp2\build-release-win\content\Presets\Cream of the Crop' # read only
+$ff = "$root\hosts\template-stock\.deps\obs-deps-2025-07-11-x64\bin\ffmpeg.exe"
+$dll = "$root\hosts\projectm\569b46e\bin\projectM-4.dll"
+New-Item -ItemType Directory -Force $Out | Out-Null
+$results = Join-Path $Out 'results.txt'
+$tone = "$Out\tone-997.wav"
+if (-not (Test-Path $tone)) { & $ff -v error -y -f lavfi -i 'sine=frequency=997:sample_rate=48000:duration=600' -ac 2 $tone }
+
+function Note([string]$text) { $text | Tee-Object -FilePath $results -Append | Write-Host }
+function Run($script, $name, [hashtable]$more = @{}) {
+  $a = @{ Obs = $obs; Script = "$h\$script"; Presets = $pack; Wav = $click; Out = "$Out\$name" } + $more
+  New-Item -ItemType Directory -Force "$Out\$name" | Out-Null
+  $r = & "$h\run-portable.ps1" @a
+  Note ("  run {0}: clean={1} exit={2} {3}s log={4}" -f $name, $r.exited_cleanly, $r.exit_code, $r.seconds, $r.log)
+}
+function Log($name) { (Get-ChildItem "$Out\$name\obs-*.log" | Sort-Object Name | Select-Object -Last 1).FullName }
+function Judge($what, [string[]]$pyArgs) {
+  $text = & python -I @pyArgs 2>&1 | Out-String
+  Note "  judge $what exit=$LASTEXITCODE`n$text"
+}
+function Grep($name, $pattern, $max = 40) {
+  Select-String -Path (Log $name) -Pattern $pattern | Select-Object -First $max | ForEach-Object { Note ('  ' + $_.Line) }
+}
+function Test($id, [scriptblock]$body) {
+  if ($Only.Count -and $Only -notcontains $id) { return }
+  if (Get-Process obs64 -ErrorAction SilentlyContinue) { Note "== $id SKIPPED: an obs64 is already running"; return }
+  Note "== $id  $(Get-Date -Format HH:mm:ss)"
+  try { & $body } catch { Note "  ERROR: $_" }
+}
+
+Test 't10' {
+  Run t10-mute.txt t10m @{SecondWav = $tone }; Judge t10-mute @("$h\summarize-host.py", 't10-mute', (Log t10m))
+  Run t10-two-sources.txt t10t @{SecondWav = $tone }; Judge t10-two @("$h\summarize-host.py", 't10-two', (Log t10t))
+}
+Test 't11' {
+  Run t11-audio-source.txt t11a; Judge t11-audio @("$h\summarize-host.py", 't11-audio', (Log t11a))
+  Run t11-collection.txt t11c; Run t50-reopen.txt t11r @{KeepCollection = $true }
+  Judge t11-collection @("$h\summarize-host.py", 't11-collection', (Log t11c), (Log t11r))
+}
+Test 't34' {
+  Run m5-crossfade-levels.txt t34l @{Presets = "$h\presets\steady"; SecondWav = $click; TimeoutSeconds = 180 }
+  Grep t34l 'picture_level=|leader clock'
+  Run m6-crossfade.txt t34p @{Presets = "$h\presets\steady"; TimeoutSeconds = 180 }
+  Grep t34p 'picture_level=|screenshot|Saved'
+  Run m5-look-targets.txt look @{TimeoutSeconds = 180 }
+  Grep look 'could not|screenshot|Saved'
+}
+Test 't40' {
+  $wsOut = "$Out\ws"
+  $text = & python -I "$h\ws-client.py" run --obs $obs --presets $pack --wav $click --out $wsOut 2>&1 | Out-String
+  Note "  ws-client exit=$LASTEXITCODE`n$text"
+  $env:MILKDOBS_TEST_NO_WEBSOCKET = '1'
+  Run quit-only.txt nows
+  Remove-Item env:MILKDOBS_TEST_NO_WEBSOCKET
+  Grep nows 'obs-websocket is not available|vendor .milkdobs'
+}
+Test 't42' {
+  $dir = "$obs\config\obs-studio\plugin_config\milkdobs"
+  $cfg = "$dir\controller.json"
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  $old = if (Test-Path $cfg) { Get-Content -Raw $cfg }
+  '{"osc_enabled": true, "osc_port": 9010}' | Set-Content -Encoding utf8NoBOM $cfg
+  $since = Get-Date
+  $sender = Start-Job -ScriptBlock {
+    param($logs, $since, $py)
+    $end = $since.AddSeconds(150)
+    while ((Get-Date) -lt $end) {
+      $log = Get-ChildItem $logs -ErrorAction SilentlyContinue | Where-Object LastWriteTime -gt $since | Sort-Object LastWriteTime | Select-Object -Last 1
+      if ($log -and (Select-String -Path $log.FullName -Pattern 'test: stats' -Quiet)) { python -I $py 9010; return "sent, exit=$LASTEXITCODE" }
+      Start-Sleep -Milliseconds 500
+    }
+    'never sent: no stats line'
+  } -ArgumentList "$obs\config\obs-studio\logs", $since, "$h\send-osc.py"
+  try { Run m5-osc.txt osc @{SecondWav = $click } }
+  finally {
+    $sender | Wait-Job -Timeout 60 | Out-Null; Note "  sender: $($sender | Receive-Job)"; $sender | Remove-Job -Force
+    if ($null -ne $old) { Set-Content -NoNewline $cfg $old } else { Remove-Item $cfg }
+  }
+  Grep osc 'test: stats|test: master|\[milkdobs\].*(OSC|osc)' 60
+}
+Test 't37' {
+  Run m5-master.txt master @{SecondWav = $tone }; Grep master 'test: master'
+  Run m5-leader.txt leader @{SecondWav = $tone; Settings = @{quantize = 'beat' } }; Grep leader 'error_frames|leader'
+}
+Test 't50' {
+  Run t50-save3.txt t50a @{Sources = 3 }; Run t50-reopen3.txt t50b @{Sources = 3; KeepCollection = $true }
+  Judge t50 @("$h\summarize-host.py", 't50', (Log t50a), (Log t50b))
+  Run t51-duplicate.txt t51; Judge t51 @("$h\summarize-host.py", 't51', (Log t51))
+}
+Test 't52' {
+  foreach ($v in 'v0-unversioned', 'v1', 'v2') {
+    $f = "$root\tests\fixtures\collections\$v.json"
+    Run t52-load.txt "t52-$v" @{CollectionFile = $f }; Judge "t52-$v" @("$h\summarize-host.py", 't52', (Log "t52-$v"), $f)
+  }
+}
+Test 't15' {
+  foreach ($ms in 100, 0) {
+    Run t15-clap.txt "t15-$ms" @{Wav = $clap; Presets = "$h\presets\clap"; Clap = $true; SyncOffsetMs = $ms }
+    $mkv = (Get-ChildItem "$obs\captures\*.mkv" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+    Judge "t15 offset $ms" @("$h\summarize-t15.py", 'read', $ff, $mkv, '128', "$ms")
+  }
+}
+Test 't25' {
+  New-Item -ItemType Directory -Force "$Out\t25-ref" | Out-Null
+  & "$root\build-night-release\tools\mdo-bench\mdo-bench.exe" --mode shots --projectm $dll --presets "$h\presets\colour" `
+    --solo-preset "$h\presets\colour\quadrants.milk" --wav $click --out "$Out\t25-ref" 2>&1 | Select-Object -Last 3 | ForEach-Object { Note "  $_" }
+  Run t25-colour.txt t25 @{Presets = "$h\presets\colour"; Settings = @{quality = 100 } }
+  $png = (Get-ChildItem "$obs\captures\*.png" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+  Judge t25 @("$h\summarize-host.py", 't25', $png, "$Out\t25-ref\f240.ppm")
+}
+Test 't65' {
+  Run t65-resources.txt t65 @{TimeoutSeconds = 600 }; Judge t65 @("$h\summarize-host.py", 't65', (Log t65))
+}
+Test 'dockstorm' {
+  Run m6-dock-storm.txt dockstorm @{ExtraEnv = @{MILKDOBS_TEST_SEED = '20261221' } }
+  Judge dockstorm @("$h\summarize-t20.py", (Log dockstorm))
+}
+Test 't21' {
+  Run t21-three.txt t21 @{Sources = 3; TimeoutSeconds = 400 }; Run t21-baseline.txt t21b @{NoVisualizer = $true; TimeoutSeconds = 400 }
+  Judge t21 @("$h\summarize-host.py", 't21', (Log t21), (Log t21b))
+}
+Test 't14' {
+  Run t14-auto.txt t14 @{TimeoutSeconds = 800; Settings = @{auto_mode = 'beat'; interval_bars = 8; jitter_pct = 0; quantize = 'bar' } }
+  Judge t14 @("$h\summarize-t14.py", (Log t14))
+}
+Note "== done $(Get-Date -Format HH:mm:ss)"
