@@ -265,6 +265,12 @@ bool readArgs(Verb verb, const std::vector<Arg>& args, Args& out) {
     out.toggle = textOf(args[0]) == "add" ? Toggle::On : Toggle::Off;
     out.text = textOf(args[1]);
     return !out.text.empty();
+  case Verb::Follow: {
+    out.text = args.empty() ? std::string{} : textOf(args[0]);
+    out.number = args.size() > 1 ? numberOf(args[1]).value_or(-1.0) : 0.0; // -1: the bus refuses it
+    return !out.text.empty();
+  }
+  case Verb::Link:
   case Verb::Rate:
   case Verb::Crossfade:
   case Verb::TempoScale: {
