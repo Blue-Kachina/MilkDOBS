@@ -83,9 +83,51 @@ Runtime::Runtime() {
     }
   };
   bus_ = std::make_unique<core::ControlBus>(boundary, sink);
+  follow_ = std::make_unique<FollowDriver>(*bus_, [this](std::int64_t aheadNs) -> std::optional<std::uint64_t> {
+    const core::MasterSnapshot s = masterSnapshot(static_cast<std::int64_t>(os_gettime_ns()) + aheadNs);
+    return s.beat ? std::optional<std::uint64_t>(s.bar) : std::nullopt;
+  });
+  followSubscription_ = bus_->subscribe([this](const core::Event& event) {
+    if (follow_->onEvent(event)) {
+      {
+        const std::lock_guard lock(followMutex_);
+        followWake_ = true;
+      }
+      followCv_.notify_one();
+    }
+  });
+  followThread_ = std::thread([this] { followMain(); });
+}
+
+void Runtime::followMain() {
+  constexpr auto kTick = std::chrono::milliseconds(20); // well inside a beat at any tempo
+  bool waiting = false;
+  std::unique_lock lock(followMutex_);
+  const auto woken = [this] { return followWake_ || followStop_; };
+  while (!followStop_) {
+    if (waiting) {
+      followCv_.wait_for(lock, kTick, woken);
+    } else {
+      followCv_.wait(lock, woken);
+    }
+    if (followStop_) {
+      break;
+    }
+    followWake_ = false;
+    lock.unlock();
+    waiting = follow_->step();
+    lock.lock();
+  }
 }
 
 Runtime::~Runtime() {
+  bus_->unsubscribe(followSubscription_);
+  {
+    const std::lock_guard lock(followMutex_);
+    followStop_ = true;
+  }
+  followCv_.notify_all();
+  followThread_.join(); // it only ever waits on followCv_
   {
     const std::lock_guard lock(mutex_);
     stopping_ = true;

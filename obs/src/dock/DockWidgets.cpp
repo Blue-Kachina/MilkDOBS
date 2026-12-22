@@ -87,7 +87,7 @@ QPushButton* makeButton(QWidget* parent, const QString& objectName, const QStrin
   button->setAutoDefault(false); // Enter is TAKE ALL, not "press the focused button"
   button->setFocusPolicy(Qt::TabFocus);
   // The themes pad buttons for dialogs; six of them have to fit in 400 px.
-  button->setStyleSheet(QStringLiteral("padding-left: 4px; padding-right: 4px; min-width: 20px;"));
+  button->setStyleSheet(QStringLiteral("QPushButton { padding-left: 4px; padding-right: 4px; min-width: 20px; }"));
   return button;
 }
 

@@ -122,7 +122,7 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
   level_->setOrientation(Qt::Vertical);
   level_->setRange(0, kSteps);
   level_->setTextVisible(false);
-  level_->setFixedSize(6, kPictureHeight);
+  level_->setFixedSize(8, kPictureHeight);
   level_->setAccessibleName(rack_.t("Level"));
   level_->setToolTip(rack_.t("Level"));
   body->addWidget(pictureBox_, 0, Qt::AlignTop);

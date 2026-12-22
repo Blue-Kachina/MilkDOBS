@@ -89,7 +89,19 @@ void saveMaster(obs_data_t* mine) {
   obs_data_set_double(mine, "crossfade", master.crossfade);
   obs_data_t* groups = obs_data_create();
   obs_data_t* positions = obs_data_create();
+  obs_data_t* links = obs_data_create();
+  obs_data_t* follows = obs_data_create();
   for (const auto& strip : bus.strips()) {
+    if (strip.link != 0) {
+      obs_data_set_int(links, strip.id.c_str(), strip.link);
+    }
+    if (!strip.follow.empty()) {
+      obs_data_t* follow = obs_data_create();
+      obs_data_set_string(follow, "source", strip.follow.c_str());
+      obs_data_set_int(follow, "bars", strip.followOffsetBars);
+      obs_data_set_obj(follows, strip.id.c_str(), follow);
+      obs_data_release(follow);
+    }
     obs_data_set_int(positions, strip.id.c_str(), strip.position);
     if (strip.group != core::CrossfadeGroup::None) {
       obs_data_set_string(groups, strip.id.c_str(), std::string(core::crossfadeGroupName(strip.group)).c_str());
@@ -97,11 +109,40 @@ void saveMaster(obs_data_t* mine) {
   }
   obs_data_set_obj(mine, "groups", groups);
   obs_data_set_obj(mine, "positions", positions);
+  obs_data_set_obj(mine, "links", links);
+  obs_data_set_obj(mine, "follows", follows);
+  obs_data_release(follows);
+  obs_data_release(links);
   obs_data_release(positions);
   obs_data_release(groups);
   if (const auto leader = bus.leaderClock()) {
     obs_data_set_string(mine, "leader", leader->empty() ? "tap" : leader->c_str());
   }
+}
+
+/// Links and follows, by source UUID. Everyone is first let go, so that no saved order can look like a loop.
+void loadLinks(obs_data_t* mine) {
+  const auto strips = Runtime::instance().bus().strips();
+  obs_data_t* links = mine != nullptr ? obs_data_get_obj(mine, "links") : nullptr;
+  obs_data_t* follows = mine != nullptr ? obs_data_get_obj(mine, "follows") : nullptr;
+  for (const auto& strip : strips) {
+    submit(core::Verb::Follow, core::TargetStrip{strip.id}, "none");
+    const long long link = links != nullptr ? obs_data_get_int(links, strip.id.c_str()) : 0;
+    submit(core::Verb::Link, core::TargetStrip{strip.id}, {},
+           static_cast<double>(link > 0 && link <= core::kMaxLink ? link : 0));
+  }
+  for (const auto& strip : strips) {
+    if (obs_data_t* follow = follows != nullptr ? obs_data_get_obj(follows, strip.id.c_str()) : nullptr) {
+      const std::string source = obs_data_get_string(follow, "source");
+      const long long bars = obs_data_get_int(follow, "bars");
+      if (!source.empty() && bars >= 0 && bars <= core::kMaxFollowOffsetBars) { // a gone source is refused
+        submit(core::Verb::Follow, core::TargetStrip{strip.id}, source, static_cast<double>(bars));
+      }
+      obs_data_release(follow);
+    }
+  }
+  obs_data_release(follows);
+  obs_data_release(links);
 }
 
 /// `mine` is null for a collection that has never been saved with MilkDOBS loaded: everything is the default.
@@ -123,6 +164,7 @@ void loadMaster(obs_data_t* mine) {
     submit(core::Verb::Group, core::TargetStrip{strip.id}, group.empty() ? "none" : group);
   }
   obs_data_release(groups);
+  loadLinks(mine);
   const bool haveFade = mine != nullptr && obs_data_has_user_value(mine, "crossfade");
   submit(core::Verb::Crossfade, core::TargetAll{}, {}, haveFade ? obs_data_get_double(mine, "crossfade") : 0.5);
   const std::string leader = mine != nullptr ? obs_data_get_string(mine, "leader") : "";

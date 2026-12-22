@@ -296,6 +296,7 @@ void RackWidget::buildMaster(QVBoxLayout* into) {
   reachProgram_ = button(timing, "reach.program", t("OnAir"), t("OnAir"), core::RackAction::ReachOnAir, true);
   auto* more = makeButton(this, QStringLiteral("master.more"), QStringLiteral("\u22EF"), t("Menu"));
   more->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  more->setStyleSheet(more->styleSheet() + QStringLiteral(" QPushButton::menu-indicator { width: 0px; }"));
   buildMenu(more);
   more->setMenu(menu_);
   timing->addWidget(more);
