@@ -1,29 +1,34 @@
-# review (wave 2: m7-interop, m6-model, m10-package)
+# review (wave 3: m6-display, m6-rack, m6-library)
 State: ready
-Updated: 2026-12-22 00:38   Reviewed: cf16506, 8a195bb, 920e7f8 against overnight/main a1fbcef
-Next action: orchestrator merges m7-interop. m6-model and m10-package each need the one small fix below, then merge.
-(Wave 1's review said: merge m5-picture, m5-remote, host-tests; it is replaced by this file.)
+Updated: 2026-12-22 01:45   Reviewed: 6d71d32, bd508fa, 2a6890d against overnight/main 8f59f16
+Next action: orchestrator merges all three (display, rack, library), resolves the list conflicts below, does the two wirings, builds, stages, runs the host tests.
+(Waves 1 and 2: their branches are merged; this file replaces those reviews.)
 ## Verdict
-- m7-interop: merge. No blocking finding.
-- m6-model: do not merge yet. One blocking finding, a one-line fix plus a test.
-- m10-package: do not merge yet. One blocking finding, in the user guide only.
-## Blocking
-1. m6-model core/src/ControlBus.cpp:353: updateStrip() writes `strip.link = info.link`. Runtime::setStripTiming
-   (obs/src/Runtime.cpp:269-275) copies the strip, then calls updateStrip. The new `link` verb changes link in between on another
-   thread, so an accepted link is silently undone. Reproduced on the bus in scratch: 52 to 60 of 20000 links lost while another thread
-   kept updating quantize (rare in real use). Fix: updateStrip leaves link alone, as it does follow; add a contention test.
-2. m10-package docs/12-operations.md:67: the obs-websocket example sends `"verb": "next"`. There is no such verb (parseVerb knows
-   `cue_next`), so the reply is rejected, unknown_verb. `next` exists only as an OSC address and a hotkey name.
-   Fix: `cue_next`, and say that a `take` must follow for it to be seen.
+- m6-display: merge. m6-rack: merge. m6-library: merge. No blocking finding. None of it has run in OBS: implemented, not qualified.
+## Merge conflicts (text only: keep both sides)
+- obs/CMakeLists.txt, each pair: sources of milkdobs_obs_logic, sources of milkdobs_obs_tests, and the Qt block (keep
+  milkdobs_dock_widgets and its link, add the four LibraryDock files, keep both test blocks, each with its own endif()).
+- obs/src/VisualizerSource.cpp, display with library: two neighbouring #include lines.
+## Still to wire after the merge
+1. Nothing calls setLibrarySelection() or setLibraryCursorStrip(). With two or more sources a cue from the library answers "NoTarget"
+   (drag and drop is not affected). Rack offers selectedStrips(): use it in cue() of LibraryDock.cpp.
+2. Nothing calls createCuePreview(): the open row has no cue picture, and cue_previews stays 0, so "<= 1" proves nothing yet.
+## Minor
+- display: video_render copies 1 MB per sampling deck and maps a staging surface without a "not ready" check. That is docs/09's design,
+  but it can wait on an overloaded GPU. Watch the video_render p99 in m6-texture.txt.
+- display: cue preview runs at full size, docs/04 says <= 480p. T35 has to decide.
+- display: repeats are no longer counted while OBS does not show the strip. Correct for thumbnails; shown strips count as before.
+- rack: a dock image from grab() cannot show the obs_display pictures. Judge thumbnails by displays= and display_frames=.
+- library: destroyLibraryDock() does not remove its frontend event callback (ControllerDock does). Harmless at normal exit.
+- library: kPresetMimeType is defined in RackWidget.h and in LibraryDock.Widget.h. A file that includes both will not compile.
+- library: the radio buttons, search box and tabs have no 28 px minimum height (docs/06 "Accessibility").
 ## Commands run and results
-- git merge-tree: the three merge with overnight/main and with each other without conflict. My first pass left a few unreferenced
-  objects in the repository's object store; no branch, index or worktree changed. The merged tree itself is in scratch.
-- build.ps1 on the merged tree in scratch: Release with the OBS module 449/449, Debug 429/429, none skipped.
-- [interop] tests of the merged Release build, 5 more runs: all passed. summarize-host.py selftest (m7): ok.
-- libobs 31.1.1 source: a new GS_SHARED_KM_TEX texture is locked by its creator, as m7 assumes; acquire returns at once at 0 ms.
-- m10: SHA256SUMS matches the zip and the installer; the contents list matches the claim. Installer not run.
+- Trial merge of all three in a scratch clone, then build.ps1 there: Release with OBS module and Qt 470/470; Debug 436/436.
+- library_dock_timing on that build with the real 9,795-preset pack: scan 27 ms, first show 8 ms, worst step 5.8 ms, update 8.2 ms.
+- 50 repeats of four store and follow tests, 10 repeats of [texture-input]: all passed. dock_widgets: 14 cases passed.
+- Looked at two of the rack's saved images (open row, states): complete and legible.
+- `git merge-tree --write-tree` in the m6-display worktree left a few unreferenced objects in the repository's object store. No branch,
+  index or worktree changed.
 ## Not verified
-- Nothing was run in OBS. m7's `share` and `read` faults and all libobs calls are reviewed by reading only.
-- release.yml and Get-ObsSdk.ps1: read only, never run. T70 and the loading half of T71: not run.
-- The package was built from the m10 branch alone: build it again from the merged tree (m7 makes the module import d3d11 and dxgi;
-  both are on the allow list).
+- libobs and Qt native-window behaviour (display create/destroy, clipping in the scroll area, floating docks, source activation) was
+  reviewed by reading only, partly from memory of libobs. No OBS was started.
