@@ -1,0 +1,19 @@
+# A short stand-in for T80 while iterating (docs/11): 15 minutes of what made the first soak repeat. It does not qualify T80.
+# Run with -Sources 3 -Settings @{auto_mode='hybrid';selection='shuffle'} -TimeoutSeconds 1200 and a small preset folder
+# of the ones that were on screen then. Judge with summarize-t20.py.
+wait_live 90000
+dock show
+wait 3000
+record start
+wait 60000
+obsstats storm-begin
+resources begin
+stats
+wait 900000
+resources end
+stats
+obsstats storm-end
+wait 1500
+record stop
+wait 2000
+quit
