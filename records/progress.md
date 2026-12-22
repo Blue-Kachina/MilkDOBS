@@ -760,6 +760,8 @@ No fix attempt was made for T21: the choice between a larger budget and dropping
 
 On the final build (`hosts/night-runs/w3/`): **T20 full storm PASS** (503 takes, 0 counted, lagged 0); T24, T25 (both paths), T40, T41, T50, T51 and the 25-take dock storm pass. `m6-rack`, `m6-rack-reopen`, `m6-dock`, `m6-library` run clean; thumbnail counters match the rows shown; texture input captures only while sampled (orientation not proven: the frame was a white flash). **T80 soak: FAIL** (`hosts/night-runs/soak/`, 3 sources, hybrid + shuffle, 2 h): 674 repeats after minute 10 (334 not excused by the T20 rule), private memory +8 % worst, video memory +2.9 % worst, handles flat, lagged 0. **Soak fix (`5df231c`, reviewed):** a deck skipped a tick before polling whether the GPU had finished. 15-minute reproduction, old vs fixed build: 1381 -> 507 repeats, counted 70 -> 6 (still not 0); T20 full storm after it: 0 counted, 503 takes. ctest 472/472. Morning report: [MORNING.md](overnight/2026-12-21/MORNING.md).
 
+**T80 re-run on `5df231c`** (`hosts/night-runs/soak2/`, `host-wave1.ps1 -Only t80`): **still FAIL**. 980 repeats after minute 10, 917 not excused by the T20 rule, 893 of those in one ~27 s burst at +6182 s (takes 216-217), past the frame trace capacity; 24 elsewhere (first run: 334). Private memory 2096 -> 2171 MB (worst +4.6 %), video memory 625 -> 632 MB (worst +2.0 %), handles flat, lagged 0, clean exit. No further fix attempted. Next: time takes 216-217 alone, raise `traceCapacity`, find the memory growth.
+
 ---
 
 ### Add an entry for each implementation session

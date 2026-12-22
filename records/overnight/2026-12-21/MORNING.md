@@ -20,9 +20,20 @@ ctest 470/470 Release on the final merged tree. Debug was not run on the final m
 
 | What | Figures | Your call |
 |---|---|---|
-| **T80 soak, 2 h, 3 sources, auto hybrid + shuffle** | 674 repeats after minute 10 (T20 rule would still count 334); private memory 2047 -> 2169 MB (worst +8 %, limit 2 %); video memory 615 -> 617 MB (worst +2.9 %); handles flat, lagged 0, 0 errors, clean exit | Cause found and fixed, partly (below). Re-run on the fixed build in progress (due ~07:25). |
+| **T80 soak, 2 h, 3 sources, auto hybrid + shuffle** | 674 repeats after minute 10 (T20 rule would still count 334); private memory 2047 -> 2169 MB (worst +8 %, limit 2 %); video memory 615 -> 617 MB (worst +2.9 %); handles flat, lagged 0, 0 errors, clean exit | Cause found and fixed, partly (below). **Re-run on the fixed build: still FAIL** (next table). |
 | **T21 zero-copy** | `video_render` p99 222-1058 us, limit 100; 4 counted repeats | Raise the budget, or drop the keyed mutex. Readback stays the default (D33). |
 | `video_render` budget on readback | p99 2.2-3.2 ms with three sources, limit 1 ms | Older than tonight; not changed. |
+
+**T80 re-run on the fixed build** (`hosts/night-runs/soak2/`, 05:13-07:13):
+
+| Measure | First run | Fixed build | Limit |
+|---|---|---|---|
+| Repeats after minute 10 | 674 | 980 | 0 |
+| Not excused by the T20 rule | 334 | 917 | 0 |
+| Private memory, worst | +8 % | +4.6 % (2096 -> 2171 MB) | 2 % |
+| Video memory, worst | +2.9 % | +2.0 % (625 -> 632 MB), still marked FAIL | 2 % |
+
+Handles flat, lagged 0, 0 errors, clean exit. 893 of the 917 came in one burst of about 27 s (+6182 to +6209 s, takes 216-217), 789 of them after take 217, `TonyMilkdrop - Tricolors [Flexi - gettogether + techstyle] --- Isosceles edit.milk`. The other 24 are spread over the run, against 334 the first time. The burst is past the point where the frame trace fills, so whether it was a heavy preset cannot be told from this log. Next: load takes 216-217 alone and time them, and raise `traceCapacity` so a 2-hour run can be classified.
 
 **Soak fix (`5df231c`, reviewed):** a deck skipped a tick before polling whether the GPU had finished. 15-minute reproduction, old vs fixed build: 1381 -> 507 repeats, counted 70 -> 6 (still not 0); T20 full storm after it: 0 counted, 503 takes. ctest 472/472. Memory: private memory still rose about 0.9 MB/min after minute 40; leak or cache not known. The frame trace fills at ~80 minutes (`traceCapacity`), so later repeats cannot be classified.
 
