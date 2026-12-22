@@ -350,7 +350,6 @@ bool ControlBus::updateStrip(const StripInfo& info) {
   const std::lock_guard lock(mutex_);
   for (auto& strip : strips_) {
     if (strip.id == info.id) {
-      strip.link = info.link;
       strip.followLeader = info.followLeader;
       strip.defaultQuantize = info.defaultQuantize;
       return true;

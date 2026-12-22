@@ -211,7 +211,7 @@ enum class CrossfadeGroup : std::uint8_t { None, A, B }; ///< Persisted by name:
 struct StripInfo {
   StripId id;
   std::uint32_t position = 0;  ///< 1-based slot. Hotkeys and OSC follow this, not the UUID.
-  std::uint32_t link = 0;      ///< 0: not linked.
+  std::uint32_t link = 0;      ///< 0: not linked. Set by `link`, never by updateStrip().
   bool followLeader = false;
   Quantize defaultQuantize = Quantize::Bar;
   // The bus owns what follows, so that one toggle on several strips is resolved once, under its lock (docs/07).
@@ -327,7 +327,9 @@ public:
   // Strip registry. Each emits its event.
   bool addStrip(const StripInfo& info, Origin origin = Origin::Auto);
   bool removeStrip(const StripId& id, Origin origin = Origin::Auto);
-  bool updateStrip(const StripInfo& info); ///< Link, follow and default-quantize changes only (no event).
+  /// The settings the host owns: `followLeader` and `defaultQuantize`, nothing else (no event). `info` may be an old
+  /// copy, so what commands set (link, follow and the rest) is left alone.
+  bool updateStrip(const StripInfo& info);
   [[nodiscard]] std::vector<StripInfo> strips() const;
   /// A strip's worker reports state the bus cannot know (panic stopping a fade, `selection` changed in the
   /// properties). `appliedOrder` is the last command the strip had applied; if a newer one is already on its way

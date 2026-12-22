@@ -904,3 +904,58 @@ TEST_CASE("follow records the strip to copy and its bar offset, and never makes 
   REQUIRE(rig.bus.updateStrip(stale));
   CHECK(info(2).follow == "uuid-2");
 }
+
+TEST_CASE("a host's settings re-read with an old copy of the strip does not undo a link", "[core][controlbus][t33]") {
+  Rig rig;
+  rig.addStrips(1);
+  StripInfo copy = rig.bus.strips().at(0); // the host copies the strip, then a link command gets in first
+  Command link = make(TargetStrip{"uuid-1"}, Verb::Link);
+  link.args.number = 2;
+  REQUIRE(rig.bus.submit(link).outcome == Outcome::Accepted);
+
+  copy.defaultQuantize = Quantize::Beat;
+  copy.followLeader = true;
+  REQUIRE(rig.bus.updateStrip(copy));
+
+  const StripInfo now = rig.bus.strips().at(0);
+  CHECK(now.link == 2);
+  CHECK(now.defaultQuantize == Quantize::Beat); // what the host does own is still applied
+  CHECK(now.followLeader);
+}
+
+TEST_CASE("contention: settings re-reads never lose a link command", "[core][controlbus][t33][threads]") {
+  constexpr int kLinks = 20000;
+  Rig rig;
+  rig.addStrips(1);
+  std::atomic<bool> stop{false};
+  std::atomic<std::uint64_t> rounds{0};
+  std::thread host([&] { // as Runtime::setStripTiming: copy, change the settings, hand the copy back
+    bool beat = false;
+    while (!stop.load()) {
+      StripInfo info = rig.bus.strips().at(0);
+      beat = !beat;
+      info.defaultQuantize = beat ? Quantize::Beat : Quantize::Bar;
+      rig.bus.updateStrip(info);
+      rounds.fetch_add(1);
+    }
+  });
+
+  int lost = 0;
+  Command link = make(TargetStrip{"uuid-1"}, Verb::Link);
+  for (int i = 0; i < kLinks; ++i) {
+    const std::uint32_t wanted = 1U + static_cast<std::uint32_t>(i) % kMaxLink;
+    link.args.number = wanted;
+    if (rig.bus.submit(link).outcome != Outcome::Accepted) {
+      ++lost;
+      continue;
+    }
+    // Two more rounds: any copy taken before the command has been written back by now.
+    for (const std::uint64_t from = rounds.load(); rounds.load() < from + 2;) {
+      std::this_thread::yield();
+    }
+    lost += rig.bus.strips().at(0).link != wanted ? 1 : 0;
+  }
+  stop.store(true);
+  host.join();
+  CHECK(lost == 0);
+}
