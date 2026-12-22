@@ -6,7 +6,7 @@ All waves of [the plan](PLAN.md) that could run did. Everything is on `overnight
 
 ## Works, and was seen working in the portable OBS 33.0.3
 
-- **T20 full storm on the final build:** 503 takes, 0 counted repeats (42 CPU-heavy, 9 GPU-heavy), 0 lagged, 0 skipped. Slack 1.
+- **T20 full storm on the final build (again after the soak fix: 0 counted):** 503 takes, 0 counted repeats (42 CPU-heavy, 9 GPU-heavy), 0 lagged, 0 skipped. Slack 1.
 - Remote control: websocket and OSC (T40, T41, T42). Master picture, crossfader levels (T34). Clock leader, hotkeys.
 - T10, T11, T14, T15 (the sync offset is not applied to capture timestamps), T24, T25, T50, T51, T52, T65.
 - Controller dock: rows, More panel, link, follow, reopen with the collection. Thumbnail counters match the rows shown, 0 when closed.
@@ -20,9 +20,11 @@ ctest 470/470 Release on the final merged tree. Debug was not run on the final m
 
 | What | Figures | Your call |
 |---|---|---|
-| **T80 soak, 2 h, 3 sources, auto hybrid + shuffle** | 674 repeats after minute 10 (T20 rule would still count 334); private memory 2047 -> 2169 MB (worst +8 %, limit 2 %); video memory 615 -> 617 MB (worst +2.9 %); handles flat, lagged 0, 0 errors, clean exit | One Opus diagnosis and fix attempt started after it (see STATE.md). No earlier soak to compare with. |
+| **T80 soak, 2 h, 3 sources, auto hybrid + shuffle** | 674 repeats after minute 10 (T20 rule would still count 334); private memory 2047 -> 2169 MB (worst +8 %, limit 2 %); video memory 615 -> 617 MB (worst +2.9 %); handles flat, lagged 0, 0 errors, clean exit | Cause found and fixed, partly (below). Re-run on the fixed build in progress (due ~07:25). |
 | **T21 zero-copy** | `video_render` p99 222-1058 us, limit 100; 4 counted repeats | Raise the budget, or drop the keyed mutex. Readback stays the default (D33). |
 | `video_render` budget on readback | p99 2.2-3.2 ms with three sources, limit 1 ms | Older than tonight; not changed. |
+
+**Soak fix (`5df231c`, reviewed):** a deck skipped a tick before polling whether the GPU had finished. 15-minute reproduction, old vs fixed build: 1381 -> 507 repeats, counted 70 -> 6 (still not 0); T20 full storm after it: 0 counted, 503 takes. ctest 472/472. Memory: private memory still rose about 0.9 MB/min after minute 40; leak or cache not known. The frame trace fills at ~80 minutes (`traceCapacity`), so later repeats cannot be classified.
 
 Found and fixed: the cued preset was lost after a restart (D31). T40 failed once on event order; the test now orders events by `seq` before the same strict comparison (cause inferred: obs-websocket sends from a thread pool). Reverse it if you disagree: `status/fix-w1.md`.
 
