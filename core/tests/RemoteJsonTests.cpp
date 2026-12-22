@@ -5,7 +5,9 @@
 // hotkeys and OSC give the same event stream. New in MilkDOBS.
 
 #include <algorithm>
+#include <fstream>
 #include <map>
+#include <sstream>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -590,4 +592,40 @@ TEST_CASE("websocket, hotkeys and OSC give the same event stream", "[core][remot
   CHECK(std::all_of(osc.events.begin(), osc.events.end(), [](const Event& e) {
     return e.origin == Origin::Osc;
   }));
+}
+
+TEST_CASE("the user guide's obs-websocket examples are accepted", "[core][remote][docs]") {
+  std::ifstream file(MILKDOBS_FIXTURES_DIR "/../docs/12-operations.md");
+  REQUIRE(file.is_open());
+  std::stringstream text;
+  text << file.rdbuf();
+  const std::string guide = text.str();
+
+  FakeHost host;
+  std::vector<std::string> verbs;
+  const std::string open = "```json\n";
+  for (auto at = guide.find(open); at != std::string::npos; at = guide.find(open, at)) {
+    at += open.size();
+    const auto end = guide.find("```", at);
+    REQUIRE(end != std::string::npos);
+    const auto block = parseJsonValue(std::string_view(guide).substr(at, end - at));
+    REQUIRE(block.has_value());
+    const JsonValue* vendor = block->find("vendorName");
+    if (vendor == nullptr) {
+      continue; // not a vendor request (the OSC settings file)
+    }
+    REQUIRE(vendor->text() != nullptr);
+    CHECK(*vendor->text() == kRemoteVendorName);
+    const JsonValue* type = block->find("requestType");
+    const JsonValue* data = block->find("requestData");
+    REQUIRE((type != nullptr && type->text() != nullptr && data != nullptr));
+    const std::string request = writeJson(*data);
+    INFO(request);
+    CHECK(textAt(host.ask(*type->text(), request.c_str()), "result") != "rejected");
+    if (const JsonValue* verb = data->find("verb"); verb != nullptr && verb->text() != nullptr) {
+      verbs.push_back(*verb->text());
+    }
+  }
+  // The guide shows how to change the preset on screen: cue one, then take it.
+  CHECK(verbs == std::vector<std::string>{"cue_next", "take"});
 }

@@ -62,9 +62,18 @@ The source's properties have **Prev**, **Next**, **Random** and **Back**.
 
 **obs-websocket** (Stream Deck and similar): send a `CallVendorRequest` with vendor name `milkdobs`. The requests and events are listed in [07](07-control-api.md).
 
+To show the next preset on the first visual, send two requests. `cue_next` only prepares the preset:
+
 ```json
 { "vendorName": "milkdobs", "requestType": "Command",
-  "requestData": { "target": { "position": 1 }, "verb": "next" } }
+  "requestData": { "target": { "position": 1 }, "verb": "cue_next" } }
+```
+
+Then `take` shows it:
+
+```json
+{ "vendorName": "milkdobs", "requestType": "Command",
+  "requestData": { "target": { "position": 1 }, "verb": "take" } }
 ```
 
 **OSC** (off by default): there is no settings window yet. Create `%APPDATA%\obs-studio\plugin_config\milkdobs\controller.json` and restart OBS:
