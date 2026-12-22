@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
+#include <utility>
 
 #include "logic/AdapterLogic.h"
 
@@ -243,15 +244,25 @@ std::uint32_t Runtime::addStrip(const std::string& uuid, std::shared_ptr<StripEn
 }
 
 core::ClockView Runtime::leaderClock(std::int64_t nowNs) const {
-  const auto owner = bus_->leaderClock(); // before registryMutex_: the bus holds its lock when it takes that one
-  if (!owner) {
+  return clockOf(bus_->leaderClock(), nowNs);
+}
+
+core::MasterSnapshot Runtime::masterSnapshot(std::int64_t nowNs) const {
+  core::MasterState state = bus_->master();
+  const core::ClockView clock = clockOf(state.leader, nowNs);
+  return core::masterSnapshot(std::move(state), clock, nowNs);
+}
+
+/// Ask the bus for `leader` before calling this, never inside: the bus holds its lock when it takes registryMutex_.
+core::ClockView Runtime::clockOf(const std::optional<core::StripId>& leader, std::int64_t nowNs) const {
+  if (!leader) {
     return {};
   }
   const std::lock_guard lock(registryMutex_);
-  if (owner->empty()) {
+  if (leader->empty()) {
     return tapLeader_.clockAt(nowNs);
   }
-  const auto it = registry_.find(*owner);
+  const auto it = registry_.find(*leader);
   return it != registry_.end() ? it->second->clock() : core::ClockView{};
 }
 

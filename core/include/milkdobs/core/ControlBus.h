@@ -200,6 +200,9 @@ enum class CrossfadeGroup : std::uint8_t { None, A, B }; ///< Persisted by name:
 [[nodiscard]] std::string_view crossfadeGroupName(CrossfadeGroup group) noexcept;
 /// Equal-power gain of a strip for crossfader position `x` (0: all A, 1: all B). A strip in no group is not touched: 1.
 [[nodiscard]] double crossfadeGain(CrossfadeGroup group, double x) noexcept;
+/// How bright a strip is drawn, in linear light: its own Fade, times the crossfader's gain, times an opaque blackout
+/// (`dark`: 0 none, 1 black). The only place where the three meet; none of them is ever written back (D27).
+[[nodiscard]] double pictureLevel(double fade, double crossGain, double dark = 0.0) noexcept;
 
 struct StripInfo {
   StripId id;
@@ -224,7 +227,7 @@ struct StripSync {
   std::optional<bool> shuffle;
 };
 
-/// The master section's view (docs/07 "Master snapshot"), without the leader's beat, which the host adds.
+/// What the bus knows of the master section. masterSnapshot() adds the leader's beat, which only the host can read.
 struct MasterState {
   MasterReach reach = MasterReach::All;
   double crossfade = 0.5;
@@ -234,7 +237,21 @@ struct MasterState {
   std::uint32_t holdOn = 0;
   std::uint32_t blackoutOn = 0;
   std::uint32_t shuffleOn = 0;
+  std::optional<StripId> leader; ///< As ControlBus::leaderClock(): a strip, "" for the tap clock, nullopt for none.
 };
+
+/// The published master snapshot (docs/07 "Master snapshot"): what the dock and the remote front ends show.
+struct MasterSnapshot {
+  MasterState state;
+  bool beat = false;             ///< False: nobody leads, or the leader has no beat. The fields below are then 0.
+  double bpm = 0.0;
+  double beatPhase = 0.0;        ///< 0 on the beat, rising to just below 1.
+  std::uint32_t beatInBar = 0;   ///< From 0, the downbeat.
+  std::uint32_t beatsPerBar = 0;
+  std::uint64_t bar = 0;         ///< The bar being played, from 0.
+};
+/// The snapshot at `nowNs` from the bus's state and the leader's grid, on the same clock as `nowNs`.
+[[nodiscard]] MasterSnapshot masterSnapshot(MasterState state, const ClockView& leader, std::int64_t nowNs);
 
 /// What a sink receives for each resolved strip.
 struct AppliedCommand {
