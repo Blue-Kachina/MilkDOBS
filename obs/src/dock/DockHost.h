@@ -8,7 +8,6 @@
 #pragma once
 
 #include <QString>
-
 #include <cstdint>
 #include <string>
 #include <vector>

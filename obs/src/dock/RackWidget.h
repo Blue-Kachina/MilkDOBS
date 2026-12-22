@@ -8,7 +8,6 @@
 
 #include <QTimer>
 #include <QWidget>
-
 #include <array>
 #include <functional>
 #include <map>
@@ -92,8 +91,8 @@ public:
   void clickHeader(const core::StripId& id, core::SelectMode mode);
   void toggleOpen(const core::StripId& id);
   /// Sends what the action means for `target`, and says what came of it unless `label` is empty.
-  core::Result send(core::RackAction action, const core::Target& target, const core::RackValue& value,
-                    const QString& label);
+  core::Result
+  send(core::RackAction action, const core::Target& target, const core::RackValue& value, const QString& label);
   void say(const QString& message);
   /// The strips of the last tick, for the follow menu.
   [[nodiscard]] const std::vector<core::RackStrip>& strips() const noexcept { return strips_; }

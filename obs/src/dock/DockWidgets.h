@@ -13,7 +13,6 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QString>
-
 #include <functional>
 #include <string_view>
 
@@ -21,7 +20,7 @@ class QComboBox;
 
 namespace milkdobs::obs {
 
-inline constexpr int kSteps = 1000;  ///< Sliders and dials: 0-1 in this many steps.
+inline constexpr int kSteps = 1000;   ///< Sliders and dials: 0-1 in this many steps.
 inline constexpr int kMinTarget = 28; ///< docs/06 "Minimum hit target", pixels.
 
 [[nodiscard]] QString qs(std::string_view text);
@@ -71,8 +70,8 @@ private:
 
 /// A button of at least 28 pixels with a name for screen readers. `lights`: it stays lit while what it controls is on.
 /// It takes the focus from Tab only, so that after a click the dock's keys still mean what docs/06 says.
-[[nodiscard]] QPushButton* makeButton(QWidget* parent, const QString& objectName, const QString& text,
-                                      const QString& accessible, bool lights = false);
+[[nodiscard]] QPushButton* makeButton(
+    QWidget* parent, const QString& objectName, const QString& text, const QString& accessible, bool lights = false);
 /// Name, tooltip, height and focus for a control that is not a button.
 void nameControl(QWidget* control, const QString& objectName, const QString& accessible);
 

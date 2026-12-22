@@ -17,7 +17,6 @@
 #include <QSpinBox>
 #include <QStyle>
 #include <QVBoxLayout>
-
 #include <algorithm>
 #include <cmath>
 
@@ -59,8 +58,8 @@ void colourBadge(QLabel* badge, std::uint32_t link) {
 
 } // namespace
 
-QPushButton* RackRowWidget::actionButton(QWidget* parent, const char* key, const QString& text, core::RackAction action,
-                                         bool lights) {
+QPushButton* RackRowWidget::actionButton(
+    QWidget* parent, const char* key, const QString& text, core::RackAction action, bool lights) {
   const QString label = rack_.t(key);
   auto* button = makeButton(parent, prefix_ + QString::fromUtf8(key).toLower(), text, label, lights);
   connect(button, &QPushButton::clicked, this, [this, button, action, label, lights] {
@@ -94,9 +93,10 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
   header_->setStyleSheet(QStringLiteral("text-align: left; padding-left: 4px;"));
   connect(header_, &QPushButton::clicked, this, [this] {
     const auto keys = QGuiApplication::keyboardModifiers();
-    rack_.clickHeader(id_, keys.testFlag(Qt::ShiftModifier)     ? core::SelectMode::Range
-                           : keys.testFlag(Qt::ControlModifier) ? core::SelectMode::Toggle
-                                                                : core::SelectMode::Replace);
+    rack_.clickHeader(id_,
+                      keys.testFlag(Qt::ShiftModifier)     ? core::SelectMode::Range
+                      : keys.testFlag(Qt::ControlModifier) ? core::SelectMode::Toggle
+                                                           : core::SelectMode::Replace);
   });
   head->addWidget(header_, 1);
   side_ = new QLabel(this);
@@ -163,9 +163,7 @@ void RackRowWidget::buildDrawer() {
   auto* fade = new QSlider(Qt::Horizontal, drawer_);
   const QString fadeText = rack_.host().text("MilkDOBS.Fade");
   nameControl(fade, prefix_ + QStringLiteral("fade"), fadeText);
-  fade_.bind(fade, [this](double v) {
-    rack_.send(core::RackAction::Fade, core::TargetStrip{id_}, {.number = v}, {});
-  });
+  fade_.bind(fade, [this](double v) { rack_.send(core::RackAction::Fade, core::TargetStrip{id_}, {.number = v}, {}); });
   fadeValue_ = new QLabel(drawer_);
   fadeValue_->setMinimumWidth(36);
   fadeValue_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -186,8 +184,10 @@ void RackRowWidget::buildDrawer() {
   sideCombo_->addItem(QStringLiteral("A"), QStringLiteral("a"));
   sideCombo_->addItem(QStringLiteral("B"), QStringLiteral("b"));
   connect(sideCombo_, &QComboBox::activated, this, [this] {
-    rack_.send(core::RackAction::Group, core::TargetStrip{id_},
-               {.text = sideCombo_->currentData().toString().toStdString()}, rack_.t("Side"));
+    rack_.send(core::RackAction::Group,
+               core::TargetStrip{id_},
+               {.text = sideCombo_->currentData().toString().toStdString()},
+               rack_.t("Side"));
   });
   takes->addWidget(sideCombo_);
 
@@ -197,12 +197,15 @@ void RackRowWidget::buildDrawer() {
     const int number = static_cast<int>(i) + 1;
     auto* cell = new QVBoxLayout;
     auto* dial = new ResetDial(drawer_, defaults.number("macro_" + std::to_string(number)));
-    nameControl(dial, prefix_ + QStringLiteral("macro%1").arg(number),
+    nameControl(dial,
+                prefix_ + QStringLiteral("macro%1").arg(number),
                 QStringLiteral("%1 %2").arg(rack_.host().text("MilkDOBS.Macro")).arg(number));
     dial->setFixedSize(34, 34);
     macros_[i].bind(dial, [this, number](double v) {
-      rack_.send(core::RackAction::Macro, core::TargetStrip{id_},
-                 {.number = v, .index = static_cast<std::uint32_t>(number)}, {});
+      rack_.send(core::RackAction::Macro,
+                 core::TargetStrip{id_},
+                 {.number = v, .index = static_cast<std::uint32_t>(number)},
+                 {});
     });
     auto* name = new QLabel(QStringLiteral("M%1").arg(number), drawer_);
     name->setAlignment(Qt::AlignCenter);
@@ -215,13 +218,18 @@ void RackRowWidget::buildDrawer() {
   rating->addWidget(caption(rack_.t("Rating"), drawer_));
   for (std::size_t i = 0; i < stars_.size(); ++i) {
     const int number = static_cast<int>(i) + 1;
-    auto* star = makeButton(drawer_, prefix_ + QStringLiteral("rate%1").arg(number), QStringLiteral("\u2606"),
-                            rack_.t("Rate").arg(number), true);
+    auto* star = makeButton(drawer_,
+                            prefix_ + QStringLiteral("rate%1").arg(number),
+                            QStringLiteral("\u2606"),
+                            rack_.t("Rate").arg(number),
+                            true);
     star->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     connect(star, &QPushButton::clicked, this, [this, star, number] {
       star->setChecked(!star->isChecked());
-      rack_.send(core::RackAction::Rate, core::TargetStrip{id_},
-                 {.number = static_cast<double>(number == rating_ ? 0 : number)}, rack_.t("Rating"));
+      rack_.send(core::RackAction::Rate,
+                 core::TargetStrip{id_},
+                 {.number = static_cast<double>(number == rating_ ? 0 : number)},
+                 rack_.t("Rating"));
     });
     stars_[i] = star;
     rating->addWidget(star);
@@ -237,7 +245,9 @@ void RackRowWidget::buildDrawer() {
   connect(audio_, &QComboBox::activated, this, [this] {
     const QString id = audio_->currentData().toString();
     const bool named = id != QStringLiteral("none") && !id.startsWith(QStringLiteral("mix:"));
-    rack_.send(core::RackAction::AudioInput, core::TargetStrip{id_}, {.text = id.toStdString()},
+    rack_.send(core::RackAction::AudioInput,
+               core::TargetStrip{id_},
+               {.text = id.toStdString()},
                rack_.host().text("MilkDOBS.AudioInput"));
     rack_.host().nameAudioInput(id_, named ? audio_->currentText().toStdString() : std::string());
   });
@@ -255,8 +265,10 @@ void RackRowWidget::buildDrawer() {
     auto_->addItem(rack_.host().text((std::string("MilkDOBS.Auto.") + name).c_str()), QString::fromUtf8(name));
   }
   connect(auto_, &QComboBox::activated, this, [this] {
-    rack_.send(core::RackAction::AutoMode, core::TargetStrip{id_},
-               {.text = auto_->currentData().toString().toStdString()}, rack_.host().text("MilkDOBS.Auto"));
+    rack_.send(core::RackAction::AutoMode,
+               core::TargetStrip{id_},
+               {.text = auto_->currentData().toString().toStdString()},
+               rack_.host().text("MilkDOBS.Auto"));
   });
   mode->addWidget(auto_);
   interval_ = new QLabel(drawer_);
@@ -271,8 +283,10 @@ void RackRowWidget::buildDrawer() {
     linkCombo_->addItem(rack_.t("Link.n").arg(n), QString::number(n));
   }
   connect(linkCombo_, &QComboBox::activated, this, [this] {
-    rack_.send(core::RackAction::Link, core::TargetStrip{id_},
-               {.number = linkCombo_->currentData().toString().toDouble()}, rack_.t("Link"));
+    rack_.send(core::RackAction::Link,
+               core::TargetStrip{id_},
+               {.number = linkCombo_->currentData().toString().toDouble()},
+               rack_.t("Link"));
   });
   links->addWidget(linkCombo_, 1);
 
@@ -289,7 +303,8 @@ void RackRowWidget::buildDrawer() {
   followOffset_->setFocusPolicy(Qt::StrongFocus); // typing a number needs a click to be enough
   followOffset_->setKeyboardTracking(false);
   const auto follow = [this](const QString& source) {
-    rack_.send(core::RackAction::Follow, core::TargetStrip{id_},
+    rack_.send(core::RackAction::Follow,
+               core::TargetStrip{id_},
                {.number = static_cast<double>(followOffset_->value()), .text = source.toStdString()},
                rack_.t("Follow"));
   };
@@ -323,37 +338,37 @@ void RackRowWidget::showCue(const core::RackRow& row, std::int64_t nowNs) {
   const QString spinner(QStringLiteral("\u25D0\u25D3\u25D1\u25D2").at(static_cast<int>((nowNs / kSpinnerNs) % 4)));
   QString text;
   switch (row.cueLabel) {
-  case core::CueLabel::Removed:
-    text = rack_.t("Cue.removed");
-    break;
-  case core::CueLabel::SourceProblem:
-    text = QStringLiteral("\u26A0 ") + (row.statusText.empty() ? rack_.t("Cue.problem") : qs(row.statusText));
-    break;
-  case core::CueLabel::Empty:
-    text = rack_.t("Cue.none");
-    break;
-  case core::CueLabel::Preparing:
-    text = spinner + QLatin1Char(' ') + rack_.t("Cue.preparing").arg(cue, elapsed);
-    break;
-  case core::CueLabel::ArmedWaiting:
-    text = spinner + QLatin1Char(' ') + rack_.t("Cue.armed_waiting").arg(cue, elapsed);
-    break;
-  case core::CueLabel::Ready:
-    text = QStringLiteral("\u2713 ") + rack_.t("Cue.ready").arg(cue);
-    break;
-  case core::CueLabel::Armed: {
-    const std::string name(core::quantizeName(row.quantize));
-    text = rack_.t("Cue.armed").arg(rack_.host().text(("MilkDOBS.Quantize." + name).c_str()), cue);
-    // A take on the next drop has no time to count down to.
-    const double seconds = static_cast<double>(std::max<std::int64_t>(0, row.armedBoundaryNs - nowNs)) * 1e-9;
-    if (seconds < 600.0) {
-      text += QLatin1Char(' ') + rack_.t("Cue.in").arg(QString::number(seconds, 'f', 1));
+    case core::CueLabel::Removed:
+      text = rack_.t("Cue.removed");
+      break;
+    case core::CueLabel::SourceProblem:
+      text = QStringLiteral("\u26A0 ") + (row.statusText.empty() ? rack_.t("Cue.problem") : qs(row.statusText));
+      break;
+    case core::CueLabel::Empty:
+      text = rack_.t("Cue.none");
+      break;
+    case core::CueLabel::Preparing:
+      text = spinner + QLatin1Char(' ') + rack_.t("Cue.preparing").arg(cue, elapsed);
+      break;
+    case core::CueLabel::ArmedWaiting:
+      text = spinner + QLatin1Char(' ') + rack_.t("Cue.armed_waiting").arg(cue, elapsed);
+      break;
+    case core::CueLabel::Ready:
+      text = QStringLiteral("\u2713 ") + rack_.t("Cue.ready").arg(cue);
+      break;
+    case core::CueLabel::Armed: {
+      const std::string name(core::quantizeName(row.quantize));
+      text = rack_.t("Cue.armed").arg(rack_.host().text(("MilkDOBS.Quantize." + name).c_str()), cue);
+      // A take on the next drop has no time to count down to.
+      const double seconds = static_cast<double>(std::max<std::int64_t>(0, row.armedBoundaryNs - nowNs)) * 1e-9;
+      if (seconds < 600.0) {
+        text += QLatin1Char(' ') + rack_.t("Cue.in").arg(QString::number(seconds, 'f', 1));
+      }
+      break;
     }
-    break;
-  }
-  case core::CueLabel::Failed:
-    text = QStringLiteral("\u2717 ") + rack_.t("Cue.failed").arg(cue);
-    break;
+    case core::CueLabel::Failed:
+      text = QStringLiteral("\u2717 ") + rack_.t("Cue.failed").arg(cue);
+      break;
   }
   cue_->setLine(text);
   const bool extra = !row.statusText.empty() && row.cueLabel != core::CueLabel::SourceProblem &&
@@ -364,8 +379,7 @@ void RackRowWidget::showCue(const core::RackRow& row, std::int64_t nowNs) {
 
 void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapshot& snapshot) {
   fade_.refresh(static_cast<double>(row.fade));
-  fadeValue_->setText(
-      QStringLiteral("%1%").arg(static_cast<int>(std::lround(fade_.widget->value() * 100.0 / kSteps))));
+  fadeValue_->setText(QStringLiteral("%1%").arg(static_cast<int>(std::lround(fade_.widget->value() * 100.0 / kSteps))));
   for (std::size_t i = 0; i < macros_.size(); ++i) {
     macros_[i].refresh(static_cast<double>(row.macros[i]));
   }
@@ -381,7 +395,7 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
     stars_[i]->setText(lit ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
   }
   beat_->setText(snapshot.bpm > 0.0F && snapshot.beatPhase < 0.2F ? QStringLiteral("\u25CF")
-                                                                 : QStringLiteral("\u25CB"));
+                                                                  : QStringLiteral("\u25CB"));
   if (!auto_->view()->isVisible()) {
     auto_->setCurrentIndex(static_cast<int>(snapshot.mode));
   }
@@ -421,25 +435,27 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
   refreshCombo(audio_, inputs, qs(settings.audioId));
   QString interval;
   switch (row.mode) {
-  case core::ModeLabel::Hold:
-    interval = rack_.t("Interval.hold");
-    break;
-  case core::ModeLabel::Manual:
-    break;
-  case core::ModeLabel::Timed:
-  case core::ModeLabel::Hybrid:
-    interval = rack_.t("Interval.seconds").arg(QString::number(settings.intervalSeconds, 'g', 4));
-    break;
-  case core::ModeLabel::Beat:
-  case core::ModeLabel::Energy:
-    interval = rack_.t("Interval.bars").arg(settings.intervalBars);
-    break;
+    case core::ModeLabel::Hold:
+      interval = rack_.t("Interval.hold");
+      break;
+    case core::ModeLabel::Manual:
+      break;
+    case core::ModeLabel::Timed:
+    case core::ModeLabel::Hybrid:
+      interval = rack_.t("Interval.seconds").arg(QString::number(settings.intervalSeconds, 'g', 4));
+      break;
+    case core::ModeLabel::Beat:
+    case core::ModeLabel::Energy:
+      interval = rack_.t("Interval.bars").arg(settings.intervalBars);
+      break;
   }
   interval_->setText(interval);
 }
 
-void RackRowWidget::present(const core::RackRow& row, const core::StripSnapshot& snapshot, bool compact,
-                         std::int64_t nowNs) {
+void RackRowWidget::present(const core::RackRow& row,
+                            const core::StripSnapshot& snapshot,
+                            bool compact,
+                            std::int64_t nowNs) {
   const QString title = QStringLiteral("%1  %2").arg(row.position).arg(qs(row.name));
   if (header_->text() != title) {
     header_->setText(title);
@@ -531,8 +547,7 @@ void RackRowWidget::updatePicture(bool wanted, int fps, const QWidget* viewport)
   pictureSeen_ = seen;
   if (seen) {
     pictureUnseen_.invalidate();
-    if (settled && picture_ == nullptr &&
-        (!pictureRetry_.isValid() || pictureRetry_.elapsed() >= kPictureRetryMs)) {
+    if (settled && picture_ == nullptr && (!pictureRetry_.isValid() || pictureRetry_.elapsed() >= kPictureRetryMs)) {
       picture_ = rack_.host().createDisplay(pictureBox_, id_, fps);
       if (picture_ != nullptr) {
         pictureFps_ = fps;

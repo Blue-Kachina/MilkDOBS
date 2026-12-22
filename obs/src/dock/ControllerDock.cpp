@@ -3,21 +3,19 @@
 
 #include "dock/ControllerDock.h"
 
-#include <obs-frontend-api.h>
-#include <obs-module.h>
-#include <util/platform.h>
-
 #include <QDockWidget>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QPointer>
 #include <QTimer>
-
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <obs-frontend-api.h>
+#include <obs-module.h>
 #include <string>
+#include <util/platform.h>
 #include <utility>
 
 #include "Runtime.h"
@@ -76,8 +74,8 @@ public:
       const char* name = obs_source_get_name(source);
       core::copySnapshotText(strip.snapshot.name, name != nullptr ? name : "");
       strip.snapshot.tally = core::tallyOf(obs_source_active(source), obs_source_showing(source));
-      strip.inPreviewScene = preview != nullptr && name != nullptr &&
-                             obs_scene_find_source_recursive(preview, name) != nullptr;
+      strip.inPreviewScene =
+          preview != nullptr && name != nullptr && obs_scene_find_source_recursive(preview, name) != nullptr;
       obs_source_release(source);
       const auto status = static_cast<SourceStatus>(strip.snapshot.status);
       strip.failed = statusBlocksPicture(status);
@@ -228,16 +226,16 @@ void onFrontendEvent(enum obs_frontend_event event, void*) {
     return;
   }
   switch (event) {
-  case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
-  case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
-  case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
-    gRack->reset(); // pictures hold their sources, and the old rows are not this collection's
-    break;
-  case OBS_FRONTEND_EVENT_EXIT:
-    gRack->stop();
-    break;
-  default:
-    break;
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+      gRack->reset(); // pictures hold their sources, and the old rows are not this collection's
+      break;
+    case OBS_FRONTEND_EVENT_EXIT:
+      gRack->stop();
+      break;
+    default:
+      break;
   }
 }
 
@@ -275,11 +273,15 @@ void runTest(const std::string& verb, const std::string& text) {
     ok = text.rfind("size.", 0) == 0 ? resizeDock(text.substr(5)) : gRack->press(text);
   } else if (verb == "set") {
     const auto space = text.find(' ');
-    ok = space != std::string::npos &&
-         gRack->set(text.substr(0, space), std::strtod(text.c_str() + space, nullptr));
+    ok = space != std::string::npos && gRack->set(text.substr(0, space), std::strtod(text.c_str() + space, nullptr));
   }
-  blog(ok ? LOG_INFO : LOG_WARNING, "[milkdobs] test: dock %s %s %s (%dx%d)", verb.c_str(), text.c_str(),
-       ok ? "done" : "FAILED", gRack->width(), gRack->height());
+  blog(ok ? LOG_INFO : LOG_WARNING,
+       "[milkdobs] test: dock %s %s %s (%dx%d)",
+       verb.c_str(),
+       text.c_str(),
+       ok ? "done" : "FAILED",
+       gRack->width(),
+       gRack->height());
 }
 
 } // namespace
@@ -327,7 +329,8 @@ void testControllerDock(const std::string& verb, const std::string& text) {
         const std::unique_ptr<Job> job(static_cast<Job*>(param));
         runTest(job->first, job->second);
       },
-      new Job(verb, text), false); // no waiting: the UI thread may be waiting for this one to stop
+      new Job(verb, text),
+      false); // no waiting: the UI thread may be waiting for this one to stop
 }
 
 } // namespace milkdobs::obs

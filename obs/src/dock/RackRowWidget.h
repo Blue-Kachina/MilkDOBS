@@ -8,7 +8,6 @@
 
 #include <QElapsedTimer>
 #include <QFrame>
-
 #include <array>
 #include <cstdint>
 #include <string>
@@ -48,8 +47,8 @@ private:
   void buildDrawer();
   void showCue(const core::RackRow& row, std::int64_t nowNs);
   void showDrawer(const core::RackRow& row, const core::StripSnapshot& snapshot);
-  QPushButton* actionButton(QWidget* parent, const char* key, const QString& text, core::RackAction action,
-                            bool lights);
+  QPushButton*
+  actionButton(QWidget* parent, const char* key, const QString& text, core::RackAction action, bool lights);
 
   RackWidget& rack_;
   core::StripId id_;

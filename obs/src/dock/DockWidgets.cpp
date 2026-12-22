@@ -10,7 +10,6 @@
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QStylePainter>
-
 #include <cmath>
 #include <utility>
 
@@ -20,7 +19,9 @@ namespace {
 constexpr int kEchoMs = 600; // how long a moved control ignores the source's older value
 }
 
-QString qs(std::string_view text) { return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())); }
+QString qs(std::string_view text) {
+  return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
 
 // ---- ElidedLabel, ElidedButton --------------------------------------------------------------------------------
 
@@ -38,15 +39,22 @@ void ElidedLabel::setLine(const QString& text) {
 
 void ElidedLabel::paintEvent(QPaintEvent*) {
   QPainter painter(this);
-  style()->drawItemText(&painter, rect(), Qt::AlignLeft | Qt::AlignVCenter, palette(), isEnabled(),
-                        fontMetrics().elidedText(text(), Qt::ElideRight, width()), foregroundRole());
+  style()->drawItemText(&painter,
+                        rect(),
+                        Qt::AlignLeft | Qt::AlignVCenter,
+                        palette(),
+                        isEnabled(),
+                        fontMetrics().elidedText(text(), Qt::ElideRight, width()),
+                        foregroundRole());
 }
 
 ElidedButton::ElidedButton(QWidget* parent) : QPushButton(parent) {
   setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 }
 
-QSize ElidedButton::sizeHint() const { return {kMinTarget, std::max(kMinTarget, QPushButton::sizeHint().height())}; }
+QSize ElidedButton::sizeHint() const {
+  return {kMinTarget, std::max(kMinTarget, QPushButton::sizeHint().height())};
+}
 
 void ElidedButton::paintEvent(QPaintEvent*) {
   QStylePainter painter(this);
@@ -66,17 +74,21 @@ PassingScrollArea::PassingScrollArea(QWidget* parent) : QScrollArea(parent) {
   setFocusPolicy(Qt::NoFocus);
 }
 
-void PassingScrollArea::keyPressEvent(QKeyEvent* event) { event->ignore(); }
+void PassingScrollArea::keyPressEvent(QKeyEvent* event) {
+  event->ignore();
+}
 
 ResetDial::ResetDial(QWidget* parent, double fallback)
     : QDial(parent), fallback_(static_cast<int>(std::lround(fallback * kSteps))) {}
 
-void ResetDial::mouseDoubleClickEvent(QMouseEvent*) { setValue(fallback_); }
+void ResetDial::mouseDoubleClickEvent(QMouseEvent*) {
+  setValue(fallback_);
+}
 
 // ---- Controls -------------------------------------------------------------------------------------------------
 
-QPushButton* makeButton(QWidget* parent, const QString& objectName, const QString& text, const QString& accessible,
-                        bool lights) {
+QPushButton*
+makeButton(QWidget* parent, const QString& objectName, const QString& text, const QString& accessible, bool lights) {
   auto* button = new QPushButton(text, parent);
   button->setObjectName(objectName);
   button->setAccessibleName(accessible);

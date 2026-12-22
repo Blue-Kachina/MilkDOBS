@@ -4,14 +4,14 @@
 // Follow wired to a real bus (docs/06 "Follow"): when the copy is sent, and that the subscriber, which the bus calls
 // under its lock, never waits for the thread that submits.
 
-#include <catch2/catch_test_macros.hpp>
-
 #include <atomic>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
 #include <vector>
+
+#include <catch2/catch_test_macros.hpp>
 
 #include "logic/FollowDriver.h"
 
@@ -114,7 +114,8 @@ TEST_CASE("Without a clock the copy is taken at once; a follower on HOLD takes n
   CHECK(rig.take().empty());
 }
 
-TEST_CASE("Changes reported while the driver submits: no deadlock, and the last one wins", "[obs][follow][contention]") {
+TEST_CASE("Changes reported while the driver submits: no deadlock, and the last one wins",
+          "[obs][follow][contention]") {
   Rig rig;
   rig.follow(0);
   std::atomic<bool> done{false};

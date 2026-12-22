@@ -5,9 +5,6 @@
 // (WA_DontShowOnScreen) and no input event is made: controls are pressed through the test hook's own functions.
 // Images of the rack are written to MILKDOBS_SHOT_DIR.
 
-#include <catch2/catch_session.hpp>
-#include <catch2/catch_test_macros.hpp>
-
 #include <QAbstractSlider>
 #include <QApplication>
 #include <QComboBox>
@@ -22,12 +19,14 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QStyleFactory>
-
 #include <algorithm>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
+
+#include <catch2/catch_session.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 #include "dock/RackRowWidget.h"
 #include "dock/RackWidget.h"
@@ -42,8 +41,7 @@ namespace {
 
 class FakePicture final : public QLabel {
 public:
-  FakePicture(QWidget* parent, int& alive, int fps)
-      : QLabel(QStringLiteral("%1 fps").arg(fps), parent), alive_(alive) {
+  FakePicture(QWidget* parent, int& alive, int fps) : QLabel(QStringLiteral("%1 fps").arg(fps), parent), alive_(alive) {
     setAlignment(Qt::AlignCenter);
     ++alive_;
   }
@@ -235,10 +233,10 @@ TEST_CASE("Every control of the rack is named, 28 px and themed, and every strin
 
   int controls = 0;
   for (auto* widget : rack.findChildren<QWidget*>()) {
-    const bool control = qobject_cast<QPushButton*>(widget) != nullptr || qobject_cast<QComboBox*>(widget) != nullptr ||
-                         qobject_cast<QSpinBox*>(widget) != nullptr ||
-                         (qobject_cast<QAbstractSlider*>(widget) != nullptr &&
-                          qobject_cast<QScrollBar*>(widget) == nullptr);
+    const bool control =
+        qobject_cast<QPushButton*>(widget) != nullptr || qobject_cast<QComboBox*>(widget) != nullptr ||
+        qobject_cast<QSpinBox*>(widget) != nullptr ||
+        (qobject_cast<QAbstractSlider*>(widget) != nullptr && qobject_cast<QScrollBar*>(widget) == nullptr);
     if (!control || !widget->isVisibleTo(&rack)) {
       continue;
     }
@@ -502,7 +500,9 @@ TEST_CASE("The master menu sets the longer quantize values and the view", "[dock
   CHECK(rack.viewPrefs() == obs::ViewPrefs{core::ViewFilter::All, true, 30});
   CHECK_FALSE(rack.press("menu.no.such"));
 
-  for (const auto filter : {core::ViewFilter::All, core::ViewFilter::Program, core::ViewFilter::ProgramOrPreview,
+  for (const auto filter : {core::ViewFilter::All,
+                            core::ViewFilter::Program,
+                            core::ViewFilter::ProgramOrPreview,
                             core::ViewFilter::Showing}) {
     CHECK(obs::parseViewFilter(obs::viewFilterName(filter)) == filter);
   }

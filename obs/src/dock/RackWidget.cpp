@@ -16,7 +16,6 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QVBoxLayout>
-
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -33,30 +32,30 @@ constexpr int kThumbnailChoices[] = {5, 10, 15, 20, 30};
 
 const char* actionKey(core::RackAction action) {
   switch (action) {
-  case core::RackAction::Prev:
-    return "Prev";
-  case core::RackAction::Next:
-    return "Next";
-  case core::RackAction::Random:
-    return "Random";
-  case core::RackAction::Back:
-    return "Back";
-  case core::RackAction::Take:
-    return "Take";
-  case core::RackAction::Cut:
-    return "Cut";
-  case core::RackAction::TakeAll:
-    return "TakeAll";
-  case core::RackAction::Hold:
-    return "Hold";
-  case core::RackAction::Blackout:
-    return "Blackout";
-  case core::RackAction::Panic:
-    return "Panic";
-  case core::RackAction::Cancel:
-    return "Cancel";
-  default:
-    return "Shuffle";
+    case core::RackAction::Prev:
+      return "Prev";
+    case core::RackAction::Next:
+      return "Next";
+    case core::RackAction::Random:
+      return "Random";
+    case core::RackAction::Back:
+      return "Back";
+    case core::RackAction::Take:
+      return "Take";
+    case core::RackAction::Cut:
+      return "Cut";
+    case core::RackAction::TakeAll:
+      return "TakeAll";
+    case core::RackAction::Hold:
+      return "Hold";
+    case core::RackAction::Blackout:
+      return "Blackout";
+    case core::RackAction::Panic:
+      return "Panic";
+    case core::RackAction::Cancel:
+      return "Cancel";
+    default:
+      return "Shuffle";
   }
 }
 
@@ -64,21 +63,20 @@ const char* actionKey(core::RackAction action) {
 
 std::string_view viewFilterName(core::ViewFilter filter) noexcept {
   switch (filter) {
-  case core::ViewFilter::Program:
-    return "program";
-  case core::ViewFilter::ProgramOrPreview:
-    return "program_preview";
-  case core::ViewFilter::Showing:
-    return "showing";
-  case core::ViewFilter::All:
-    break;
+    case core::ViewFilter::Program:
+      return "program";
+    case core::ViewFilter::ProgramOrPreview:
+      return "program_preview";
+    case core::ViewFilter::Showing:
+      return "showing";
+    case core::ViewFilter::All:
+      break;
   }
   return "all";
 }
 
 core::ViewFilter parseViewFilter(std::string_view name) noexcept {
-  for (const auto filter :
-       {core::ViewFilter::Program, core::ViewFilter::ProgramOrPreview, core::ViewFilter::Showing}) {
+  for (const auto filter : {core::ViewFilter::Program, core::ViewFilter::ProgramOrPreview, core::ViewFilter::Showing}) {
     if (viewFilterName(filter) == name) {
       return filter;
     }
@@ -98,39 +96,39 @@ core::KeyPress keyPressOf(int qtKey, Qt::KeyboardModifiers modifiers, bool autoR
     return press;
   }
   switch (qtKey) {
-  case Qt::Key_Space:
-    press.key = core::Key::Space;
-    break;
-  case Qt::Key_Left:
-    press.key = core::Key::Left;
-    break;
-  case Qt::Key_Right:
-    press.key = core::Key::Right;
-    break;
-  case Qt::Key_Backspace:
-    press.key = core::Key::Backspace;
-    break;
-  case Qt::Key_R:
-    press.key = core::Key::R;
-    break;
-  case Qt::Key_H:
-    press.key = core::Key::H;
-    break;
-  case Qt::Key_B:
-    press.key = core::Key::B;
-    break;
-  case Qt::Key_Return:
-  case Qt::Key_Enter:
-    press.key = core::Key::Enter;
-    break;
-  case Qt::Key_Escape:
-    press.key = core::Key::Escape;
-    break;
-  case Qt::Key_Slash:
-    press.key = core::Key::Slash;
-    break;
-  default:
-    break;
+    case Qt::Key_Space:
+      press.key = core::Key::Space;
+      break;
+    case Qt::Key_Left:
+      press.key = core::Key::Left;
+      break;
+    case Qt::Key_Right:
+      press.key = core::Key::Right;
+      break;
+    case Qt::Key_Backspace:
+      press.key = core::Key::Backspace;
+      break;
+    case Qt::Key_R:
+      press.key = core::Key::R;
+      break;
+    case Qt::Key_H:
+      press.key = core::Key::H;
+      break;
+    case Qt::Key_B:
+      press.key = core::Key::B;
+      break;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+      press.key = core::Key::Enter;
+      break;
+    case Qt::Key_Escape:
+      press.key = core::Key::Escape;
+      break;
+    case Qt::Key_Slash:
+      press.key = core::Key::Slash;
+      break;
+    default:
+      break;
   }
   return press;
 }
@@ -154,10 +152,16 @@ std::optional<core::KeyPress> parseKeyName(std::string_view name) {
     }
     name.remove_prefix(plus + 1);
   }
-  static constexpr std::pair<std::string_view, int> kKeys[] = {
-      {"space", Qt::Key_Space},   {"left", Qt::Key_Left}, {"right", Qt::Key_Right},  {"backspace", Qt::Key_Backspace},
-      {"r", Qt::Key_R},           {"h", Qt::Key_H},       {"b", Qt::Key_B},          {"enter", Qt::Key_Return},
-      {"esc", Qt::Key_Escape},    {"slash", Qt::Key_Slash}};
+  static constexpr std::pair<std::string_view, int> kKeys[] = {{"space", Qt::Key_Space},
+                                                               {"left", Qt::Key_Left},
+                                                               {"right", Qt::Key_Right},
+                                                               {"backspace", Qt::Key_Backspace},
+                                                               {"r", Qt::Key_R},
+                                                               {"h", Qt::Key_H},
+                                                               {"b", Qt::Key_B},
+                                                               {"enter", Qt::Key_Return},
+                                                               {"esc", Qt::Key_Escape},
+                                                               {"slash", Qt::Key_Slash}};
   for (const auto& [word, key] : kKeys) {
     if (name == word) {
       return keyPressOf(key, modifiers, false);
@@ -201,8 +205,8 @@ RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_
   panic->setToolTip(t("PanicHelp"));
   panic->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   panic->setMinimumWidth(80);
-  connect(panic, &QPushButton::clicked, this,
-          [this] { send(core::RackAction::Panic, core::TargetAll{}, {}, t("Panic")); });
+  connect(
+      panic, &QPushButton::clicked, this, [this] { send(core::RackAction::Panic, core::TargetAll{}, {}, t("Panic")); });
   foot->addWidget(message_, 1);
   foot->addWidget(panic);
   all->addLayout(foot);
@@ -216,9 +220,13 @@ RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_
   timer_.start();
 }
 
-RackWidget::~RackWidget() { stop(); }
+RackWidget::~RackWidget() {
+  stop();
+}
 
-QString RackWidget::t(const char* key) const { return host_.text((std::string("MilkDOBS.Dock.") + key).c_str()); }
+QString RackWidget::t(const char* key) const {
+  return host_.text((std::string("MilkDOBS.Dock.") + key).c_str());
+}
 
 void RackWidget::buildMaster(QVBoxLayout* into) {
   const core::Target master = core::TargetMaster{};
@@ -228,8 +236,12 @@ void RackWidget::buildMaster(QVBoxLayout* into) {
     into->addLayout(layout);
     return layout;
   };
-  const auto button = [&](QHBoxLayout* to, const char* name, const QString& text, const QString& label,
-                          core::RackAction action, bool lights) {
+  const auto button = [&](QHBoxLayout* to,
+                          const char* name,
+                          const QString& text,
+                          const QString& label,
+                          core::RackAction action,
+                          bool lights) {
     auto* b = makeButton(this, QStringLiteral("master.") + QString::fromUtf8(name), text, label, lights);
     connect(b, &QPushButton::clicked, this, [this, b, action, master, label, lights] {
       if (lights) {
@@ -248,7 +260,9 @@ void RackWidget::buildMaster(QVBoxLayout* into) {
   leader_->setMinimumContentsLength(8);
   leader_->setPlaceholderText(t("Leader.none"));
   connect(leader_, &QComboBox::activated, this, [this] {
-    send(core::RackAction::Leader, core::TargetAll{}, {.text = leader_->currentData().toString().toStdString()},
+    send(core::RackAction::Leader,
+         core::TargetAll{},
+         {.text = leader_->currentData().toString().toStdString()},
          t("Leader"));
   });
   clock->addWidget(leader_, 1);
@@ -332,7 +346,9 @@ void RackWidget::buildMenu(QWidget* owner) {
     menuQuantize_.emplace_back(q, action);
   }
   QMenu* view = menu_->addMenu(t("View"));
-  for (const auto filter : {core::ViewFilter::All, core::ViewFilter::Program, core::ViewFilter::ProgramOrPreview,
+  for (const auto filter : {core::ViewFilter::All,
+                            core::ViewFilter::Program,
+                            core::ViewFilter::ProgramOrPreview,
                             core::ViewFilter::Showing}) {
     const QString name = qs(viewFilterName(filter));
     QAction* action = add(view, QStringLiteral("menu.view.") + name, t(("View." + name.toStdString()).c_str()));
@@ -381,8 +397,8 @@ void RackWidget::refreshRows(std::int64_t nowNs) {
     order.push_back(row.id);
   }
   for (auto it = rows_.begin(); it != rows_.end();) {
-    const auto entry = std::find_if(view.rows.begin(), view.rows.end(),
-                                    [&](const core::RackRow& row) { return row.id == it->first; });
+    const auto entry =
+        std::find_if(view.rows.begin(), view.rows.end(), [&](const core::RackRow& row) { return row.id == it->first; });
     if (entry != view.rows.end() && entry->position == it->second->position()) {
       ++it;
       continue;
@@ -426,7 +442,8 @@ void RackWidget::refreshRows(std::int64_t nowNs) {
 
 void RackWidget::layoutRows(const std::vector<core::StripId>& order) {
   // Wider docks keep the same rack, in as many columns of 380 px as fit (D23).
-  const std::uint32_t columns = core::rackColumns(static_cast<std::uint32_t>(std::max(0, scroll_->viewport()->width())));
+  const std::uint32_t columns =
+      core::rackColumns(static_cast<std::uint32_t>(std::max(0, scroll_->viewport()->width())));
   if (order == order_ && columns == columns_) {
     return;
   }
@@ -528,7 +545,9 @@ void RackWidget::reset() {
 
 // ---- Commands ---------------------------------------------------------------------------------------------------
 
-core::Result RackWidget::send(core::RackAction action, const core::Target& target, const core::RackValue& value,
+core::Result RackWidget::send(core::RackAction action,
+                              const core::Target& target,
+                              const core::RackValue& value,
                               const QString& label) {
   core::Result result;
   for (const auto& command : core::rackCommands(action, target, value)) {
@@ -555,9 +574,13 @@ void RackWidget::report(const core::Result& result, const QString& label) {
   }
 }
 
-void RackWidget::say(const QString& message) { message_->setLine(message); }
+void RackWidget::say(const QString& message) {
+  message_->setLine(message);
+}
 
-void RackWidget::rowAct(const core::StripId& id, core::RackAction action, const core::RackValue& value,
+void RackWidget::rowAct(const core::StripId& id,
+                        core::RackAction action,
+                        const core::RackValue& value,
                         const QString& label) {
   send(action, list_.rowTarget(id, action), value, label);
 }
