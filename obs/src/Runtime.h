@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -81,6 +82,10 @@ public:
   void setStripTiming(const std::string& uuid, core::Quantize quantize, bool followLeader);
   /// The leader's grid at `nowNs`, or an invalid clock when nobody leads. A worker calls it, never the render path.
   [[nodiscard]] core::ClockView leaderClock(std::int64_t nowNs) const;
+  /// The master snapshot of docs/07 at `nowNs` (OBS time), for the dock and the remote front ends. It is made when
+  /// asked, so it is never stale and works with no strip at all. It takes two short locks: not for the render path,
+  /// nor from a bus sink or subscriber.
+  [[nodiscard]] core::MasterSnapshot masterSnapshot(std::int64_t nowNs) const;
   [[nodiscard]] std::vector<std::pair<std::string, std::shared_ptr<StripEndpoint>>> strips() const;
 
   /// The newest OBS video time and frame interval seen by any source's video_tick (for the "now" boundary).
@@ -91,6 +96,7 @@ public:
 
 private:
   void threadMain();
+  [[nodiscard]] core::ClockView clockOf(const std::optional<core::StripId>& leader, std::int64_t nowNs) const;
 
   std::atomic<GlState> state_{GlState::NotStarted};
   mutable std::mutex mutex_;

@@ -142,6 +142,11 @@ bool LookState::advance(const core::VisualControls& target, float dtSeconds) noe
   return active_;
 }
 
+LookTargets lookTargetsFor(const core::VisualControls& target, const LookTargets& have) noexcept {
+  return {have.base || !core::postEffectsNeutral(target), have.glow || target.glow > 0.0F,
+          have.trails || target.trails > 0.0F};
+}
+
 std::vector<std::string> projectMCandidates(std::string_view moduleDir, std::string_view overridePath) {
   if (!overridePath.empty()) {
     return {std::string(overridePath)};

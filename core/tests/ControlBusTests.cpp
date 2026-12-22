@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -16,6 +17,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "milkdobs/core/ControlBus.h"
+#include "milkdobs/core/StripDirector.h"
+#include "milkdobs/core/TapClock.h"
 
 using namespace milkdobs::core;
 
@@ -518,6 +521,141 @@ TEST_CASE("the crossfader reaches the strips in its groups, with equal power", "
   CHECK(crossfadeGain(CrossfadeGroup::A, 1.0) == 0.0);
   CHECK(crossfadeGain(CrossfadeGroup::B, 0.0) == 0.0);
   CHECK(crossfadeGain(CrossfadeGroup::B, 1.0) == 1.0);
+}
+
+TEST_CASE("a crossfader sweep: each level is Fade x gain, and no strip's stored Fade is written",
+          "[core][controlbus][t34]") {
+  // The whole path a command takes, without OBS: bus, sink, the strip's Director, and the setting it asks the host for.
+  struct Strip {
+    double fade = 1.0;
+    std::vector<std::string> written;
+    std::unique_ptr<StripDirector> director;
+  };
+  std::map<StripId, Strip> strips;
+  ControlBus bus([](Quantize, const StripId&) { return std::nullopt; },
+                 [&](const StripId& id, const AppliedCommand& applied) { strips.at(id).director->apply(applied); });
+  std::uint32_t position = 0;
+  for (const char* id : {"a", "b", "n"}) {
+    Strip& strip = strips[id];
+    strip.director = std::make_unique<StripDirector>(
+        id, DirectorConfig{},
+        [&strip](const DirectorAction& action) {
+          strip.written.push_back(action.text); // any action at all counts, not only ApplySetting
+          if (action.kind == DirectorAction::Kind::ApplySetting && action.text == "fade") {
+            strip.fade = action.number;
+          }
+        },
+        [](EventPayload, Origin) {}, [](PickKind, const std::string&) { return std::nullopt; });
+    REQUIRE(bus.addStrip(StripInfo{id, ++position, 0, false, Quantize::Bar}));
+  }
+  const auto setFade = [&](const char* id, double fade) {
+    Command c = make(TargetStrip{id}, Verb::Set);
+    c.args.text = "fade";
+    c.args.number = fade;
+    CHECK(bus.submit(c).outcome == Outcome::Accepted);
+  };
+  setFade("a", 1.0);
+  setFade("b", 0.8);
+  setFade("n", 0.6);
+  REQUIRE(strips["b"].fade == 0.8); // the write path works, so its silence below means something
+  (void)bus.submit(withText(TargetStrip{"a"}, Verb::Group, "a"));
+  (void)bus.submit(withText(TargetStrip{"b"}, Verb::Group, "b"));
+  for (auto& [id, strip] : strips) {
+    strip.written.clear();
+  }
+
+  const auto level = [&](const char* id) { return pictureLevel(strips[id].fade, bus.crossfadeGainOf(id)); };
+  const auto near = [](double value, double expected) { return std::abs(value - expected) < 1e-9; };
+  for (int i = 0; i <= 40; ++i) { // there and back
+    const double x = (i <= 20 ? i : 40 - i) / 20.0;
+    REQUIRE(bus.submit(withNumber(Verb::Crossfade, x)).outcome == Outcome::Accepted);
+    const double a = level("a");
+    const double b = level("b");
+    CHECK(near(a * a + (b / 0.8) * (b / 0.8), 1.0)); // equal power, each side relative to its own Fade
+    CHECK(b <= 0.8);
+    CHECK(level("n") == 0.6);
+    if (i == 0 || i == 40) {
+      CHECK(a == 1.0);
+      CHECK(b == 0.0);
+    } else if (i == 10 || i == 30) {
+      CHECK(near(a, std::sqrt(0.5)));
+      CHECK(near(b, 0.8 * std::sqrt(0.5)));
+    } else if (i == 20) {
+      CHECK(a == 0.0);
+      CHECK(b == 0.8);
+    }
+    CHECK(strips["a"].fade == 1.0);
+    CHECK(strips["b"].fade == 0.8);
+    CHECK(strips["n"].fade == 0.6);
+  }
+  for (const auto& [id, strip] : strips) {
+    CHECK(strip.written.empty());
+  }
+  // Fade still belongs to the user during a crossfade, and an opaque blackout goes on top.
+  (void)bus.submit(withNumber(Verb::Crossfade, 1.0));
+  setFade("b", 0.5);
+  CHECK(level("b") == 0.5);
+  CHECK(pictureLevel(0.8, 1.0, 0.25) == 0.8 * 0.75);
+  CHECK(pictureLevel(0.8, 1.0, 1.0) == 0.0);
+}
+
+TEST_CASE("the master snapshot carries the leader's tempo, beat and bar", "[core][controlbus][t37]") {
+  constexpr std::int64_t kMs = 1'000'000;
+  Rig rig;
+  rig.addStrips(3);
+  CHECK_FALSE(rig.bus.master().leader);
+  const MasterSnapshot none = masterSnapshot(rig.bus.master(), ClockView{}, 0);
+  CHECK_FALSE(none.beat);
+  CHECK(none.bpm == 0.0);
+
+  REQUIRE(rig.bus.setOnProgram("uuid-2", true));
+  (void)rig.bus.submit(withText(TargetAll{}, Verb::MasterReach, "program"));
+  (void)rig.bus.submit(withNumber(Verb::Crossfade, 0.25));
+  (void)rig.bus.submit(withText(TargetAll{}, Verb::SetLeader, "uuid-3"));
+  ClockView clock;
+  clock.valid = true;
+  clock.bpm = 120.0; // 500 ms a beat
+  clock.nextBeatNs = 10'000 * kMs;
+  clock.nextBeatInBar = 0;
+  clock.nextBarIndex = 5;
+  const auto at = [&](std::int64_t ms) { return masterSnapshot(rig.bus.master(), clock, ms * kMs); };
+
+  const MasterSnapshot before = at(9'750); // half way through the last beat of the bar before
+  CHECK(before.state.leader == std::optional<StripId>("uuid-3"));
+  CHECK(before.state.reach == MasterReach::Program);
+  CHECK(before.state.crossfade == 0.25);
+  CHECK(before.state.strips == 3);
+  CHECK(before.state.onProgram == 1);
+  CHECK(before.state.reached == 1);
+  CHECK(before.beat);
+  CHECK(before.bpm == 120.0);
+  CHECK(before.beatsPerBar == 4);
+  CHECK(before.beatInBar == 3);
+  CHECK(before.bar == 4);
+  CHECK(std::abs(before.beatPhase - 0.5) < 1e-9);
+  CHECK(at(10'000).beatInBar == 0); // exactly on the downbeat
+  CHECK(at(10'000).bar == 5);
+  CHECK(at(10'000).beatPhase == 0.0);
+  CHECK(at(12'600).beatInBar == 1); // a grid that was not refreshed for a while still counts on
+  CHECK(at(12'600).bar == 6);
+  CHECK(at(7'900).beatInBar == 3);
+  CHECK(at(7'900).bar == 3);
+  clock.nextBarIndex = 0;
+  CHECK(at(9'750).bar == 0); // never wraps round below the first bar
+
+  // The tap clock leads with no strip.
+  (void)rig.bus.submit(withText(TargetAll{}, Verb::SetLeader, "tap"));
+  TapClock tap;
+  for (int i = 0; i < 4; ++i) {
+    tap.tap((1'000 + i * 500) * kMs);
+  }
+  const MasterSnapshot tapped = masterSnapshot(rig.bus.master(), tap.clockAt(3'100 * kMs), 3'100 * kMs);
+  CHECK(tapped.state.leader == std::optional<StripId>(""));
+  CHECK(std::abs(tapped.bpm - 120.0) < 0.01);
+  CHECK(tapped.beatInBar == 0); // beat 5 of the count
+  CHECK(tapped.bar == 1);
+  // Without a tempo yet, the leader is known and the beat is not.
+  CHECK_FALSE(masterSnapshot(rig.bus.master(), TapClock{}.clockAt(0), 0).beat);
 }
 
 TEST_CASE("saved strip positions come back, and the rest fill the gaps", "[core][controlbus]") {

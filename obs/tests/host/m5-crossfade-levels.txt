@@ -1,0 +1,44 @@
+# T34 (docs/11) in numbers, two strips at Fade 100% and 80%. Run with -SecondWav. About 20 s after the sources are live.
+# The screenshots are in m6-crossfade.txt: OBS takes only one screenshot at a time, so two strips cannot both have one.
+# Read "fade= cross_gain= picture_level=" in the "test: stats" lines. fade must be 1.0000 (strip 1) and 0.8000 (strip 2)
+# in every block. picture_level, strip 1 then strip 2:
+#   x=0    1.0000 0.0000
+#   x=0.25 0.9239 0.3061
+#   x=0.5  0.7071 0.5657
+#   x=0.75 0.3827 0.7391
+#   x=1    0.0000 0.8000
+#   x=0    1.0000 0.8000   (strip 2 is on neither side by then)
+#   x=1    0.0000 0.8000   (the same)
+wait_live 90000
+cmdat 2 set fade 0.8
+cmdat 1 group a
+cmdat 2 group b
+cmd crossfade 0
+wait 1000
+stats
+cmd crossfade 0.25
+wait 1000
+stats
+cmd crossfade 0.5
+wait 1000
+stats
+cmd crossfade 0.75
+wait 1000
+stats
+cmd crossfade 1
+wait 1000
+stats
+cmdat 2 group none
+cmd crossfade 0
+wait 1000
+stats
+cmd crossfade 1
+wait 1000
+stats
+# The master snapshot: "test: leader clock" must say beat=1 and the click track's tempo, and the bar must move on.
+cmd set_leader 6d696c6b-646f-4273-8d76-697a00000001
+wait 8000
+stats
+wait 4000
+stats
+quit

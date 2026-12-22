@@ -5,6 +5,7 @@
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
+#include <util/platform.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -401,6 +402,9 @@ void run(std::string path) {
         const auto leader = Runtime::instance().bus().leaderClock();
         blog(LOG_INFO, "[milkdobs] test: controller crossfade=%.3f leader=%s slots:%s", m.crossfade,
              !leader ? "none" : leader->empty() ? "tap" : leader->c_str(), slots.c_str());
+        const core::MasterSnapshot s = Runtime::instance().masterSnapshot(static_cast<std::int64_t>(os_gettime_ns()));
+        blog(LOG_INFO, "[milkdobs] test: leader clock beat=%d bpm=%.2f bar=%llu beat_in_bar=%u phase=%.2f", s.beat ? 1 : 0,
+             s.bpm, static_cast<unsigned long long>(s.bar), s.beatInBar, s.beatPhase);
       }
       break;
     case ScriptStep::Kind::Screenshot:

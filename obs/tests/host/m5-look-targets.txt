@@ -1,0 +1,39 @@
+# Review finding 2: the worker makes the textures, video_render only uses them. One source, any preset folder, 40 s.
+# Pass: every screenshot shows a picture with its effect (none black, none torn), the source goes live again after each
+# size change, no "could not make" or "could not create" line in the log, clean exit, no more leaks than without us.
+wait_live 90000
+wait 2000
+stats
+cmd set look_glow 0.8
+wait 1000
+screenshot
+wait 1000
+cmd set look_trails 0.8
+cmd set look_blur 0.3
+wait 1000
+screenshot
+wait 1000
+# A new size while the effects are on: the decks and every off-screen target are remade.
+cmd set size_mode custom
+cmd set height 720
+cmd set width 1280
+wait 8000
+stats
+screenshot
+wait 1000
+cmd set look_glow 0
+cmd set look_trails 0
+cmd set look_blur 0
+wait 1000
+screenshot
+wait 1000
+# Back to the canvas size with the effects off, then on again.
+cmd set size_mode canvas
+wait 8000
+cmd set look_trails 0.8
+cmd set look_kaleido 6
+wait 1000
+screenshot
+wait 1000
+stats
+quit

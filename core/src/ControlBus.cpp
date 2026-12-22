@@ -151,6 +151,33 @@ double crossfadeGain(CrossfadeGroup group, double x) noexcept {
   return 1.0;
 }
 
+double pictureLevel(double fade, double crossGain, double dark) noexcept {
+  return fade * crossGain * (1.0 - std::clamp(dark, 0.0, 1.0));
+}
+
+MasterSnapshot masterSnapshot(MasterState state, const ClockView& leader, std::int64_t nowNs) {
+  MasterSnapshot out;
+  out.state = std::move(state);
+  const std::int64_t period = leader.beatPeriodNs();
+  if (!leader.valid || period <= 0 || leader.beatsPerBar == 0) {
+    return out;
+  }
+  // Whole beats from the grid's next beat to now, rounded down: -1 while that beat is still ahead.
+  const std::int64_t delta = nowNs - leader.nextBeatNs;
+  const std::int64_t whole = delta / period - (delta % period < 0 ? 1 : 0);
+  const auto perBar = static_cast<std::int64_t>(leader.beatsPerBar);
+  const std::int64_t beats = static_cast<std::int64_t>(leader.nextBeatInBar) + whole; // since that bar's downbeat
+  const std::int64_t bars = beats / perBar - (beats % perBar < 0 ? 1 : 0);
+  const std::int64_t bar = static_cast<std::int64_t>(leader.nextBarIndex) + bars;
+  out.beat = true;
+  out.bpm = leader.bpm;
+  out.beatPhase = static_cast<double>(delta - whole * period) / static_cast<double>(period);
+  out.beatInBar = static_cast<std::uint32_t>(beats - bars * perBar);
+  out.beatsPerBar = leader.beatsPerBar;
+  out.bar = static_cast<std::uint64_t>(std::max<std::int64_t>(bar, 0)); // the beat before the first bar
+  return out;
+}
+
 ControlBus::ControlBus(BoundaryFn boundary, SinkFn sink, Config config)
     : boundaryFn_(std::move(boundary)), sink_(std::move(sink)), config_(config) {}
 
@@ -237,6 +264,9 @@ MasterState ControlBus::master() const {
   MasterState out;
   out.reach = reach_;
   out.crossfade = crossfade_;
+  if (leader_.mode != Leader::Mode::None) {
+    out.leader = leader_.strip;
+  }
   for (const auto& strip : strips_) {
     ++out.strips;
     out.onProgram += strip.onProgram ? 1U : 0U;

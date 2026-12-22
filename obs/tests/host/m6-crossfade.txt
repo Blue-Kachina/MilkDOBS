@@ -22,4 +22,24 @@ cmdat 1 group none
 wait 1500
 screenshot
 wait 1500
+# T34 with Fade at 80%: the source still peaks at its own Fade. Expected grey: 185 at A, 158 in the middle, 185 with no
+# side while the fader is at B. The stats lines must say fade=0.8000 every time.
+cmdat 1 set fade 0.8
+cmdat 1 group a
+dock set master.crossfade 0
+wait 1500
+stats
+screenshot
+wait 1500
+dock set master.crossfade 0.5
+wait 1500
+stats
+screenshot
+wait 1500
+cmdat 1 group none
+dock set master.crossfade 1
+wait 1500
+stats
+screenshot
+wait 1500
 quit

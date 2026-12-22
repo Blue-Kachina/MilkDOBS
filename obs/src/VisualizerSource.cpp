@@ -171,6 +171,7 @@ private:
   void workerMain();
   void applySettings(const core::Settings& settings);
   void tryBuildDecks();
+  [[nodiscard]] bool makeDeckTexture(std::size_t slot, int width, int height);
   void destroyDecks();
   void rescan(const std::string& folder);
   void applySelection();
@@ -342,16 +343,19 @@ private:
   std::atomic<std::uint64_t> audioSkipped_{0};
   SampleRing audioLateByUs_; // both decks write it: a statistic, so an occasional lost sample does not matter
 
-  // graphics thread only
-  std::uint64_t lastPulledTick_ = 0;
+  // Made and replaced by the worker inside the graphics context, before the deck can be seen; video_render only fills
+  // and draws them (docs/05: it allocates nothing).
   std::array<gs_texture_t*, 2> tex_{nullptr, nullptr};
   std::array<int, 2> texWidth_{0, 0};
   std::array<int, 2> texHeight_{0, 0};
+  gs_texture_t* statusTex_ = nullptr; // made with the source
+
+  // graphics thread only
+  std::uint64_t lastPulledTick_ = 0;
   std::array<core::FrameMailbox::Acquired, 2> acquired_{}; // taken in video_tick, uploaded in video_render
   std::array<bool, 2> uploadPending_{false, false};
   std::uint32_t acquiredEpoch_ = 0;
   std::array<bool, 2> haveFrame_{false, false};
-  gs_texture_t* statusTex_ = nullptr;
   Compositor compositor_;
   LookState look_;
   std::int64_t lastLookV_ = 0;
@@ -374,6 +378,7 @@ VisualizerSource::VisualizerSource(obs_data_t* settings, obs_source_t* source)
 
   obs_enter_graphics();
   defaultImage_ = gs_effect_get_param_by_name(obs_get_base_effect(OBS_EFFECT_DEFAULT), "image");
+  statusTex_ = gs_texture_create(kStatusWidth, kStatusHeight, GS_BGRA, 1, nullptr, GS_DYNAMIC);
   obs_leave_graphics();
 
   // The documented default audio input is the first desktop-audio source (docs/05). "" means "not chosen
@@ -619,15 +624,8 @@ void VisualizerSource::pullDeck(int index, bool countsRepeats, bool fading) {
   if (uploadPending_[i] && acquired.frame != nullptr && !acquired.frame->rgba.empty()) {
     uploadPending_[i] = false;
     const core::MailboxFrame& frame = *acquired.frame;
-    if (tex_[i] == nullptr || texWidth_[i] != frame.width || texHeight_[i] != frame.height) {
-      // Only when the deck's size changes (a settings change), never per frame.
-      gs_texture_destroy(tex_[i]);
-      tex_[i] = gs_texture_create(static_cast<std::uint32_t>(frame.width), static_cast<std::uint32_t>(frame.height),
-                                  GS_RGBA, 1, nullptr, GS_DYNAMIC);
-      texWidth_[i] = frame.width;
-      texHeight_[i] = frame.height;
-    }
-    if (tex_[i] != nullptr) {
+    // makeDeckTexture() gave this deck a texture of its own size; a frame of any other size is not shown.
+    if (tex_[i] != nullptr && texWidth_[i] == frame.width && texHeight_[i] == frame.height) {
       // Bottom row first (glReadPixels order): OBS flips while uploading (docs/09 Path R).
       gs_texture_set_image(tex_[i], frame.rgba.data(), static_cast<std::uint32_t>(frame.width) * 4, true);
       haveFrame_[i] = true;
@@ -695,13 +693,8 @@ void VisualizerSource::videoRender() {
     }
     inUse_.fetch_sub(1, std::memory_order_seq_cst);
     const core::FrameMailbox::Acquired card = statusMailbox_.acquire();
-    if (card.fresh && card.frame != nullptr && !card.frame->rgba.empty()) {
-      if (statusTex_ == nullptr) {
-        statusTex_ = gs_texture_create(kStatusWidth, kStatusHeight, GS_BGRA, 1, nullptr, GS_DYNAMIC);
-      }
-      if (statusTex_ != nullptr) {
-        gs_texture_set_image(statusTex_, card.frame->rgba.data(), kStatusWidth * 4, false);
-      }
+    if (card.fresh && card.frame != nullptr && !card.frame->rgba.empty() && statusTex_ != nullptr) {
+      gs_texture_set_image(statusTex_, card.frame->rgba.data(), kStatusWidth * 4, false);
     }
   }
 
@@ -726,8 +719,8 @@ void VisualizerSource::videoRender() {
     }
     const float dark = blackout_.load(std::memory_order_relaxed);
     const bool opaque = blackoutOpaque_.load(std::memory_order_relaxed);
-    frame.level = fade_.load(std::memory_order_relaxed) * crossGain_.load(std::memory_order_relaxed) *
-                  (opaque ? 1.0F - dark : 1.0F);
+    frame.level = static_cast<float>(core::pictureLevel(fade_.load(std::memory_order_relaxed),
+                                                        crossGain_.load(std::memory_order_relaxed), opaque ? dark : 0.0F));
     frame.opacity = opaque ? 1.0F : 1.0F - dark;
     frame.width = w;
     frame.height = h;
@@ -822,6 +815,23 @@ engine::Deck::Config VisualizerSource::deckConfig(int index) {
   return c;
 }
 
+/// Gives deck `slot` a texture of its size. It holds OBS's graphics lock for one texture creation, and only when the size
+/// changed. The deck must not be in deckPtrs_ yet.
+bool VisualizerSource::makeDeckTexture(std::size_t slot, int width, int height) {
+  if (tex_[slot] != nullptr && texWidth_[slot] == width && texHeight_[slot] == height) {
+    return true; // only this thread writes them, so reading here needs no lock
+  }
+  obs_enter_graphics();
+  gs_texture_destroy(tex_[slot]);
+  tex_[slot] = gs_texture_create(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), GS_RGBA, 1,
+                                 nullptr, GS_DYNAMIC);
+  texWidth_[slot] = width;
+  texHeight_[slot] = height;
+  const bool made = tex_[slot] != nullptr;
+  obs_leave_graphics();
+  return made;
+}
+
 void VisualizerSource::tryBuildDecks() {
   if (Clock::now() < nextDeckAttempt_) {
     return;
@@ -847,8 +857,17 @@ void VisualizerSource::tryBuildDecks() {
   }
   std::string error;
   for (int i = 0; i < 2; ++i) {
-    auto deck = std::make_unique<engine::Deck>(runtime.library(), *runtime.root(), deckConfig(i));
-    if (!deck->start(error)) {
+    engine::Deck::Config config = deckConfig(i);
+    const int deckWidth = config.width;
+    const int deckHeight = config.height;
+    auto deck = std::make_unique<engine::Deck>(runtime.library(), *runtime.root(), std::move(config));
+    bool ok = deck->start(error);
+    if (ok && !makeDeckTexture(static_cast<std::size_t>(i), deckWidth, deckHeight)) {
+      deck->stop();
+      error = "OBS could not create a " + std::to_string(deckWidth) + "x" + std::to_string(deckHeight) + " texture";
+      ok = false;
+    }
+    if (!ok) {
       for (auto& d : decks_) {
         if (d) {
           d->stop();
@@ -1119,6 +1138,7 @@ void VisualizerSource::applySettings(const core::Settings& s) {
   const core::VisualControls look = visualControlsFrom(s);
   knobs.speed = look.speed;
   knobs_.publish(knobs);
+  compositor_.prepare(width(), height(), look); // first: video_render must find the targets ready
   lookTarget_.publish(look);
   if (first) {
     initialPreset_ = s.text("preset_live");
@@ -1757,6 +1777,13 @@ std::string VisualizerSource::statsLine() const {
                 static_cast<unsigned long long>(cueFailures_.load()), static_cast<unsigned long long>(cueSlowTakes_.load()),
                 live.c_str());
   std::string out = buffer;
+  { // What the picture gets (docs/11 T34): the strip's own Fade, and the crossfader's gain beside it.
+    const double fade = fade_.load(std::memory_order_relaxed);
+    const double gain = crossGain_.load(std::memory_order_relaxed);
+    std::snprintf(buffer, sizeof(buffer), " fade=%.4f cross_gain=%.4f picture_level=%.4f", fade, gain,
+                  core::pictureLevel(fade, gain));
+    out += buffer;
+  }
   const auto lag = audioLateByUs_.summarize();
   std::snprintf(buffer, sizeof(buffer), " audio_late_by_us p50=%u p99=%u max=%u n=%zu audio_clock_rebases=%llu", lag.p50,
                 lag.p99, lag.max, lag.n, static_cast<unsigned long long>(tap_.timingResets()));
