@@ -41,6 +41,9 @@ add_executable(milkdobs_core_tests
   StripAnalysisTests.cpp
   TapClockTests.cpp
   OscInputTests.cpp
+  RemoteJsonTests.cpp
+  OscFeedbackTests.cpp
+  EventPumpTests.cpp
   FixtureTests.cpp
 )
 milkdobs_test_no_crash_dialogs(milkdobs_core_tests)

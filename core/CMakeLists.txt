@@ -78,6 +78,11 @@ include/milkdobs/core/PresetClock.h
   src/TapClock.cpp
   include/milkdobs/core/OscInput.h
   src/OscInput.cpp
+  include/milkdobs/core/RemoteJson.h
+  src/RemoteJson.cpp
+  include/milkdobs/core/OscFeedback.h
+  src/OscFeedback.cpp
+  include/milkdobs/core/EventPump.h
 )
 
 target_include_directories(milkdobs_core PUBLIC
