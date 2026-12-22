@@ -102,7 +102,8 @@ if(MILKDOBS_QT_DIR)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/dock-shots")
     target_compile_definitions(milkdobs_dock_tests PRIVATE
       "MILKDOBS_LOCALE_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/data/locale/en-US.ini\""
-      "MILKDOBS_SHOT_DIR=\"${CMAKE_CURRENT_BINARY_DIR}/dock-shots\"")
+      "MILKDOBS_SHOT_DIR=\"${CMAKE_CURRENT_BINARY_DIR}/dock-shots\""
+      "MILKDOBS_HOST_SCRIPTS=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/host\"")
     # No window appears (WA_DontShowOnScreen) and no input is made. One ctest entry: discovering cases would need
     # Qt's DLLs at build time.
     add_test(NAME dock_widgets COMMAND milkdobs_dock_tests)

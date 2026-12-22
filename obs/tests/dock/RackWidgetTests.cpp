@@ -679,6 +679,44 @@ TEST_CASE("Rows say what the source says", "[dock]") {
   QApplication::setPalette(before);
 }
 
+// The host scripts press controls by name: a renamed or hidden control must fail here, not in OBS.
+TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-scripts]") {
+  for (const char* script : {"m6-dock.txt", "m6-dock-storm.txt", "m6-crossfade.txt", "m6-rack.txt",
+                             "m6-rack-reopen.txt"}) {
+    FakeHost host;
+    host.add("Background", 1);
+    host.add("Overlay", 2);
+    RackWidget rack(host);
+    open(rack);
+    QFile file(QStringLiteral(MILKDOBS_HOST_SCRIPTS "/") + QString::fromUtf8(script));
+    REQUIRE(file.open(QIODevice::ReadOnly));
+    int steps = 0;
+    for (const QByteArray& raw : file.readAll().split('\n')) {
+      const QStringList words = QString::fromUtf8(raw).simplified().split(QLatin1Char(' '));
+      if (words[0] == QStringLiteral("collection")) {
+        rack.reset();
+        settle(rack);
+      }
+      if (words.size() < 3 || words[0] != QStringLiteral("dock")) {
+        continue;
+      }
+      const std::string control = words[2].toStdString();
+      INFO(script << ": " << raw.trimmed().toStdString());
+      if (words[1] == QStringLiteral("press") && !control.starts_with("size.")) {
+        CHECK(rack.press(control));
+        ++steps;
+      } else if (words[1] == QStringLiteral("set")) {
+        REQUIRE(words.size() == 4);
+        CHECK(rack.set(control, words[3].toDouble()));
+        ++steps;
+      }
+      settle(rack); // a script waits, or the next queued task runs after a tick
+    }
+    INFO(script);
+    CHECK((steps > 0 || QString::fromUtf8(script) == QStringLiteral("m6-dock-storm.txt")));
+  }
+}
+
 int main(int argc, char* argv[]) {
   QApplication app(argc, argv);
   QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion"))); // one look on every machine

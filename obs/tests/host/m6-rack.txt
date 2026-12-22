@@ -43,6 +43,7 @@ dock shot r5-program-only
 dock press menu.view.all
 dock press strip2.more
 dock set strip2.follow 1
+wait 500
 dock set strip2.followbars 1
 wait 500
 dock shot r6-before-quit
