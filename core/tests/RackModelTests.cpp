@@ -497,7 +497,6 @@ TEST_CASE("a follower copies the preset and takes it the given bars later", "[ra
   using Lines = std::vector<std::string>;
 
   planner.sourceChanged(infos, "lead", "a", 10);
-  planner.sourceChanged(infos, "lead", "a", 10); // told twice
   CHECK(text(planner.due(infos, 10)) == Lines{"later cue a", "now cue a", "now take now"});
   CHECK(planner.pending() == 1);
   CHECK(planner.due(infos, 11).empty());
@@ -515,8 +514,19 @@ TEST_CASE("a follower copies the preset and takes it the given bars later", "[ra
   planner.sourceChanged(infos, "lead", "c", 21);
   CHECK(planner.due(infos, 21).empty()); // b still holds the cue deck
   CHECK(text(planner.due(infos, 23)) == Lines{"later take bar"});
+  planner.sourceChanged(infos, "later", "b", 24);                              // b has landed
   CHECK(text(planner.due(infos, 24)) == Lines{"later cue c", "later take bar"}); // c lands on bar 25
   CHECK(planner.due(infos, 25).empty());
+
+  // Never told that the copy landed (it slipped, say): the next cue waits a whole bar rather than replace it.
+  planner.clear();
+  planner.sourceChanged(infos, "lead", "x", 30);
+  planner.sourceChanged(infos, "lead", "y", 31);
+  CHECK(text(planner.due(infos, 30)) == Lines{"later cue x"});
+  CHECK(text(planner.due(infos, 33)) == Lines{"later take bar"});
+  CHECK(planner.due(infos, 34).empty());
+  CHECK(text(planner.due(infos, 35)) == Lines{"later cue y", "later take bar"});
+  planner.clear();
 
   // Without a clock there are no bars to count: at once. So too when the clock starts again.
   planner.sourceChanged(infos, "lead", "d", std::nullopt);
@@ -561,7 +571,7 @@ TEST_CASE("HOLD, unfollow and removal drop what a follower was waiting for", "[r
     queue(planner, "a");
     CHECK(planner.due({infos[0]}, 7).empty());
     CHECK(planner.pending() == 0);
-    queue(planner, "a"); // back again: the same preset is news again
+    queue(planner, "a"); // back again
     planner.clear();
     CHECK(planner.pending() == 0);
   }

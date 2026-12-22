@@ -239,13 +239,15 @@ private:
 // --- Follow -------------------------------------------------------------------
 
 /// Copies a strip's preset choices to the strips that follow it, a number of bars later (docs/06 "Follow"). The
-/// host tells it when a followed strip's LIVE preset changes and asks it each beat what to send now; it sends
-/// `cue` at once, so the follower can compile, and `take` in time to land on the right downbeat. A follower on
+/// host tells it every strip's LIVE preset changes (PresetChanged, followers' too: that is how it knows a copy has
+/// landed) and asks it each beat what to send now; it sends `cue` at once, so the follower can compile, and `take`
+/// in time to land on the right downbeat. A follower on
 /// HOLD (so also after PANIC) copies nothing and forgets what was waiting. Without a clock there are no bars:
 /// it takes at once. One thread.
 class FollowPlanner {
 public:
-  /// `source` shows `preset` (a preset id, not its title) from bar `bar` of the clock.
+  /// `source`'s LIVE is now `preset` (a preset id, not its title), in bar `bar` of the clock. Call it once for each
+  /// change.
   void sourceChanged(const std::vector<StripInfo>& strips, const StripId& source, const std::string& preset,
                      std::optional<std::uint64_t> bar);
   /// The commands to submit now that the clock is in bar `bar`.
@@ -264,8 +266,7 @@ private:
     bool taken = false;
     std::optional<std::uint64_t> takenBar;
   };
-  std::map<StripId, std::deque<Step>> waiting_;                // by follower
-  std::map<StripId, std::pair<StripId, std::string>> lastSeen_; // by follower: what was last announced to it
+  std::map<StripId, std::deque<Step>> waiting_; // by follower
 };
 
 } // namespace milkdobs::core

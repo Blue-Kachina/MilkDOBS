@@ -501,15 +501,16 @@ std::uint32_t RackList::freePosition(std::int64_t nowNs) const {
 
 void FollowPlanner::sourceChanged(const std::vector<StripInfo>& strips, const StripId& source,
                                   const std::string& preset, std::optional<std::uint64_t> bar) {
+  // A follower's own change: the copy it was waiting for has landed, and the next one may use its CUE deck.
+  if (const auto own = waiting_.find(source); own != waiting_.end() && !own->second.empty()) {
+    const Step& head = own->second.front();
+    if (head.taken && head.preset == preset) {
+      own->second.pop_front();
+    }
+  }
   for (const auto& strip : strips) {
     if (strip.follow != source || source.empty() || strip.hold) {
       continue;
-    }
-    std::pair<StripId, std::string> seen{source, preset};
-    if (auto& last = lastSeen_[strip.id]; last == seen) {
-      continue; // told twice
-    } else {
-      last = std::move(seen);
     }
     auto& queue = waiting_[strip.id];
     if (strip.followOffsetBars == 0) {
@@ -540,15 +541,15 @@ std::vector<Command> FollowPlanner::due(const std::vector<StripInfo>& strips, st
         std::find_if(strips.begin(), strips.end(), [&](const StripInfo& s) { return s.id == it->first; });
     auto& queue = it->second;
     if (strip == strips.end() || strip->hold || (!queue.empty() && strip->follow != queue.front().source)) {
-      lastSeen_.erase(it->first);
       it = waiting_.erase(it);
       continue;
     }
     while (!queue.empty()) {
       Step& step = queue.front();
       if (step.taken) {
-        // Its boundary has passed once the clock is in another bar.
-        if (bar && step.takenBar && *bar == *step.takenBar) {
+        // Normally popped when the follower's own change arrives. A cue sent before then would replace the one that
+        // is armed, so without that word wait a whole bar past the boundary.
+        if (bar && step.takenBar && *bar >= *step.takenBar && *bar <= *step.takenBar + 1) {
           break;
         }
         queue.pop_front();
@@ -575,7 +576,6 @@ std::vector<Command> FollowPlanner::due(const std::vector<StripInfo>& strips, st
 
 void FollowPlanner::clear() {
   waiting_.clear();
-  lastSeen_.clear();
 }
 
 std::size_t FollowPlanner::pending() const noexcept {
