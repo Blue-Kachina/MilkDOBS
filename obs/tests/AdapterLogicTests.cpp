@@ -409,13 +409,13 @@ TEST_CASE("only a new size or delivery slack needs new decks", "[obs][settings]"
 }
 
 TEST_CASE("parseScript reads the T50-T52 steps: settings and duplicate", "[obs][script]") {
-  const ParsedScript parsed = parseScript("settings after copy\n"
+  const auto parsed = obs::parseScript("settings after copy\n"
                                           "duplicate 1 copy\n"
                                           "duplicate 2 ref\n"
                                           "duplicate 1\n"
                                           "duplicate 0 ref\n"
                                           "duplicate 1 clone\n");
-  using K = ScriptStep::Kind;
+  using K = obs::ScriptStep::Kind;
   REQUIRE(parsed.steps.size() == 3);
   CHECK(parsed.errors.size() == 3);
   CHECK(parsed.steps[0].kind == K::Settings);
