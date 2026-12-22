@@ -1,14 +1,21 @@
 # Overnight state (only the orchestrator writes here)
 
-**Now:** not started
-**Next action:** PLAN.md section 4, preflight step 1
-**Gates:** M2 exit on record: ? · T20 in OBS: ? · Dock gate: closed
+**Now:** wave 1 running (started 21 Dec ~23:12 local)
+**Next action:** wait for the workflow; then merge reviewed branches (PLAN.md section 4, "For each wave", step 4)
+**Gates:** M2 exit on record: by waiver only (D30), not by its test · T20 in OBS: PASS with slack 1 (the default, D29), `s7c-t20-slack1`, 0 counted; not met without slack (3) · Dock gate: **open** (T20 0, T10, T11, T65 done in sessions 6-7)
+
+**Preflight:** no other session or OBS/bench process was working. Git created; baseline `0b629e2` on `main`; work on `overnight/main`. `build.ps1` unchanged, baseline ctest 381/381 Release.
+**Changed from the plan:** `.idea/` added to `.gitignore`. Session 7 finished after PLAN.md was written, so `wave.js` briefs were updated (crossfader picture and a first dock slice already exist; dock folder is `obs/src/dock/`). No new full T20 storm at wave 0: the s7c result plus the 25-take dock storm cover the current code (D30, short tests).
 
 | Time | Wave | Packages | Run ID | Result | 5-hour / weekly |
 |---|---|---|---|---|---|
+| 23:08 | 0 | preflight | - | green | 16% (resets 02:40) / 34% |
 
 | Package | State | Branch merged as |
 |---|---|---|
+| m5-picture | running | |
+| m5-remote | running | |
+| host-tests | running | |
 
 | Host test | Command and log | Result |
 |---|---|---|
