@@ -6,4 +6,4 @@
 - SHA-256: `c29e8e38ee66c36db79cae86217ab0f270aad39f97e82090809d087c281b7948`
 - Vendor API version 3
 - Licence: GPL-2.0-or-later (in the file's header), compatible with this project's GPL-3.0-or-later
-- Downloaded 21 December 2026 with the user's permission. Unmodified. Nothing includes it yet.
+- Downloaded 21 December 2026 with the user's permission. Unmodified. Only `obs/src/WebsocketVendor.cpp` includes it.
