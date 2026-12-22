@@ -1,0 +1,18 @@
+# M6/M7, an OBS source as a preset texture (docs/09): the media source's own video, seen through presets/texture-input.
+# Run with a WAV argument that has video (clap-ref.mkv) and -Settings @{texture_source_uuid='<Music uuid>'}. About 25 s.
+wait_live 90000
+wait 5000
+stats
+screenshot
+wait 2000
+obsstats begin
+wait 5000
+obsstats end
+# None: the preset goes black within about a second, and nothing is captured any more
+cmd set texture_source_uuid
+wait 2500
+stats
+screenshot
+wait 2000
+stats
+quit

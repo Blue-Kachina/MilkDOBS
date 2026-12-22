@@ -137,6 +137,7 @@ void Deck::tick(std::int64_t videoTimeNs, std::int64_t frameIntervalNs) noexcept
 }
 
 void Deck::setRendering(bool rendering) noexcept {
+  oneFrame_.store(false, std::memory_order_relaxed); // a preview nobody got to: not after the take
   rendering_.store(rendering, std::memory_order_release);
   wake();
 }

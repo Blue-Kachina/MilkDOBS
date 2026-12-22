@@ -37,10 +37,13 @@
 
 #include "AudioTap.h"
 #include "Compositor.h"
+#include "CuePreviewSource.h"
 #include "ObsSettings.h"
 #include "Runtime.h"
 #include "StatusImage.h"
+#include "TextureInput.h"
 #include "logic/AdapterLogic.h"
+#include "logic/DisplayLogic.h"
 #include "milkdobs/core/AudioRing.h"
 #include "milkdobs/core/Fft.h"
 #include "milkdobs/core/ControlBus.h"
@@ -112,6 +115,7 @@ constexpr std::int64_t kLookaheadFrames = 2;
 // The incoming deck starts rendering this many frames before its boundary: the burn handshake (2-3 frames) and the
 // first three fresh frames through the readback pipeline (4-5) have to fit.
 constexpr std::int64_t kPrerollFrames = 14;
+constexpr int kCuePreviewFps = 15; // docs/04 "The CUE deck renders only while..."
 
 fs::path utf8Path(const std::string& s) {
   return fs::path(std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size()));
@@ -132,7 +136,7 @@ struct Holder {
   std::shared_ptr<VisualizerSource> self;
 };
 
-class VisualizerSource final : public StripEndpoint {
+class VisualizerSource final : public StripEndpoint, public CuePicture {
 public:
   VisualizerSource(obs_data_t* settings, obs_source_t* source);
   ~VisualizerSource() override;
@@ -153,6 +157,14 @@ public:
   void videoRender();
   [[nodiscard]] std::uint32_t width() const noexcept { return outWidth_.load(std::memory_order_relaxed); }
   [[nodiscard]] std::uint32_t height() const noexcept { return outHeight_.load(std::memory_order_relaxed); }
+
+  /// obs_source_info::enum_active_sources. Any thread.
+  void enumActive(obs_source_enum_proc_t callback, void* param) { textureInput_.enumActive(callback, param); }
+
+  // ---- CuePicture ----
+  [[nodiscard]] std::uint32_t cueWidth() const noexcept override { return width(); }
+  [[nodiscard]] std::uint32_t cueHeight() const noexcept override { return height(); }
+  void drawCue() override;
 
   // ---- StripEndpoint ----
   void enqueue(const core::AppliedCommand& command) override;
@@ -238,6 +250,9 @@ private:
   // graphics
   void forgetDestroyedDecks();
   void pullDeck(int index, bool countsRepeats, bool fading);
+  [[nodiscard]] bool takePicture(std::size_t i, bool onAir);
+  void acquireHidden(std::size_t i, engine::Deck* deck) noexcept;
+  void feedTextureInput();
   [[nodiscard]] bool takeShared(std::size_t i, int sharedSlot);
   [[nodiscard]] gs_texture_t* pictureOf(int index) const noexcept {
     const auto i = static_cast<std::size_t>(index);
@@ -256,6 +271,7 @@ private:
   core::AudioRing ring_;
   AudioTap tap_;
   std::uint32_t sampleRate_ = 48000;
+  TextureInput textureInput_;
 
   // UI -> worker
   std::atomic<std::shared_ptr<const core::Settings>> pendingSettings_;
@@ -410,6 +426,8 @@ private:
   std::uint32_t acquiredEpoch_ = 0;
   std::array<bool, 2> haveFrame_{false, false};
   std::array<bool, 2> showsShared_{false, false}; // which texture holds the deck's picture
+  FrameCap cueFrames_{kCuePreviewFps};
+  std::uint64_t cueDrawnTick_ = 0; // when the cue preview was last drawn (0: never)
   int sharedBusyInARow_ = 0;
   std::uint64_t sharedReads_ = 0;
   Compositor compositor_;
@@ -417,13 +435,15 @@ private:
   std::int64_t lastLookV_ = 0;
   std::uint32_t firedGeneration_ = 0;
   gs_eparam_t* defaultImage_ = nullptr;
+  gs_eparam_t* opaqueImage_ = nullptr;
 };
 
 // ---------------------------------------------------------------------------------------------------------
 // Construction and teardown
 
 VisualizerSource::VisualizerSource(obs_data_t* settings, obs_source_t* source)
-    : source_(source), ring_(kRingFrames, 2, audio_output_get_sample_rate(obs_get_audio())), tap_(ring_) {
+    : source_(source), ring_(kRingFrames, 2, audio_output_get_sample_rate(obs_get_audio())), tap_(ring_),
+      textureInput_(source) {
   uuid_ = obs_source_get_uuid(source);
   const char* name = obs_source_get_name(source);
   name_ = name != nullptr ? name : "";
@@ -434,6 +454,7 @@ VisualizerSource::VisualizerSource(obs_data_t* settings, obs_source_t* source)
 
   obs_enter_graphics();
   defaultImage_ = gs_effect_get_param_by_name(obs_get_base_effect(OBS_EFFECT_DEFAULT), "image");
+  opaqueImage_ = gs_effect_get_param_by_name(obs_get_base_effect(OBS_EFFECT_OPAQUE), "image");
   statusTex_ = gs_texture_create(kStatusWidth, kStatusHeight, GS_BGRA, 1, nullptr, GS_DYNAMIC);
   obs_leave_graphics();
 
@@ -538,6 +559,7 @@ void VisualizerSource::shutdown() {
   obs_leave_graphics();
   freeSharedTextures(0);
   freeSharedTextures(1);
+  textureInput_.release();
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -702,6 +724,103 @@ bool VisualizerSource::takeShared(std::size_t i, int sharedSlot) {
   return true;
 }
 
+/// Makes the frame acquired from deck `i` its picture, if there is a new one. False: nothing new.
+bool VisualizerSource::takePicture(std::size_t i, bool onAir) {
+  const core::MailboxFrame* frame = uploadPending_[i] ? acquired_[i].frame : nullptr;
+  if (frame == nullptr) {
+    return false;
+  }
+  if (frame->sharedSlot >= 0) {
+    if (!takeShared(i, frame->sharedSlot)) {
+      return false;
+    }
+  } else if (frame->rgba.empty()) {
+    return false;
+  } else if (tex_[i] != nullptr && texWidth_[i] == frame->width && texHeight_[i] == frame->height) {
+    // Bottom row first (glReadPixels order): OBS flips while uploading (docs/09 Path R).
+    gs_texture_set_image(tex_[i], frame->rgba.data(), static_cast<std::uint32_t>(frame->width) * 4, true);
+    showsShared_[i] = false;
+  } else {
+    uploadPending_[i] = false; // makeDeckTexture() gave this deck a texture of its own size: any other is not shown
+    return true;
+  }
+  uploadPending_[i] = false;
+  haveFrame_[i] = true;
+  if (onAir) {
+    framesShown_.fetch_add(1, std::memory_order_release);
+  }
+  return true;
+}
+
+/// While OBS does not show the strip, video_tick leaves the mailboxes alone, but the dock may still draw it: then the
+/// frame its decks parked with is taken here. Call with inUse_ held; the graphics thread is the only reader either way.
+void VisualizerSource::acquireHidden(std::size_t i, engine::Deck* deck) noexcept {
+  if (deck != nullptr && !showing_.load(std::memory_order_relaxed)) {
+    acquired_[i] = deck->mailbox().acquire();
+    uploadPending_[i] = uploadPending_[i] || acquired_[i].fresh;
+  }
+}
+
+/// Once per frame that OBS shows: the preset texture, for the decks that render and sample it.
+void VisualizerSource::feedTextureInput() {
+  const std::uint64_t tick = ticks_.load(std::memory_order_relaxed);
+  const bool cueWatched = cueDrawnTick_ != 0 && tick - cueDrawnTick_ < 30;
+  std::array<engine::Deck*, 2> wanted{};
+  inUse_.fetch_add(1, std::memory_order_seq_cst);
+  for (std::size_t i = 0; i < wanted.size(); ++i) {
+    engine::Deck* deck = deckPtrs_[i].load(std::memory_order_seq_cst);
+    wanted[i] = deck != nullptr && deck->samplesInput() && (deck->rendering() || cueWatched) ? deck : nullptr;
+  }
+  const bool any = wanted[0] != nullptr || wanted[1] != nullptr;
+  if (any) {
+    textureInput_.deliver(wanted);
+  }
+  inUse_.fetch_sub(1, std::memory_order_seq_cst); // before other sources render: the worker may be waiting for the decks
+  if (any) {
+    textureInput_.capture(width(), height());
+  } else {
+    textureInput_.idle();
+  }
+}
+
+void VisualizerSource::drawCue() {
+  const core::StripSnapshot strip = snapshot_.read();
+  if (strip.cueState != core::CueStateKind::Ready && strip.cueState != core::CueStateKind::Armed) {
+    return; // the CUE deck then holds the previous LIVE preset, or one that is still being prepared
+  }
+  const ComposeState cs = compose_.read();
+  const std::int64_t v = currentV_.load(std::memory_order_relaxed);
+  if (cs.live < 0 || blending(cs, v)) {
+    return; // both decks are on screen
+  }
+  const int cue = 1 - cs.live;
+  const auto i = static_cast<std::size_t>(cue);
+  cueDrawnTick_ = ticks_.load(std::memory_order_relaxed);
+  inUse_.fetch_add(1, std::memory_order_seq_cst);
+  forgetDestroyedDecks();
+  engine::Deck* deck = deckPtrs_[i].load(std::memory_order_seq_cst);
+  if (deck != nullptr) {
+    acquireHidden(i, deck);
+    (void)takePicture(i, false);
+    if (!deck->rendering() && cueFrames_.due(v)) {
+      deck->requestFrame(); // at the next tick; a hidden strip gets none and keeps the picture it was prepared with
+    }
+  }
+  inUse_.fetch_sub(1, std::memory_order_seq_cst);
+  gs_texture_t* picture = deck != nullptr && haveFrame_[i] ? pictureOf(cue) : nullptr;
+  if (picture == nullptr) {
+    return;
+  }
+  const bool srgb = gs_framebuffer_srgb_enabled();
+  gs_enable_framebuffer_srgb(false); // the values go through as they are
+  gs_effect_t* effect = obs_get_base_effect(OBS_EFFECT_OPAQUE);
+  gs_effect_set_texture(opaqueImage_, picture);
+  while (gs_effect_loop(effect, "Draw")) {
+    gs_draw_sprite(picture, 0, width(), height());
+  }
+  gs_enable_framebuffer_srgb(srgb);
+}
+
 void VisualizerSource::pullDeck(int index, bool countsRepeats, bool fading) {
   engine::Deck* deck = deckPtrs_[static_cast<std::size_t>(index)].load(std::memory_order_seq_cst);
   const auto i = static_cast<std::size_t>(index);
@@ -709,24 +828,10 @@ void VisualizerSource::pullDeck(int index, bool countsRepeats, bool fading) {
     haveFrame_[i] = false;
     return;
   }
+  acquireHidden(i, deck);
   const core::FrameMailbox::Acquired acquired = acquired_[i];
-  const bool pending = uploadPending_[i] && acquired.frame != nullptr;
-  if (pending && acquired.frame->sharedSlot >= 0 && takeShared(i, acquired.frame->sharedSlot)) {
-    uploadPending_[i] = false;
-    haveFrame_[i] = true;
-    framesShown_.fetch_add(1, std::memory_order_release);
-  } else if (pending && acquired.frame->sharedSlot < 0 && !acquired.frame->rgba.empty()) {
-    uploadPending_[i] = false;
-    const core::MailboxFrame& frame = *acquired.frame;
-    // makeDeckTexture() gave this deck a texture of its own size; a frame of any other size is not shown.
-    if (tex_[i] != nullptr && texWidth_[i] == frame.width && texHeight_[i] == frame.height) {
-      // Bottom row first (glReadPixels order): OBS flips while uploading (docs/09 Path R).
-      gs_texture_set_image(tex_[i], frame.rgba.data(), static_cast<std::uint32_t>(frame.width) * 4, true);
-      showsShared_[i] = false;
-      haveFrame_[i] = true;
-      framesShown_.fetch_add(1, std::memory_order_release);
-    }
-  } else if (countsRepeats && haveFrame_[i]) {
+  // A dock thumbnail draws a hidden strip too: its decks are parked, so nothing new is not a repeat.
+  if (!takePicture(i, true) && countsRepeats && haveFrame_[i] && showing_.load(std::memory_order_relaxed)) {
     const std::uint64_t slot = repeats_.fetch_add(1, std::memory_order_relaxed);
     if (slot < kRepeatLog) {
       const std::int64_t wall =
@@ -820,6 +925,9 @@ void VisualizerSource::videoRender() {
     frame.width = w;
     frame.height = h;
     compositor_.draw(frame, look_, newFrame);
+  }
+  if (newFrame && showing_.load(std::memory_order_relaxed)) {
+    feedTextureInput();
   }
   renderUs_.add(static_cast<std::uint32_t>(std::min<std::uint64_t>((os_gettime_ns() - start) / 1000, 0xFFFFFFFFULL)));
 }
@@ -1307,6 +1415,7 @@ void VisualizerSource::applySettings(const core::Settings& s) {
   const bool newDecks = !first && needsNewDecks(settings_, s);
   const bool folderChanged = first || settings_.text("preset_folder") != s.text("preset_folder");
   const bool audioChanged = first || settings_.text("audio_source_uuid") != s.text("audio_source_uuid");
+  const bool textureChanged = first || settings_.text("texture_source_uuid") != s.text("texture_source_uuid");
   bool directorChanged = first;
   for (const char* key : {"auto_mode", "interval_bars", "interval_seconds", "jitter_pct", "quantize", "take_style",
                           "blend_beats", "blend_seconds", "blend_curve", "burn_continuity", "follow_leader"}) {
@@ -1345,6 +1454,9 @@ void VisualizerSource::applySettings(const core::Settings& s) {
   }
   if (newDecks && decksReady_) {
     destroyDecks();
+  }
+  if (textureChanged) {
+    lastTapCheck_ = {}; // the texture input is looked after together with the tap
   }
   if (audioChanged) {
     lastTapCheck_ = {};
@@ -1972,6 +2084,9 @@ void VisualizerSource::workerMain() {
     }
     if (Clock::now() - lastTapCheck_ > std::chrono::seconds(1)) {
       maintainTap();
+      if (haveSettings_) {
+        textureInput_.maintain(settings_.text("texture_source_uuid"));
+      }
     }
     if (shownStatus_ == SourceStatus::Starting && liveStarted_ && framesShown_.load(std::memory_order_acquire) > 0) {
       setPlaying();
@@ -2017,6 +2132,12 @@ std::string VisualizerSource::statsLine() const {
   std::snprintf(buffer, sizeof(buffer), " delivery=%s shared_busy=%llu",
                 deliversShared_.load(std::memory_order_relaxed) ? "zero_copy" : "readback",
                 static_cast<unsigned long long>(sharedBusy_.load(std::memory_order_relaxed)));
+  out += buffer;
+  std::snprintf(buffer, sizeof(buffer), " tex_in=%s tex_captures=%llu displays=%d display_frames=%llu cue_previews=%d",
+                textureInput_.bound() ? "bound" : "none", static_cast<unsigned long long>(textureInput_.captures()),
+                displayCounters.alive.load(std::memory_order_relaxed),
+                static_cast<unsigned long long>(displayCounters.drawn.load(std::memory_order_relaxed)),
+                displayCounters.cuePreviews.load(std::memory_order_relaxed));
   out += buffer;
   const auto lag = audioLateByUs_.summarize();
   std::snprintf(buffer, sizeof(buffer), " audio_late_by_us p50=%u p99=%u max=%u n=%zu audio_clock_rebases=%llu", lag.p50,
@@ -2072,6 +2193,23 @@ bool addAudioSource(void* param, obs_source_t* source) {
   return true;
 }
 
+struct TextureChoices {
+  obs_property_t* list;
+  const obs_source_t* self;
+};
+
+bool addVideoSource(void* param, obs_source_t* source) {
+  const auto& choices = *static_cast<const TextureChoices*>(param);
+  if ((obs_source_get_output_flags(source) & OBS_SOURCE_VIDEO) == 0 || source == choices.self) {
+    return true;
+  }
+  const char* name = obs_source_get_name(source);
+  const char* type = obs_source_get_display_name(obs_source_get_unversioned_id(source));
+  const std::string label = std::string(name != nullptr ? name : "?") + " [" + (type != nullptr ? type : "?") + "]";
+  obs_property_list_add_string(choices.list, label.c_str(), obs_source_get_uuid(source));
+  return true;
+}
+
 obs_properties_t* VisualizerSource::properties() {
   obs_properties_t* props = obs_properties_create();
 
@@ -2105,6 +2243,14 @@ obs_properties_t* VisualizerSource::properties() {
   obs_property_list_add_string(delivery, obs_module_text("MilkDOBS.DeliveryPath.readback"), "readback");
   obs_property_list_add_string(delivery, obs_module_text("MilkDOBS.DeliveryPath.zero_copy"), "zero_copy");
   obs_property_set_long_description(delivery, obs_module_text("MilkDOBS.DeliveryPath.Help"));
+
+  obs_property_t* texture = obs_properties_add_list(props, "texture_source_uuid", obs_module_text("MilkDOBS.TextureInput"),
+                                                    OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+  obs_property_list_add_string(texture, obs_module_text("MilkDOBS.None"), "");
+  TextureChoices choicesOfTexture{texture, source_};
+  obs_enum_sources(&addVideoSource, &choicesOfTexture);
+  obs_enum_scenes(&addVideoSource, &choicesOfTexture);
+  obs_property_set_long_description(texture, obs_module_text("MilkDOBS.TextureInput.Help"));
 
   obs_properties_add_path(props, "preset_folder", obs_module_text("MilkDOBS.PresetFolder"), OBS_PATH_DIRECTORY,
                           nullptr, nullptr);
@@ -2240,8 +2386,18 @@ void videoRender(void* data, gs_effect_t*) { self(data).videoRender(); }
 std::uint32_t getWidth(void* data) { return self(data).width(); }
 std::uint32_t getHeight(void* data) { return self(data).height(); }
 void save(void* data, obs_data_t* settings) { self(data).save(settings); }
+void enumActive(void* data, obs_source_enum_proc_t callback, void* param) { self(data).enumActive(callback, param); }
 
 } // namespace
+
+std::shared_ptr<CuePicture> cuePictureOf(const std::string& stripUuid) {
+  for (const auto& [uuid, endpoint] : Runtime::instance().strips()) {
+    if (uuid == stripUuid) {
+      return std::dynamic_pointer_cast<CuePicture>(endpoint);
+    }
+  }
+  return nullptr;
+}
 
 void registerVisualizerSource() {
   static obs_source_info info{};
@@ -2261,7 +2417,9 @@ void registerVisualizerSource() {
   info.get_width = getWidth;
   info.get_height = getHeight;
   info.save = save;
+  info.enum_active_sources = enumActive;
   obs_register_source(&info);
+  registerCuePreviewSource();
 }
 
 } // namespace milkdobs::obs
