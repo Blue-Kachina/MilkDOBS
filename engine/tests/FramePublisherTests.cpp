@@ -6,9 +6,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "milkdobs/core/FrameMailbox.h"
 #include "milkdobs/engine/Deck.h"
@@ -298,4 +300,97 @@ TEST_CASE("a frame is heavy at 0.9 x the interval, by CPU or GPU time, never for
   CHECK_FALSE(frame.cpuHeavy(10.0));
   frame.renderMs = 9.1F;
   CHECK(frame.cpuHeavy(10.0));
+}
+
+namespace {
+
+// Fences that signal at a simulated time, in ticks, so a late frame is exact and repeatable. One test thread only.
+struct FakeGpu {
+  static inline double now = 0.0;
+  static inline double nextDoneAt = 0.0;     // of the frame submitted next
+  static inline std::vector<double> doneAt;  // by fence, in submit order
+
+  static GLsync_ WINAPI fence(GLenum, GLbitfield) {
+    // One context finishes its frames in order.
+    doneAt.push_back(doneAt.empty() ? nextDoneAt : std::max(nextDoneAt, doneAt.back()));
+    return reinterpret_cast<GLsync_>(static_cast<std::uintptr_t>(doneAt.size()));
+  }
+  static GLenum WINAPI wait(GLsync_ sync, GLbitfield, std::uint64_t) {
+    return doneAt[reinterpret_cast<std::uintptr_t>(sync) - 1] <= now ? glc::kAlreadySignaled : glc::kTimeoutExpired;
+  }
+  static void WINAPI remove(GLsync_) {}
+};
+
+struct PacedResult {
+  int repeats = 0;
+  int throttled = 0;
+  int mostInFlight = 0;
+};
+
+/// The visible deck's loop against OBS reading once a tick. Every `every`-th frame takes `heavyTicks` on the GPU, the
+/// others 0.3. `pollAtLimit` false is the loop as it was before the T80 fix.
+PacedResult runPaced(const GlApi& real, int slack, int every, double heavyTicks, bool pollAtLimit) {
+  constexpr int kLimit = 2; // Deck::Config::maxFramesInFlight
+  constexpr int kTicks = 600;
+  GlApi gl = real;
+  gl.fenceSync = &FakeGpu::fence;
+  gl.clientWaitSync = &FakeGpu::wait;
+  gl.deleteSync = &FakeGpu::remove;
+  FakeGpu::doneAt.clear();
+  core::FrameMailbox mailbox(slack);
+  FramePublisher publisher(gl, mailbox, 16, 16, false);
+  REQUIRE(publisher.valid());
+  mailbox.requestReserve();
+  PacedResult result;
+  bool showing = false;
+  for (int tick = 1; tick <= kTicks; ++tick) {
+    const bool fresh = mailbox.acquire().fresh; // OBS reads before it wakes the deck (D24)
+    showing = showing || fresh;
+    result.repeats += showing && !fresh ? 1 : 0;
+    FakeGpu::now = tick + 0.1;
+    const bool room = pollAtLimit ? publisher.hasRoom(kLimit) : publisher.inFlight() < kLimit;
+    if (room) {
+      FakeGpu::nextDoneAt = FakeGpu::now + (tick % every == 0 ? heavyTicks : 0.3);
+      publisher.beginFrame();
+      publisher.submit(static_cast<std::uint64_t>(tick), tick * 16'666'667LL);
+      result.mostInFlight = std::max(result.mostInFlight, publisher.inFlight());
+      (void)publisher.poll(0, true);
+    } else {
+      (void)publisher.poll();
+      ++result.throttled;
+    }
+  }
+  return result;
+}
+
+} // namespace
+
+TEST_CASE("a frame that is late on every beat never uses up the delivery reserve (T80)", "[engine][gpu][slack][race]") {
+  GlFixture gl;
+  if (!gl.context) {
+    SKIP("no GL 3.3 context on this machine: " << gl.error);
+  }
+  drainGlErrors();
+  // 28 ticks are a beat at 128 bpm; a frame of 1.4 ticks is 23 ms.
+  const PacedResult before = runPaced(gl.context->api(), 1, 28, 1.4, false);
+  CHECK(before.throttled == 600 / 28); // the defect: each late frame costs one more video time ...
+  CHECK(before.repeats == 600 / 28 - 1); // ... so the reserve hides the first one only
+  const PacedResult after = runPaced(gl.context->api(), 1, 28, 1.4, true);
+  CHECK(after.throttled == 0);
+  CHECK(after.repeats == 0);
+  CHECK(glGetError() == GL_NO_ERROR);
+}
+
+TEST_CASE("the in-flight limit still holds when the GPU really is behind", "[engine][gpu][slack]") {
+  GlFixture gl;
+  if (!gl.context) {
+    SKIP("no GL 3.3 context on this machine: " << gl.error);
+  }
+  drainGlErrors();
+  for (const int slack : {0, 1}) {
+    const PacedResult behind = runPaced(gl.context->api(), slack, 50, 6.0, true);
+    CHECK(behind.throttled > 0);
+    CHECK(behind.mostInFlight == 2);
+  }
+  CHECK(glGetError() == GL_NO_ERROR);
 }

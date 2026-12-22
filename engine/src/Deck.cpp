@@ -301,12 +301,10 @@ void Deck::threadMain() {
       const auto skipped = static_cast<std::uint32_t>(lastRenderedTick == 0 ? 0 : tickNow - lastRenderedTick - 1);
       skipped_.fetch_add(skipped, std::memory_order_relaxed);
       lastRenderedTick = tickNow;
-      // No poll here: publishing at the start of the iteration lands on the same instant OBS reads the mailbox
-      // (a race that alternates age 1 / repeat). Frames are published at the end of renderFrame instead.
-      if (config_.maxFramesInFlight > 0 && state.publisher->inFlight() >= config_.maxFramesInFlight) {
-        // The GPU has not finished our last frames: skip this tick instead of queuing more work behind them.
-        // Polling here is what lets in-flight frames retire; without it a throttled deck would never recover.
-        state.publisher->poll();
+      // Frames are normally published at the end of renderFrame. hasRoom() polls only at the in-flight limit. OBS has
+      // read the mailbox by then (it reads before it wakes the decks, D24), so publishing here cannot race with it.
+      if (!state.publisher->hasRoom(config_.maxFramesInFlight)) {
+        // The GPU really has not finished our last frames: skip this tick instead of queuing more work behind them.
         throttled_.fetch_add(1, std::memory_order_relaxed);
       } else {
         renderFrame(latestV_.load(std::memory_order_relaxed), true, skipped);

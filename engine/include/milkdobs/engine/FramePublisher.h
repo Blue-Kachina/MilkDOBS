@@ -130,6 +130,11 @@ public:
     return n;
   }
 
+  /// Whether the deck may submit another frame with at most `maxInFlight` unfinished ones (0: no limit). At the limit it
+  /// polls first, because inFlight() counts frames nobody has looked at since they finished: without that, a frame that
+  /// was one tick late cost the deck the next video time too, and with it the delivery reserve (T80, 22 Dec 2026).
+  [[nodiscard]] bool hasRoom(int maxInFlight);
+
   [[nodiscard]] std::uint64_t droppedInFlight() const noexcept { return droppedInFlight_; }
 
 private:

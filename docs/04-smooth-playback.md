@@ -77,6 +77,7 @@ The transition curves (crossfade, additive bloom, luma wipe, zoom-through and RG
 - `video_tick` publishes `V = obs_get_video_frame_time()` and the frame interval [O11].
 - Each deck renders **at most one frame per V** and stamps it with V. The rendering uses `projectm_set_frame_time(V in seconds)`, so motion speed depends on video time, not on when the thread happened to wake.
 - A deck that falls behind skips to the newest V. It never catches up by rendering several frames in one tick.
+- **A deck skips a tick only if the GPU really is behind.** At the in-flight limit it polls its fences first and gives up the tick only if they are still unsignalled (`FramePublisher::hasRoom`). Before, one late frame also cost the next V, so the delivery reserve was lost until the next take and every later late frame showed as a repeat (first T80 soak, 22 Dec 2026; fix not yet run in OBS).
 - **`video_tick` takes each deck's newest frame from its mailbox *before* it wakes the decks**; `video_render` only uploads and draws it. On the readback path that frame is V−2, always.
   - Reading the mailbox in `video_render` is a race. A deck publishes about 1 ms after its tick, which is when `video_render` runs. A slightly late read showed a frame one tick early, and the next tick then had nothing new: a repeat (finding 5a, 21 Dec 2026).
   - For the same reason a deck never publishes the frame it has just submitted (`holdNewest`, finding 4g). Both halves are needed.
