@@ -217,6 +217,14 @@ int FramePublisher::poll(std::uint64_t waitNs, bool holdNewest) {
   return publish(*best);
 }
 
+bool FramePublisher::hasRoom(int maxInFlight) {
+  if (maxInFlight <= 0 || inFlight() < maxInFlight) {
+    return true;
+  }
+  (void)poll();
+  return inFlight() < maxInFlight;
+}
+
 double FramePublisher::gpuSpanMs(const Slot& slot) const {
   if (!timestamps_) {
     return -1.0;
