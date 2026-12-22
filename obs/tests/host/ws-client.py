@@ -218,6 +218,23 @@ class Obs:
                 self._keep(json.loads(text))
 
 
+# --- T40's comparison ---------------------------------------------------------------------------------------------
+def t40_trace(events):
+    """[(event...)] in the order the plugin published them: by `seq`, which the bus assigns under its lock.
+
+    The order of arrival proves nothing. obs-websocket (5.x) hands each event to a thread pool, so two events emitted one
+    after the other can reach the socket swapped, and the vendor API says neither when one was sent nor that it was."""
+    out = []
+    for name, data in sorted(events, key=lambda event: event[1]["seq"]):
+        if name == "PresetChanged":
+            out.append((name, data.get("preset")))
+        elif name == "CueState" and data.get("state") != "ready":  # before or after the take: timing only
+            out.append((name, data.get("state"), data.get("reason")))
+        elif name == "TakeFired":
+            out.append((name,))
+    return out
+
+
 # --- the tests --------------------------------------------------------------------------------------------------
 class Checks:
     def __init__(self):
@@ -334,21 +351,15 @@ def t40(obs, check):
 
     traces = {}
     for origin, actions in fronts.items():
-        trace, origins = [], set()
+        seen, states, origins = [], [], set()
 
         def note(events):
             for name, data in events:
                 if data.get("uuid") != VIZ:
                     continue
-                if name == "PresetChanged":
-                    trace.append((name, data.get("preset")))
-                elif name == "CueState" and data.get("state") != "ready":  # before or after the take: timing only
-                    trace.append((name, data.get("state"), data.get("reason")))
-                elif name == "TakeFired":
-                    trace.append((name,))
-                else:
-                    continue
-                origins.add(data.get("origin"))
+                if t40_trace([(name, data)]):
+                    seen.append((name, data))
+                    origins.add(data.get("origin"))
 
         obs.pump(1.0)
         obs.events.clear()
@@ -363,12 +374,11 @@ def t40(obs, check):
             actions[step]()
             obs.pump(1.5)
             strip = obs.vendor("GetStrip", {"position": 1})["strip"]
-            trace.append(("state", strip["hold"], strip["blackout"], strip["shuffle"]))
+            states.append((strip["hold"], strip["blackout"], strip["shuffle"]))
         note(obs.events)
         obs.events.clear()
-        traces[origin] = trace
+        traces[origin] = t40_trace(seen) + [("state", *s) for s in states]
         check(origin in origins, f"T40 {origin} events carry origin {origin}", str(origins))
-        states = [t[1:] for t in trace if t[0] == "state"]
         check(states == [(True, False, False), (False, False, False), (False, True, False), (False, False, False),
                          (False, False, True), (False, False, False)], f"T40 {origin} toggles", str(states))
     osc.close()
@@ -548,6 +558,14 @@ def selftest():
     check(authentication("supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=",
                          "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY=") == "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4=",
           "the authentication string is the one in obs-websocket's protocol document")
+    # T40, wave 1: a hotkey take whose events arrived swapped, and one that was really published in another order.
+    fired, changed = ("TakeFired", {"seq": 7}), ("PresetChanged", {"seq": 8, "preset": "p"})
+    taken = ("CueState", {"seq": 9, "state": "empty", "reason": "taken"})
+    want = [("TakeFired",), ("PresetChanged", "p"), ("CueState", "empty", "taken")]
+    check(t40_trace([changed, taken, fired]) == want == t40_trace([fired, changed, taken]), "T40 ignores the order of arrival")
+    check(t40_trace([("TakeFired", {"seq": 8}), ("PresetChanged", {"seq": 7, "preset": "p"}), taken]) != want,
+          "T40 sees another order of publishing")
+    check(t40_trace([fired, taken]) != want, "T40 sees a missing event")
     check(osc_address(osc_packet("/milkdobs/1/next")) == "/milkdobs/1/next", "OSC packet")
     return 1 if check.failed else 0
 

@@ -111,6 +111,8 @@ const std::vector<Spec>& specs() {
     // Where the source was when it was saved (docs/05 save/load). Bundle-relative IDs, never absolute machine paths.
     s.push_back(text("preset_live", 1024));
     s.push_back(text("preset_cue", 1024));
+    // What preset_cue is (core::SavedCue). "unset": saved before this key existed.
+    s.push_back(choice("preset_cue_kind", {"unset", "cue", "auto", "parked"}, "unset"));
     return s;
   }();
   return table;

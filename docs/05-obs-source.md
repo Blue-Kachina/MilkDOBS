@@ -75,7 +75,8 @@ The dialog is for setup. Live control belongs in the dock ([06](06-vj-dock.md)),
 | | Follow clock leader | `follow_leader` | bool, default false ([08](08-audio-timing.md)) |
 | Look | Macros 1–8 | `macro_1`…`macro_8` | float 0–1 |
 | | Visual controls | `look_hue` (−180…180), `look_sat`, `look_bright` (0…2), `look_speed` (0…4), `look_zoom`, `look_rotation` (−1…1), `look_trails`, `look_pixelate`, `look_glow`, `look_blur`, `look_rgbsplit` (0…1), `look_mirror` (`off`/`left_right`/`top_bottom`/`quad`), `look_kaleido` (0, or 3…12) | as in MilkDAWp2's `VisualControls`, minus `warp` and `waveSize` (they do nothing yet) and `mediaMix` (dropped). Decision D11. |
-| State | Where it was | `preset_live`, `preset_cue` | bundle-relative IDs written by `save`, read by `load`. Decision D11. |
+| State | Where it was | `preset_live`, `preset_cue` | bundle-relative IDs written by `save`, read by `load`. Decision D11. Until LIVE is up again, `save` leaves the loaded values alone. |
+| | What `preset_cue` is | `preset_cue_kind` | `cue`: the operator's; it is prepared again on the CUE deck and auto waits for it. `auto`: auto's own choice; prepared again, and auto takes it when due. `parked`: no cue, the preset Back returns to; loaded only when Back is used. `unset` (default; older collections): `cue` in manual mode, otherwise `auto`, so auto never stalls. A saved cue whose file is gone is logged and dropped. |
 | | Fade | `fade` | float 0–1, default 1 (the strip's fader) |
 | Texture input | Preset texture source | `texture_source_uuid` | List of video sources, plus None ([09](09-render-build.md)) |
 | Diagnostics | Status, projectM version, GL renderer, interop mode, last load time, repeats | — | read-only text plus a "Copy diagnostics" button |

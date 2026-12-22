@@ -164,6 +164,7 @@ TEST_CASE("defaults: every documented key has its documented default", "[core][s
   CHECK(d.text("blend_curve") == "crossfade");
   CHECK(d.boolean("burn_continuity") == true);
   CHECK(d.boolean("follow_leader") == false);
+  CHECK(d.text("preset_cue_kind") == "unset");
   CHECK(d.number("fade") == 1.0);
   CHECK(d.number("look_sat") == 1.0);
   CHECK(d.text("look_mirror") == "off");

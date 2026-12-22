@@ -178,6 +178,8 @@ private:
   void syncBus();
   void publishSnapshot(std::int64_t v);
   void startInitial();
+  void restoreCue(std::int64_t v);
+  void noteCue();
   bool requestLoad(int slot, const std::string& path);
   bool waitForToken(int slot, std::uint64_t token);
   void handleCommand(const core::AppliedCommand& command);
@@ -264,6 +266,9 @@ private:
   std::uint32_t snapshotBefore_ = 0;
   std::array<std::uint64_t, 2> burnsRequested_{};
   std::string initialPreset_;
+  std::optional<core::SavedCue> cueToRestore_; // from the loaded settings, until the Director has it
+  core::SavedCue notedCue_;                    // what cueId_ was made from
+  std::string notedCueFolder_;
   Clock::time_point lastTapCheck_{};
   // What the bus was last told about this strip (worker thread only).
   std::uint64_t appliedOrder_ = 0;
@@ -281,7 +286,9 @@ private:
 
   mutable std::mutex infoMutex_; // live/cue names for save, properties and stats; never the render path
   std::string liveId_;
-  std::string cueId_;
+  std::string cueId_; // what `preset_cue` saves, and its kind
+  core::SavedCue::Kind cueKind_ = core::SavedCue::Kind::None;
+  bool cueKnown_ = false; // false: the loaded settings still say it
   std::string statusDetail_;
 
   // worker -> graphics
@@ -524,8 +531,15 @@ void VisualizerSource::save(obs_data_t* data) {
   // Defaults are not saved, so a document says which version wrote it only if this does. Never lowered (05).
   obs_data_set_int(data, "settings_version",
                    std::max<long long>(obs_data_get_int(data, "settings_version"), core::kSettingsVersion));
-  obs_data_set_string(data, "preset_live", liveId_.c_str());
-  obs_data_set_string(data, "preset_cue", cueId_.c_str());
+  // `data` still holds what was loaded. Until LIVE is up and the saved cue has been handed to the Director it stays: a save
+  // in between must not lose either (T50).
+  if (!liveId_.empty()) {
+    obs_data_set_string(data, "preset_live", liveId_.c_str());
+  }
+  if (cueKnown_) {
+    obs_data_set_string(data, "preset_cue", cueId_.c_str());
+    obs_data_set_string(data, "preset_cue_kind", std::string(core::savedCueKindName(cueKind_)).c_str());
+  }
 }
 
 void VisualizerSource::submit(core::Verb verb, core::Origin origin, std::optional<bool> blend,
@@ -1142,6 +1156,9 @@ void VisualizerSource::applySettings(const core::Settings& s) {
   lookTarget_.publish(look);
   if (first) {
     initialPreset_ = s.text("preset_live");
+    cueToRestore_ = core::SavedCue{core::parseSavedCueKind(s.text("preset_cue_kind"),
+                                                           core::parseAutoMode(s.text("auto_mode")).value_or(core::AutoMode::Manual)),
+                                   s.text("preset_cue")};
   }
   if (folderChanged) {
     rescan(s.text("preset_folder"));
@@ -1242,6 +1259,44 @@ void VisualizerSource::startInitial() {
   }
 }
 
+/// Once, when LIVE is up: the cue the collection was saved with goes to the Director, which prepares it like any other cue
+/// (the CUE deck compiles it; LIVE and OBS's threads are not involved).
+void VisualizerSource::restoreCue(std::int64_t v) {
+  core::SavedCue saved = std::move(*cueToRestore_);
+  cueToRestore_.reset();
+  if (saved.preset.empty()) {
+    return;
+  }
+  saved.preset = resolvePresetId(saved.preset);
+  std::error_code ec;
+  if (!fs::is_regular_file(utf8Path(saved.preset), ec)) {
+    // Not a failed cue: that would keep auto waiting for an operator who never asked for it.
+    blog(LOG_WARNING, "[milkdobs] %s: the saved cue is gone: %s", name_.c_str(), saved.preset.c_str());
+    return;
+  }
+  director_->restoreCue(saved, v);
+}
+
+/// Keeps what save() writes in step with the Director. While a take runs it stays as it is: LIVE is still the old preset.
+void VisualizerSource::noteCue() {
+  if (!director_ || cueToRestore_ || pending_.active || settleV_ != 0) {
+    return;
+  }
+  core::SavedCue now = director_->savedCue();
+  if (cueKnown_ && now == notedCue_ && folder_ == notedCueFolder_) {
+    return; // only this thread writes cueKnown_
+  }
+  const std::string id = now.preset.empty() ? std::string{} : presetId(now.preset);
+  {
+    const std::lock_guard lock(infoMutex_);
+    cueId_ = id;
+    cueKind_ = now.kind;
+    cueKnown_ = true;
+  }
+  notedCue_ = std::move(now);
+  notedCueFolder_ = folder_;
+}
+
 void VisualizerSource::configureDirector() {
   const bool showing = showing_.load(std::memory_order_relaxed);
   const std::int64_t interval = intervalNs_.load(std::memory_order_relaxed);
@@ -1323,10 +1378,6 @@ void VisualizerSource::onAction(const core::DirectorAction& action) {
   case Kind::PrepareCue:
     wantCue_ = action.preset;
     cueReported_ = false;
-    {
-      const std::lock_guard lock(infoMutex_);
-      cueId_ = presetId(action.preset);
-    }
     blog(LOG_INFO, "[milkdobs] %s: cue %s", name_.c_str(), action.preset.c_str()); // a T20 trial's saved preset list
     break;
   case Kind::CancelCue:
@@ -1431,6 +1482,9 @@ void VisualizerSource::stepDirector(std::int64_t v, std::int64_t interval) {
   onsets_.fetch_add(newOnset ? 1 : 0, std::memory_order_relaxed);
   if (!director_ || !decksReady_ || !liveStarted_) {
     return;
+  }
+  if (cueToRestore_) {
+    restoreCue(v); // before the first tick, so auto has not picked a cue of its own
   }
   if (interval != configuredInterval_ || showing_.load(std::memory_order_relaxed) != configuredShowing_) {
     configureDirector();
@@ -1635,7 +1689,6 @@ void VisualizerSource::finishTake(std::int64_t interval) {
       error = static_cast<std::int64_t>(std::floor(static_cast<double>(fired - running_.boundary.videoNs - 1000) / static_cast<double>(interval))) + 1;
     }
   }
-  const std::string previous = slots_[static_cast<std::size_t>(live_)].preset;
   const std::string newLive = slots_[static_cast<std::size_t>(next)].preset;
   live_ = next;
   ++takes_;
@@ -1649,9 +1702,6 @@ void VisualizerSource::finishTake(std::int64_t interval) {
   {
     const std::lock_guard lock(infoMutex_);
     liveId_ = presetId(newLive);
-    if (wantCue_.empty()) {
-      cueId_ = presetId(previous);
-    }
   }
   if (shownStatus_ == SourceStatus::PresetFailed) {
     setStatus(SourceStatus::Ok, {});
@@ -1739,6 +1789,7 @@ void VisualizerSource::workerMain() {
     }
     if (decksReady_ && liveStarted_) {
       stepDecks(v, interval);
+      noteCue();
     }
     if (Clock::now() - lastTapCheck_ > std::chrono::seconds(1)) {
       maintainTap();

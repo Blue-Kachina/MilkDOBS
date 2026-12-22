@@ -92,6 +92,24 @@ struct DirectorFrame {
   ClockView clock;              ///< The strip's grid, or the leader's when it follows.
 };
 
+/// What `preset_cue` holds in a saved collection, and `preset_cue_kind` beside it.
+struct SavedCue {
+  enum class Kind : std::uint8_t {
+    None,
+    Cue,    ///< The operator's cue: auto waits for it.
+    Auto,   ///< Auto's own choice: auto takes it when it is due.
+    Parked, ///< No cue. The preset before LIVE, which Back returns to.
+  };
+  Kind kind = Kind::None;
+  std::string preset;
+  bool operator==(const SavedCue&) const = default;
+};
+
+[[nodiscard]] std::string_view savedCueKindName(SavedCue::Kind kind) noexcept; ///< None is "unset".
+/// `autoMode` decides for a collection without a kind (it may hold any of them): an operator's cue would stop auto until
+/// somebody took it, so in the auto modes such a cue is auto's.
+[[nodiscard]] SavedCue::Kind parseSavedCueKind(std::string_view name, AutoMode autoMode) noexcept;
+
 class StripDirector {
 public:
   using ActionFn = std::function<void(const DirectorAction&)>;
@@ -110,6 +128,12 @@ public:
 
   /// The preset the source started with. It was never cued or taken, but Back after the first take returns to it.
   void setLivePreset(const std::string& preset) { live_ = preset; }
+
+  /// What to save of the cue: the preset being prepared or READY, otherwise the parked one.
+  [[nodiscard]] SavedCue savedCue() const;
+  /// Brings a saved cue back through the normal path (PrepareCue, then onCueReady). Call it before the first tick, so auto
+  /// has not picked anything yet. `nowNs`: the current video time. Does nothing when there is a cue already.
+  void restoreCue(const SavedCue& saved, std::int64_t nowNs);
 
   /// A command the bus routed to this strip. Uses the time of the last tick.
   void apply(const AppliedCommand& applied);
