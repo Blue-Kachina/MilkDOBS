@@ -735,6 +735,25 @@ Orchestrated run of [the overnight plan](overnight/2026-12-21/PLAN.md). Logs: `h
 
 ---
 
+## Session 9 · 22 December 2026 (overnight, unattended) · wave 2: Path W, dock logic, packaging
+
+**Built (merged after review and fixes):** Windows zero-copy delivery with readback fallback (D33, readback stays default); rack, library, keyboard and metadata-import logic in the core with `link`/`follow` verbs (D34); package script, installer definition, notices, user guide, release workflow (D35). ctest 452/452 Release. Logs: `hosts/night-runs/w2/`.
+
+| Host test (portable OBS 33.0.3) | Result |
+|---|---|
+| **T20 full storm, readback, slack 1** | **PASS**: 503 takes, 0 counted repeats (47 CPU-heavy, 2 GPU-heavy), lagged 0, skipped 0 |
+| T24, six forced faults | PASS: each falls back to readback and says why |
+| T21 zero-copy, 3 sources | **FAIL**: `video_render` p99 1058 / 302 / 222 us (limit 100), counted repeats 3 / 0 / 1; lagged 0 |
+| T21 readback | informational, as before |
+| T25, `delivery_path=zero_copy` | judge PASS, mean dE 0.00; **the log does not show the delivery path, so whether this run stayed zero-copy is unconfirmed** |
+| T40, T41 re-run | PASS |
+| OBS 33.1.0-beta1 smoke (`m3-smoke.txt`) | loads, takes run, clean exit |
+| Packaged module through `OBS_PLUGINS_PATH` | **not tested**: portable OBS never loaded it from those paths, so the script's quit step never ran and the runner stopped its own OBS after 300 s |
+
+No fix attempt was made for T21: the choice between a larger budget and dropping the keyed mutex is the user's (D33). **Not run:** T70, T71's loading half, T72, the release workflow.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.
