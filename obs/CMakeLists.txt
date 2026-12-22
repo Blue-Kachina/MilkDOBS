@@ -78,11 +78,29 @@ if(MILKDOBS_QT_DIR)
   list(PREPEND CMAKE_PREFIX_PATH "${MILKDOBS_QT_DIR}")
   find_package(Qt6 REQUIRED COMPONENTS Widgets)
   target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/ControllerDock.cpp
-                                  src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp)
+                                  src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp
+                                  src/dock/LibraryDock.h src/dock/LibraryDock.cpp
+                                  src/dock/LibraryDock.Widget.h src/dock/LibraryDock.Widget.cpp)
   target_link_libraries(milkdobs PRIVATE Qt6::Widgets)
+  # The library list, timed with a full pack. Qt's "minimal" platform: no window reaches the desktop.
+  if(BUILD_TESTING)
+    add_executable(milkdobs_library_dock_tests tests/LibraryDockTests.cpp src/dock/LibraryDock.Widget.cpp)
+    milkdobs_test_no_crash_dialogs(milkdobs_library_dock_tests)
+    target_compile_definitions(milkdobs_library_dock_tests PRIVATE NOMINMAX)
+    target_link_libraries(milkdobs_library_dock_tests PRIVATE milkdobs_obs_logic milkdobs_core milkdobs_warnings
+                                                              milkdobs_sanitizers Catch2::Catch2 Qt6::Widgets)
+    add_test(NAME library_dock_timing COMMAND milkdobs_library_dock_tests)
+    get_target_property(_qt_core Qt6::Core LOCATION)
+    cmake_path(GET _qt_core PARENT_PATH _qt_bin)
+    set_tests_properties(library_dock_timing PROPERTIES
+      ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_bin}/../plugins/platforms"
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_qt_bin}"
+      RUN_SERIAL TRUE TIMEOUT 300)
+  endif()
 else()
   message(STATUS "milkdobs docks: skipped (no MILKDOBS_QT_DIR)")
-  target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/NoDock.cpp)
+  target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/NoDock.cpp
+                                  src/dock/LibraryDock.h src/dock/LibraryDock.None.cpp)
 endif()
 target_compile_definitions(milkdobs PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(milkdobs PRIVATE milkdobs_obs_logic milkdobs_engine milkdobs_core OBS::libobs
