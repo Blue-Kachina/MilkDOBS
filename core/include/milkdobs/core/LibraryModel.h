@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The library dock's list without Qt (docs/06): search, tabs, tags, sort and what a cue from it sends. The behaviour
-// follows MilkDAWp2's preset browser; the code is new.
+// The library dock's list without Qt (docs/06): search, tabs, tags, sort and what a cue from it
+// sends. The behaviour follows MilkDAWp2's preset browser; the code is new.
 
 #pragma once
 
@@ -30,7 +30,8 @@ enum class LibrarySort : std::uint8_t {
   Rating,      ///< Most stars first.
   PrepareTime, ///< Quickest first, never prepared last.
 };
-[[nodiscard]] std::string_view librarySortName(LibrarySort sort) noexcept; ///< "name", "rating", "prepare".
+/// "name", "rating" or "prepare".
+[[nodiscard]] std::string_view librarySortName(LibrarySort sort) noexcept;
 [[nodiscard]] std::optional<LibrarySort> parseLibrarySort(std::string_view name) noexcept;
 
 struct LibraryQuery {
@@ -49,8 +50,9 @@ struct LibraryRow {
   std::optional<float> lastPrepareMs;
 };
 
-/// The whole library, about 10 000 presets: each one's search text is made once, so a keystroke is one pass over
-/// plain strings. Letters outside ASCII are matched as typed (the core has no Unicode case tables). One thread.
+/// The whole library, about 10 000 presets: each one's search text is made once, so a keystroke is
+/// one pass over plain strings. Letters outside ASCII are matched as typed (the core has no Unicode
+/// case tables). One thread.
 class LibraryModel {
 public:
   static constexpr std::size_t kRecentLimit = 100;
@@ -60,7 +62,8 @@ public:
   [[nodiscard]] const PresetMetadata& metadata() const noexcept { return metadata_; }
   /// A preset went live: it heads the Recent tab.
   void notePlayed(const std::string& id);
-  [[nodiscard]] const std::vector<std::string>& recent() const noexcept { return recent_; } ///< Newest first.
+  /// Newest first.
+  [[nodiscard]] const std::vector<std::string>& recent() const noexcept { return recent_; }
   void setPrepareTime(const std::string& id, float ms);
 
   [[nodiscard]] std::size_t size() const noexcept { return presets_.size(); }
@@ -79,7 +82,8 @@ private:
     PresetInfo info;
     std::optional<float> prepareMs;
   };
-  [[nodiscard]] bool matches(const Entry& entry, const std::vector<std::string>& words,
+  [[nodiscard]] bool matches(const Entry& entry,
+                             const std::vector<std::string>& words,
                              const std::vector<std::string>& tags) const;
 
   std::vector<Entry> presets_;
@@ -89,8 +93,9 @@ private:
   PresetMetadata metadata_;
 };
 
-/// Enter, double-click or a drag: cue `presetId` into these strips. The dock passes the selection, or the one strip
-/// under the cursor. Nothing without a preset or a strip.
-[[nodiscard]] std::optional<Command> libraryCue(const std::string& presetId, const std::vector<StripId>& strips);
+/// Enter, double-click or a drag: cue `presetId` into these strips. The dock passes the selection,
+/// or the one strip under the cursor. Nothing without a preset or a strip.
+[[nodiscard]] std::optional<Command> libraryCue(const std::string& presetId,
+                                                const std::vector<StripId>& strips);
 
 } // namespace milkdobs::core

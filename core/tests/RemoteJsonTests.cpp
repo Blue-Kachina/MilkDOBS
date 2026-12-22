@@ -600,11 +600,15 @@ TEST_CASE("websocket link and follow need their arguments", "[core][remote][t33]
   // Left out, the number would default to 0 and silently unlink: it is refused instead.
   CHECK(send(R"({"target":{"position":2},"verb":"link"})") == "rejected");
   CHECK(host.bus.strips().at(1).link == 3);
-  CHECK(send(R"({"target":{"position":2},"verb":"follow","args":{"source":"uuid-1","bars":2}})") == "accepted");
+  CHECK(send(R"({"target":{"position":2},"verb":"follow","args":{"source":"uuid-1","bars":2}})") ==
+        "accepted");
   CHECK(host.bus.strips().at(1).follow == "uuid-1");
   CHECK(host.bus.strips().at(1).followOffsetBars == 2);
   CHECK(send(R"({"target":{"position":2},"verb":"follow"})") == "rejected");
-  CHECK(send(R"({"target":{"position":2},"verb":"follow","args":{"source":"uuid-1","bars":"x"}})") == "rejected");
-  CHECK(send(R"({"target":{"position":2},"verb":"follow","args":{"source":"none"}})") == "accepted");
+  CHECK(
+      send(R"({"target":{"position":2},"verb":"follow","args":{"source":"uuid-1","bars":"x"}})") ==
+      "rejected");
+  CHECK(send(R"({"target":{"position":2},"verb":"follow","args":{"source":"none"}})") ==
+        "accepted");
   CHECK(host.bus.strips().at(1).follow.empty());
 }

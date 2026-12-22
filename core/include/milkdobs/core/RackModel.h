@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The controller dock's decisions that need no Qt (docs/06): which commands a control sends, what each row shows,
-// which rows are selected, and how a follower copies the strip it follows.
+// The controller dock's decisions that need no Qt (docs/06): which commands a control sends, what
+// each row shows, which rows are selected, and how a follower copies the strip it follows.
 
 #pragma once
 
@@ -22,8 +22,8 @@
 
 namespace milkdobs::core {
 
-/// Every control of docs/06 that sends something, in the rack or under a row's More. `More` itself and the view
-/// filter send nothing: they are the RackList's business.
+/// Every control of docs/06 that sends something, in the rack or under a row's More. `More` itself
+/// and the view filter send nothing: they are the RackList's business.
 enum class RackAction : std::uint8_t {
   Prev,
   Next,
@@ -37,22 +37,22 @@ enum class RackAction : std::uint8_t {
   Blackout,
   Tap,
   Panic,
-  Cancel,      ///< Esc: no button, but the keyboard table has it.
+  Cancel, ///< Esc: no button, but the keyboard table has it.
   HalfTempo,
   DoubleTempo,
-  Quantize,    ///< value.text: a quantize name.
+  Quantize, ///< value.text: a quantize name.
   ReachAll,
   ReachOnAir,
-  Crossfade,   ///< value.number: 0-1.
-  Fade,        ///< value.number: 0-1.
-  Macro,       ///< value.index: 1-8, value.number: 0-1.
-  Group,       ///< value.text: "a", "b" or "none".
-  Leader,      ///< value.text: a strip id or "tap".
-  Link,        ///< value.number: 1-4, or 0 for none.
-  Follow,      ///< value.text: the strip to follow (empty or "none": stop), value.number: the offset in bars.
-  Rate,        ///< value.number: 0-5.
-  AutoMode,    ///< value.text: "manual", "timed", "beat", "hybrid" or "energy".
-  AudioInput,  ///< value.text: the audio source's uuid.
+  Crossfade,  ///< value.number: 0-1.
+  Fade,       ///< value.number: 0-1.
+  Macro,      ///< value.index: 1-8, value.number: 0-1.
+  Group,      ///< value.text: "a", "b" or "none".
+  Leader,     ///< value.text: a strip id or "tap".
+  Link,       ///< value.number: 1-4, or 0 for none.
+  Follow,     ///< value.text: the strip to follow ("" or "none": stop), value.number: offset bars.
+  Rate,       ///< value.number: 0-5.
+  AutoMode,   ///< value.text: "manual", "timed", "beat", "hybrid" or "energy".
+  AudioInput, ///< value.text: the audio source's uuid.
 };
 inline constexpr RackAction kLastRackAction = RackAction::AudioInput;
 
@@ -63,27 +63,36 @@ struct RackValue {
   std::uint32_t index = 0;
 };
 
-/// docs/06's table "Every control in the rack": one-step actions are a cue and a take. `Panic` always reaches all
-/// strips, `Tap` and the tempo buttons the leader, whatever the target is. A macro outside 1-8 sends nothing.
-[[nodiscard]] std::vector<Command> rackCommands(RackAction action, const Target& target, const RackValue& value = {});
+/// docs/06's table "Every control in the rack": one-step actions are a cue and a take. `Panic`
+/// always reaches all strips, `Tap` and the tempo buttons the leader, whatever the target is. A
+/// macro outside 1-8 sends nothing.
+[[nodiscard]] std::vector<Command>
+rackCommands(RackAction action, const Target& target, const RackValue& value = {});
 
-/// True for the actions a linked strip passes on to its whole link: transport, TAKE, CUT, HOLD and B/O (docs/06).
+/// True for the actions a linked strip passes on to its whole link: transport, TAKE, CUT, HOLD and
+/// B/O (docs/06).
 [[nodiscard]] bool actsOnLink(RackAction action) noexcept;
 
-/// The tally of docs/06 from OBS's two questions: PGM when the source is active, PVW when it only shows.
+/// The tally of docs/06 from OBS's two questions: PGM when the source is active, PVW when it only
+/// shows.
 [[nodiscard]] StripSnapshot::Tally tallyOf(bool active, bool showing) noexcept;
 
 /// A preset's name as shown: the file name without folder and extension.
 [[nodiscard]] std::string presetTitle(std::string_view idOrPath);
 
-/// The beat being played, 0 for the downbeat; nothing without a clock. `clock` may be a few beats old.
-[[nodiscard]] std::optional<std::uint32_t> beatInBarAt(const ClockView& clock, std::int64_t nowNs) noexcept;
+/// The beat being played, 0 for the downbeat; nothing without a clock. `clock` may be a few beats
+/// old.
+[[nodiscard]] std::optional<std::uint32_t> beatInBarAt(const ClockView& clock,
+                                                       std::int64_t nowNs) noexcept;
 
-/// The quantize value that every strip the master reaches has, or nothing when they differ or there are none.
-[[nodiscard]] std::optional<Quantize> commonQuantize(const std::vector<StripInfo>& strips, MasterReach reach) noexcept;
+/// The quantize value that every strip the master reaches has, or nothing when they differ or there
+/// are none.
+[[nodiscard]] std::optional<Quantize> commonQuantize(const std::vector<StripInfo>& strips,
+                                                     MasterReach reach) noexcept;
 
-/// Copies text into a snapshot field. A name that does not fit is cut between characters, never inside one (UTF-8).
-template <std::size_t N> void copySnapshotText(char (&dst)[N], std::string_view src) noexcept {
+/// Copies text into a snapshot field. A name that does not fit is cut between characters, never
+/// inside one (UTF-8).
+template<std::size_t N> void copySnapshotText(char (&dst)[N], std::string_view src) noexcept {
   std::size_t n = src.size();
   if (n > N - 1) {
     n = N - 1;
@@ -98,8 +107,9 @@ template <std::size_t N> void copySnapshotText(char (&dst)[N], std::string_view 
 // --- Rows ---------------------------------------------------------------------
 
 inline constexpr std::int64_t kGhostNs = 3'000'000'000; ///< How long a removed strip's row stays.
-inline constexpr std::uint32_t kCompactRows = 9;        ///< This many visible strips make the rows minimal.
-inline constexpr std::uint32_t kMinColumnWidth = 380;   ///< Of one column of rows, in pixels.
+/// This many visible strips make the rows minimal.
+inline constexpr std::uint32_t kCompactRows = 9;
+inline constexpr std::uint32_t kMinColumnWidth = 380; ///< Of one column of rows, in pixels.
 inline constexpr int kDefaultThumbnailFps = 15;
 inline constexpr int kMinThumbnailFps = 5;
 inline constexpr int kMaxThumbnailFps = 30;
@@ -107,7 +117,8 @@ inline constexpr std::uint32_t kFullRateThumbnails = 4; ///< More than this and 
 
 /// How many columns of rows a rack of this width has (D23): at least one.
 [[nodiscard]] std::uint32_t rackColumns(std::uint32_t widthPx) noexcept;
-/// The rate each thumbnail is drawn at: the user's 5-30, shared out once more than four are visible.
+/// The rate each thumbnail is drawn at: the user's 5-30, shared out once more than four are
+/// visible.
 [[nodiscard]] int thumbnailRate(int setting, std::uint32_t visibleThumbnails) noexcept;
 
 enum class ViewFilter : std::uint8_t { All, Program, ProgramOrPreview, Showing };
@@ -118,12 +129,14 @@ enum class SelectMode : std::uint8_t {
   Add,     ///< Ctrl+digit.
 };
 
-/// What the dock gathers for one strip. `snapshot` carries the name and the tally, which the dock asks OBS for.
+/// What the dock gathers for one strip. `snapshot` carries the name and the tally, which the dock
+/// asks OBS for.
 struct RackStrip {
   StripInfo info;
   StripSnapshot snapshot;
-  bool inPreviewScene = false; ///< For the view filter: tally alone cannot tell a preview from a projector.
-  bool failed = false;         ///< The source cannot show its picture: the row is amber.
+  /// For the view filter: the tally alone cannot tell a preview from a projector.
+  bool inPreviewScene = false;
+  bool failed = false; ///< The source cannot show its picture: the row is amber.
   std::string statusText{};
 };
 
@@ -133,9 +146,9 @@ enum class CueLabel : std::uint8_t {
   SourceProblem, ///< Show `statusText`.
   Empty,
   Preparing,
-  ArmedWaiting,  ///< "ARMED - waiting for ready".
+  ArmedWaiting, ///< "ARMED - waiting for ready".
   Ready,
-  Armed,         ///< "ARMED - <quantize>".
+  Armed, ///< "ARMED - <quantize>".
   Failed,
 };
 enum class ModeLabel : std::uint8_t { Hold, Manual, Timed, Beat, Hybrid, Energy };
@@ -148,8 +161,8 @@ struct RackRow {
   StripSnapshot::Tally tally = StripSnapshot::Tally::None;
   CrossfadeGroup group = CrossfadeGroup::None;
   std::uint32_t link = 0;
-  StripId follows;                    ///< Empty: nobody.
-  std::uint32_t followsPosition = 0;  ///< 0 when `follows` is not in the rack.
+  StripId follows;                   ///< Empty: nobody.
+  std::uint32_t followsPosition = 0; ///< 0 when `follows` is not in the rack.
   std::uint32_t followOffsetBars = 0;
   std::string livePreset;
   std::uint8_t rating = 0;
@@ -182,17 +195,20 @@ struct RackView {
   int thumbnailFps = kDefaultThumbnailFps;
 };
 
-/// The rows of the controller and what the user has done to the view: selection, the open row, the filter. It
-/// reads strips and sends nothing; the dock can be closed and nothing changes. One thread.
+/// The rows of the controller and what the user has done to the view: selection, the open row, the
+/// filter. It reads strips and sends nothing; the dock can be closed and nothing changes. One
+/// thread.
 class RackList {
 public:
-  /// The strips there are now. One that was there before and is gone leaves a ghost for three seconds.
+  /// The strips there are now. One that was there before and is gone leaves a ghost for three
+  /// seconds.
   void update(std::vector<RackStrip> strips, std::int64_t nowNs);
   /// Another scene collection: no ghosts, no selection, nothing open.
   void reset();
 
   void click(const StripId& id, SelectMode mode);
-  /// The strip in slot `position` (the keys 1-9). False when the slot is empty; nothing changes then.
+  /// The strip in slot `position` (the keys 1-9). False when the slot is empty; nothing changes
+  /// then.
   bool selectPosition(std::uint32_t position, bool add);
   void clearSelection();
   /// More: opens this row and closes the other one, or closes it.
@@ -208,10 +224,11 @@ public:
   [[nodiscard]] const std::optional<StripId>& openRow() const noexcept { return open_; }
   /// What a row's control acts on: its whole link for transport, otherwise the strip.
   [[nodiscard]] Target rowTarget(const StripId& id, RackAction action) const;
-  /// The selection, with the linked strips when `action` reaches them, as one target so that a take shares one
-  /// boundary. Nothing when nothing is selected.
+  /// The selection, with the linked strips when `action` reaches them, as one target so that a take
+  /// shares one boundary. Nothing when nothing is selected.
   [[nodiscard]] std::optional<Target> selectionTarget(RackAction action) const;
-  /// The lowest slot that neither a strip nor a ghost holds (a removed strip keeps its number for three seconds).
+  /// The lowest slot that neither a strip nor a ghost holds (a removed strip keeps its number for
+  /// three seconds).
   [[nodiscard]] std::uint32_t freePosition(std::int64_t nowNs) const;
 
 private:
@@ -238,20 +255,23 @@ private:
 
 // --- Follow -------------------------------------------------------------------
 
-/// Copies a strip's preset choices to the strips that follow it, a number of bars later (docs/06 "Follow"). The
-/// host tells it every strip's LIVE preset changes (PresetChanged, followers' too: that is how it knows a copy has
-/// landed) and asks it each beat what to send now; it sends `cue` at once, so the follower can compile, and `take`
-/// in time to land on the right downbeat. A follower on
-/// HOLD (so also after PANIC) copies nothing and forgets what was waiting. Without a clock there are no bars:
-/// it takes at once. One thread.
+/// Copies a strip's preset choices to the strips that follow it, a number of bars later (docs/06
+/// "Follow"). The host tells it every strip's LIVE preset changes (PresetChanged, followers' too:
+/// that is how it knows a copy has landed) and asks it each beat what to send now; it sends `cue`
+/// at once, so the follower can compile, and `take` in time to land on the right downbeat. A
+/// follower on HOLD (so also after PANIC) copies nothing and forgets what was waiting. Without a
+/// clock there are no bars: it takes at once. One thread.
 class FollowPlanner {
 public:
-  /// `source`'s LIVE is now `preset` (a preset id, not its title), in bar `bar` of the clock. Call it once for each
-  /// change.
-  void sourceChanged(const std::vector<StripInfo>& strips, const StripId& source, const std::string& preset,
+  /// `source`'s LIVE is now `preset` (a preset id, not its title), in bar `bar` of the clock. Call
+  /// it once for each change.
+  void sourceChanged(const std::vector<StripInfo>& strips,
+                     const StripId& source,
+                     const std::string& preset,
                      std::optional<std::uint64_t> bar);
   /// The commands to submit now that the clock is in bar `bar`.
-  [[nodiscard]] std::vector<Command> due(const std::vector<StripInfo>& strips, std::optional<std::uint64_t> bar);
+  [[nodiscard]] std::vector<Command> due(const std::vector<StripInfo>& strips,
+                                         std::optional<std::uint64_t> bar);
   void clear();
   [[nodiscard]] std::size_t pending() const noexcept; ///< Copies not yet taken.
 

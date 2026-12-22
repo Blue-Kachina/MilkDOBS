@@ -37,7 +37,8 @@ LibraryModel sample() {
 
 TEST_CASE("search: every word, in any order, in the folder, the name or the tags", "[library]") {
   const LibraryModel library = sample();
-  CHECK(names(library, {}) == Names{"ember lotus", "Fractal Sea", "Geiss - Shockwaves", "Grid Pulse"});
+  CHECK(names(library, {}) ==
+        Names{"ember lotus", "Fractal Sea", "Geiss - Shockwaves", "Grid Pulse"});
   CHECK(names(library, {"geiss wave"}) == Names{"Geiss - Shockwaves"});
   CHECK(names(library, {"  WAVE   tangle "}) == Names{"Geiss - Shockwaves"});
   CHECK(names(library, {"waveform/wire"}) == Names{"Geiss - Shockwaves"});
@@ -50,7 +51,8 @@ TEST_CASE("search: every word, in any order, in the folder, the name or the tags
 TEST_CASE("tabs: favourites, rated, originals and recent", "[library]") {
   LibraryModel library = sample();
   CHECK(names(library, {"", LibraryTab::Favourites}) == Names{"Fractal Sea"});
-  CHECK(names(library, {"", LibraryTab::Rated}) == Names{"ember lotus", "Fractal Sea", "Grid Pulse"});
+  CHECK(names(library, {"", LibraryTab::Rated}) ==
+        Names{"ember lotus", "Fractal Sea", "Grid Pulse"});
   CHECK(names(library, {"grid", LibraryTab::Rated}) == Names{"Grid Pulse"});
   CHECK(names(library, {"", LibraryTab::Originals}) == Names{"Fractal Sea"});
   CHECK(names(library, {"", LibraryTab::Recent}).empty());
@@ -61,7 +63,8 @@ TEST_CASE("tabs: favourites, rated, originals and recent", "[library]") {
   library.notePlayed("");
   CHECK(names(library, {"", LibraryTab::Recent}) == Names{"ember lotus", "Grid Pulse"});
   library.notePlayed("C:\\mine\\Grid Pulse.milk"); // played again: to the front, once
-  CHECK(names(library, {"", LibraryTab::Recent, {}, LibrarySort::Name}) == Names{"Grid Pulse", "ember lotus"});
+  CHECK(names(library, {"", LibraryTab::Recent, {}, LibrarySort::Name}) ==
+        Names{"Grid Pulse", "ember lotus"});
   for (std::size_t i = 0; i < 2 * LibraryModel::kRecentLimit; ++i) {
     library.notePlayed("p" + std::to_string(i));
   }
@@ -72,7 +75,8 @@ TEST_CASE("the tag filter takes any of its tags", "[library]") {
   const LibraryModel library = sample();
   CHECK(library.allTags() == Names{"ambient", "slow", "strobe", "techno"});
   CHECK(names(library, {"", LibraryTab::All, {"Strobe"}}) == Names{"Grid Pulse"});
-  CHECK(names(library, {"", LibraryTab::All, {"strobe", "ambient"}}) == Names{"Fractal Sea", "Grid Pulse"});
+  CHECK(names(library, {"", LibraryTab::All, {"strobe", "ambient"}}) ==
+        Names{"Fractal Sea", "Grid Pulse"});
   CHECK(names(library, {"sea", LibraryTab::All, {"strobe", "ambient"}}) == Names{"Fractal Sea"});
   CHECK(names(library, {"", LibraryTab::All, {"nothing"}}).empty());
 }
@@ -103,7 +107,8 @@ TEST_CASE("sort by name, rating or the last prepare time", "[library]") {
 TEST_CASE("a library of ten thousand stays in order", "[library]") {
   std::vector<LibraryPreset> presets;
   for (int i = 9999; i >= 0; --i) {
-    presets.push_back({"Pack " + std::to_string(i % 7) + "/preset " + std::to_string(100000 + i) + ".milk"});
+    presets.push_back(
+        {"Pack " + std::to_string(i % 7) + "/preset " + std::to_string(100000 + i) + ".milk"});
   }
   LibraryModel library;
   library.setPresets(std::move(presets));
@@ -119,7 +124,9 @@ TEST_CASE("a cue from the library goes to the strips given", "[library][bus]") {
   CHECK_FALSE(libraryCue("x.milk", {}));
   std::vector<std::pair<StripId, std::string>> cued;
   ControlBus bus([](Quantize, const StripId&) { return std::nullopt; },
-                 [&](const StripId& id, const AppliedCommand& applied) { cued.emplace_back(id, applied.args.text); });
+                 [&](const StripId& id, const AppliedCommand& applied) {
+                   cued.emplace_back(id, applied.args.text);
+                 });
   StripInfo info;
   info.id = "a";
   info.position = 1;

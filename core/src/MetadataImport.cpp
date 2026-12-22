@@ -40,7 +40,8 @@ MetadataCounts countMetadata(const PresetMetadata& metadata) {
   return counts;
 }
 
-ImportResult importMilkDawpMetadata(const std::filesystem::path& store, const PresetMetadata& current) {
+ImportResult importMilkDawpMetadata(const std::filesystem::path& store,
+                                    const PresetMetadata& current) {
   ImportResult result;
   result.metadata = current;
 
@@ -63,7 +64,8 @@ ImportResult importMilkDawpMetadata(const std::filesystem::path& store, const Pr
   }
   std::string text(static_cast<std::size_t>(size), '\0');
   {
-    std::ifstream in(store, std::ios::in | std::ios::binary); // an input stream: read access and nothing else
+    // An input stream: read access and nothing else.
+    std::ifstream in(store, std::ios::in | std::ios::binary);
     if (!in || !in.read(text.data(), static_cast<std::streamsize>(text.size()))) {
       return result;
     }
@@ -84,7 +86,8 @@ ImportResult importMilkDawpMetadata(const std::filesystem::path& store, const Pr
     merged.neverAutoSelect = mine.neverAutoSelect || info.neverAutoSelect;
     merged.favourite = mine.favourite || info.favourite;
     merged.tags.insert(merged.tags.end(), info.tags.begin(), info.tags.end());
-    merged.tags = PresetMetadata::parseTags(PresetMetadata::joinTags(merged.tags)); // sorted and unique
+    merged.tags =
+        PresetMetadata::parseTags(PresetMetadata::joinTags(merged.tags)); // sorted and unique
     if (merged == mine) {
       ++result.unchanged;
       continue;
@@ -97,7 +100,8 @@ ImportResult importMilkDawpMetadata(const std::filesystem::path& store, const Pr
 }
 
 std::vector<std::filesystem::path> milkDawpStoreCandidates(const std::filesystem::path& userData) {
-  return {userData / "MilkDAWp" / "preset-metadata.txt", userData / "MilkDAWp2 Dev" / "preset-metadata.txt"};
+  return {userData / "MilkDAWp" / "preset-metadata.txt",
+          userData / "MilkDAWp2 Dev" / "preset-metadata.txt"};
 }
 
 } // namespace milkdobs::core

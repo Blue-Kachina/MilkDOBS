@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// T53: importing MilkDAWp2's ratings and tags from a copy of its store, which is never written. The store here is
-// written by the test in MilkDAWp2's format; no file of the user's is touched.
+// T53: importing MilkDAWp2's ratings and tags from a copy of its store, which is never written. The
+// store here is written by the test in MilkDAWp2's format; no file of the user's is touched.
 
 #include <chrono>
 #include <fstream>
@@ -40,7 +40,8 @@ struct Folder {
   fs::path path;
   Folder()
       : path(fs::temp_directory_path() /
-             ("milkdobs-import-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+             ("milkdobs-import-" +
+              std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
     fs::create_directories(path);
   }
   Folder(const Folder&) = delete;
@@ -58,7 +59,8 @@ struct Folder {
     return file;
   }
   [[nodiscard]] std::size_t entries() const {
-    return static_cast<std::size_t>(std::distance(fs::directory_iterator(path), fs::directory_iterator{}));
+    return static_cast<std::size_t>(
+        std::distance(fs::directory_iterator(path), fs::directory_iterator{}));
   }
 };
 
@@ -72,8 +74,10 @@ std::string read(const fs::path& file) {
 TEST_CASE("T53: the import's counts match and the store is only ever read", "[import][t53]") {
   const Folder folder;
   const fs::path store = folder.write("preset-metadata.txt", kStore);
-  fs::last_write_time(store, fs::last_write_time(store) - std::chrono::hours(48)); // any write would show
-  fs::permissions(store, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
+  fs::last_write_time(store,
+                      fs::last_write_time(store) - std::chrono::hours(48)); // any write would show
+  fs::permissions(store,
+                  fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
                   fs::perm_options::remove);
   const auto hashBefore = sha256Hex(read(store));
   const auto timeBefore = fs::last_write_time(store);
@@ -81,9 +85,15 @@ TEST_CASE("T53: the import's counts match and the store is only ever read", "[im
   ImportResult result;
   {
 #ifdef _WIN32
-    // While this handle is open, opening the store with any write or delete access fails with a sharing violation.
-    const HANDLE owner = CreateFileW(store.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                                     FILE_ATTRIBUTE_NORMAL, nullptr);
+    // While this handle is open, opening the store with any write or delete access fails with a
+    // sharing violation.
+    const HANDLE owner = CreateFileW(store.c_str(),
+                                     GENERIC_READ,
+                                     FILE_SHARE_READ,
+                                     nullptr,
+                                     OPEN_EXISTING,
+                                     FILE_ATTRIBUTE_NORMAL,
+                                     nullptr);
     REQUIRE(owner != INVALID_HANDLE_VALUE);
     CHECK_FALSE(std::ofstream(store, std::ios::app).is_open()); // the guard does bite
 #endif
@@ -107,14 +117,15 @@ TEST_CASE("T53: the import's counts match and the store is only ever read", "[im
   CHECK(folder.entries() == 1); // no backup, lock or temporary file beside it
 }
 
-TEST_CASE("the import keeps what MilkDOBS already knows, and twice is the same as once", "[import][t53]") {
+TEST_CASE("the import keeps what MilkDOBS already knows, and twice is the same as once",
+          "[import][t53]") {
   const Folder folder;
   const fs::path store = folder.write("preset-metadata.txt", kStore);
   PresetMetadata mine;
-  mine.set("one.milk", {2, false, {"mine"}});        // my rating stays, tags join
-  mine.set("five.milk", {1, false, {}});             // the same: unchanged
-  mine.set("only-mine.milk", {4, false, {"keep"}});  // not in the store
-  mine.set("six.milk", {5, true, {}});               // gains a tag
+  mine.set("one.milk", {2, false, {"mine"}});       // my rating stays, tags join
+  mine.set("five.milk", {1, false, {}});            // the same: unchanged
+  mine.set("only-mine.milk", {4, false, {"keep"}}); // not in the store
+  mine.set("six.milk", {5, true, {}});              // gains a tag
 
   const ImportResult first = importMilkDawpMetadata(store, mine);
   REQUIRE(first.status == ImportStatus::Imported);
@@ -147,14 +158,16 @@ TEST_CASE("a missing or wrong file imports nothing", "[import]") {
   refused(folder.path, ImportStatus::Unreadable);
   refused(folder.write("empty.txt", ""), ImportStatus::NotAStore);
   refused(folder.write("other.txt", "5\t\tcalm\tone.milk\n"), ImportStatus::NotAStore);
-  refused(folder.write("v2.txt", "# MilkDAWp preset metadata v12\n5\t\t\tone.milk\n"), ImportStatus::NotAStore);
+  refused(folder.write("v2.txt", "# MilkDAWp preset metadata v12\n5\t\t\tone.milk\n"),
+          ImportStatus::NotAStore);
   const fs::path big = folder.write("big.txt", kStore);
   fs::resize_file(big, kMaxMetadataBytes + 1);
   refused(big, ImportStatus::TooLarge);
 
   // Windows line ends and a byte order mark, as an editor might leave them.
   const ImportResult edited = importMilkDawpMetadata(
-      folder.write("edited.txt", "\xEF\xBB\xBF# MilkDAWp preset metadata v1\r\n4\t\tx\tb.milk\r\n"), {});
+      folder.write("edited.txt", "\xEF\xBB\xBF# MilkDAWp preset metadata v1\r\n4\t\tx\tb.milk\r\n"),
+      {});
   CHECK(edited.status == ImportStatus::Imported);
   CHECK(edited.metadata.get("b.milk") == PresetInfo{4, false, {"x"}});
 }

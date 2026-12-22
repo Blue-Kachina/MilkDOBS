@@ -58,12 +58,12 @@ std::string folderOf(std::string_view id) {
 
 std::string_view librarySortName(LibrarySort sort) noexcept {
   switch (sort) {
-  case LibrarySort::Rating:
-    return "rating";
-  case LibrarySort::PrepareTime:
-    return "prepare";
-  case LibrarySort::Name:
-    break;
+    case LibrarySort::Rating:
+      return "rating";
+    case LibrarySort::PrepareTime:
+      return "prepare";
+    case LibrarySort::Name:
+      break;
   }
   return "name";
 }
@@ -125,15 +125,17 @@ void LibraryModel::setPrepareTime(const std::string& id, float ms) {
   }
 }
 
-bool LibraryModel::matches(const Entry& entry, const std::vector<std::string>& words,
+bool LibraryModel::matches(const Entry& entry,
+                           const std::vector<std::string>& words,
                            const std::vector<std::string>& tags) const {
   if (!PresetMetadata::matchesFilter(entry.info, tags)) {
     return false;
   }
   return std::all_of(words.begin(), words.end(), [&](const std::string& word) {
     return entry.path.find(word) != std::string::npos ||
-           std::any_of(entry.info.tags.begin(), entry.info.tags.end(),
-                       [&](const std::string& tag) { return tag.find(word) != std::string::npos; });
+           std::any_of(entry.info.tags.begin(), entry.info.tags.end(), [&](const std::string& tag) {
+             return tag.find(word) != std::string::npos;
+           });
   });
 }
 
@@ -157,7 +159,8 @@ std::vector<std::size_t> LibraryModel::query(const LibraryQuery& query) const {
   }
   for (std::size_t i = 0; i < presets_.size(); ++i) {
     const Entry& entry = presets_[i];
-    const bool inTab = query.tab == LibraryTab::All || (query.tab == LibraryTab::Favourites && entry.info.favourite) ||
+    const bool inTab = query.tab == LibraryTab::All ||
+                       (query.tab == LibraryTab::Favourites && entry.info.favourite) ||
                        (query.tab == LibraryTab::Rated && entry.info.rating > 0) ||
                        (query.tab == LibraryTab::Originals && entry.preset.original);
     if (inTab && matches(entry, words, tags)) {
@@ -180,8 +183,12 @@ std::vector<std::size_t> LibraryModel::query(const LibraryQuery& query) const {
 
 LibraryRow LibraryModel::row(std::size_t index) const {
   const Entry& entry = presets_.at(index);
-  return LibraryRow{entry.preset.id,       entry.name,     entry.folder, entry.info,
-                    entry.preset.original, entry.prepareMs};
+  return LibraryRow{entry.preset.id,
+                    entry.name,
+                    entry.folder,
+                    entry.info,
+                    entry.preset.original,
+                    entry.prepareMs};
 }
 
 std::optional<Command> libraryCue(const std::string& presetId, const std::vector<StripId>& strips) {

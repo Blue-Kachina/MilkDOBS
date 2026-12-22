@@ -15,7 +15,8 @@ using namespace milkdobs::core;
 
 namespace {
 
-RackStrip strip(const std::string& id, std::uint32_t position,
+RackStrip strip(const std::string& id,
+                std::uint32_t position,
                 StripSnapshot::Tally tally = StripSnapshot::Tally::Program) {
   RackStrip s;
   s.info.id = id;
@@ -60,8 +61,10 @@ TEST_CASE("rack buttons send the commands of docs/06", "[rack]") {
   CHECK(hold[0].args.toggle == Toggle::Toggle);
   CHECK(std::get<TargetStrip>(hold[0].target).id == "s");
   // Panic ignores the reach, and tap belongs to the leader.
-  CHECK(std::holds_alternative<TargetAll>(rackCommands(RackAction::Panic, TargetMaster{}).at(0).target));
-  CHECK(std::holds_alternative<TargetLeader>(rackCommands(RackAction::Tap, TargetMaster{}).at(0).target));
+  CHECK(std::holds_alternative<TargetAll>(
+      rackCommands(RackAction::Panic, TargetMaster{}).at(0).target));
+  CHECK(std::holds_alternative<TargetLeader>(
+      rackCommands(RackAction::Tap, TargetMaster{}).at(0).target));
 }
 
 TEST_CASE("presetTitle drops the folder and only a preset extension", "[rack]") {
@@ -109,7 +112,8 @@ TEST_CASE("copySnapshotText never cuts a character in half", "[rack]") {
 }
 
 TEST_CASE("crossfadeGainOf follows the fader and the strip's side, not its reach", "[rack][bus]") {
-  ControlBus bus([](Quantize, const StripId&) { return std::nullopt; }, [](const StripId&, const AppliedCommand&) {});
+  ControlBus bus([](Quantize, const StripId&) { return std::nullopt; },
+                 [](const StripId&, const AppliedCommand&) {});
   StripInfo a;
   a.id = "a";
   a.position = 1;
@@ -142,7 +146,8 @@ TEST_CASE("every control of docs/06 sends a command the bus takes", "[rack][bus]
   leader.args.text = "a";
   REQUIRE(bus.submit(leader).outcome == Outcome::Accepted);
 
-  // docs/06 "Every control in the rack", then the controls under More, with the verbs each one sends.
+  // docs/06 "Every control in the rack", then the controls under More, with the verbs each one
+  // sends.
   struct Control {
     RackAction action;
     RackValue value;
@@ -178,7 +183,8 @@ TEST_CASE("every control of docs/06 sends a command the bus takes", "[rack][bus]
       {RackAction::AutoMode, {0.0, "energy", 0}, {Verb::Set}},
       {RackAction::AudioInput, {0.0, "audio-uuid", 0}, {Verb::Set}},
   };
-  REQUIRE(controls.size() == static_cast<std::size_t>(kLastRackAction) + 1); // a new action needs a row here
+  REQUIRE(controls.size() ==
+          static_cast<std::size_t>(kLastRackAction) + 1); // a new action needs a row here
   for (std::size_t i = 0; i < controls.size(); ++i) {
     const Control& control = controls[i];
     CAPTURE(i);
@@ -215,7 +221,9 @@ TEST_CASE("rack controls with a value carry it", "[rack]") {
   CHECK(first(RackAction::Follow).args.text == "none");
 }
 
-TEST_CASE("one strip per source, keyed by uuid: renames keep the slot, a removed one leaves a ghost", "[rack][t30]") {
+TEST_CASE(
+    "one strip per source, keyed by uuid: renames keep the slot, a removed one leaves a ghost",
+    "[rack][t30]") {
   RackList rack;
   auto live = strips(3);
   rack.update(live, 0);
@@ -308,11 +316,12 @@ TEST_CASE("a row says what its cue, its mode and its source are doing", "[rack]"
   CHECK(row().statusText == "projectM not found");
   CHECK_FALSE(row().takeEnabled);
 
-  const std::pair<StripSnapshot::Mode, ModeLabel> modes[] = {{StripSnapshot::Mode::Manual, ModeLabel::Manual},
-                                                             {StripSnapshot::Mode::Timed, ModeLabel::Timed},
-                                                             {StripSnapshot::Mode::Beat, ModeLabel::Beat},
-                                                             {StripSnapshot::Mode::Hybrid, ModeLabel::Hybrid},
-                                                             {StripSnapshot::Mode::Energy, ModeLabel::Energy}};
+  const std::pair<StripSnapshot::Mode, ModeLabel> modes[] = {
+      {StripSnapshot::Mode::Manual, ModeLabel::Manual},
+      {StripSnapshot::Mode::Timed, ModeLabel::Timed},
+      {StripSnapshot::Mode::Beat, ModeLabel::Beat},
+      {StripSnapshot::Mode::Hybrid, ModeLabel::Hybrid},
+      {StripSnapshot::Mode::Energy, ModeLabel::Energy}};
   for (const auto& [mode, label] : modes) {
     s.snapshot.mode = mode;
     CHECK(row().mode == label);
@@ -383,11 +392,13 @@ TEST_CASE("linked strips act as one for transport and take on one boundary", "[r
     return results;
   };
 
-  CHECK(press(RackAction::Take, rack.rowTarget("s1", RackAction::Take)).at(0).targets == Ids{"s1", "s3"});
+  CHECK(press(RackAction::Take, rack.rowTarget("s1", RackAction::Take)).at(0).targets ==
+        Ids{"s1", "s3"});
   CHECK(taken.at("s1") == taken.at("s3"));
   CHECK(std::holds_alternative<TargetStrip>(rack.rowTarget("s2", RackAction::Take)));
   // Fade, group, shuffle and macros stay with the strip.
-  for (const RackAction own : {RackAction::Fade, RackAction::Group, RackAction::Shuffle, RackAction::Macro}) {
+  for (const RackAction own :
+       {RackAction::Fade, RackAction::Group, RackAction::Shuffle, RackAction::Macro}) {
     CHECK(std::holds_alternative<TargetStrip>(rack.rowTarget("s1", own)));
   }
 
@@ -398,13 +409,15 @@ TEST_CASE("linked strips act as one for transport and take on one boundary", "[r
   const auto results = press(RackAction::Take, rack.selectionTarget(RackAction::Take).value());
   CHECK(results.at(0).targets == Ids{"s1", "s3", "s4"});
   CHECK(taken.at("s1") == taken.at("s4"));
-  CHECK(press(RackAction::Shuffle, rack.selectionTarget(RackAction::Shuffle).value()).at(0).targets ==
-        Ids{"s3", "s4"});
+  CHECK(
+      press(RackAction::Shuffle, rack.selectionTarget(RackAction::Shuffle).value()).at(0).targets ==
+      Ids{"s3", "s4"});
 }
 
 TEST_CASE("view filter and program first", "[rack]") {
   RackList rack;
-  std::vector<RackStrip> live{strip("off", 1, StripSnapshot::Tally::None), strip("pvw", 2, StripSnapshot::Tally::Preview),
+  std::vector<RackStrip> live{strip("off", 1, StripSnapshot::Tally::None),
+                              strip("pvw", 2, StripSnapshot::Tally::Preview),
                               strip("pgm", 3, StripSnapshot::Tally::Program),
                               strip("projector", 4, StripSnapshot::Tally::Preview)};
   live[1].inPreviewScene = true;
@@ -427,7 +440,8 @@ TEST_CASE("view filter and program first", "[rack]") {
   CHECK(rack.selection() == Ids{"pvw", "pgm", "projector"});
 }
 
-TEST_CASE("scale: thumbnails, minimal rows from nine strips, one open row and the columns", "[rack]") {
+TEST_CASE("scale: thumbnails, minimal rows from nine strips, one open row and the columns",
+          "[rack]") {
   RackList rack;
   auto live = strips(8);
   for (auto& s : live) {
@@ -438,14 +452,17 @@ TEST_CASE("scale: thumbnails, minimal rows from nine strips, one open row and th
   CHECK_FALSE(view.compact);
   CHECK(view.thumbnails == 8);
   CHECK(view.thumbnailFps == 7); // 15, shared out over eight
-  CHECK(std::none_of(view.rows.begin(), view.rows.end(), [](const RackRow& r) { return r.cuePreview; }));
+  CHECK(std::none_of(
+      view.rows.begin(), view.rows.end(), [](const RackRow& r) { return r.cuePreview; }));
 
   rack.toggleOpen("s1");
   rack.toggleOpen("s2"); // one row at a time
   view = rack.view(0);
   CHECK_FALSE(view.rows[0].open);
   CHECK(view.rows[1].open);
-  CHECK(std::count_if(view.rows.begin(), view.rows.end(), [](const RackRow& r) { return r.cuePreview; }) == 1);
+  CHECK(std::count_if(view.rows.begin(), view.rows.end(), [](const RackRow& r) {
+          return r.cuePreview;
+        }) == 1);
   rack.setCuePreview("s2", false);
   CHECK_FALSE(rack.view(0).rows[1].cuePreview);
   rack.setCuePreview("s2", true);
@@ -488,8 +505,9 @@ TEST_CASE("a follower copies the preset and takes it the given bars later", "[ra
     for (const auto& c : commands) {
       const std::string who = std::get<TargetStrip>(c.target).id;
       CHECK(c.origin == Origin::Auto);
-      out.push_back(who + (c.verb == Verb::Cue ? " cue " + c.args.text
-                                               : " take " + std::string(quantizeName(c.args.quantize.value()))));
+      out.push_back(who + (c.verb == Verb::Cue
+                               ? " cue " + c.args.text
+                               : " take " + std::string(quantizeName(c.args.quantize.value()))));
     }
     std::sort(out.begin(), out.end());
     return out;
@@ -514,11 +532,13 @@ TEST_CASE("a follower copies the preset and takes it the given bars later", "[ra
   planner.sourceChanged(infos, "lead", "c", 21);
   CHECK(planner.due(infos, 21).empty()); // b still holds the cue deck
   CHECK(text(planner.due(infos, 23)) == Lines{"later take bar"});
-  planner.sourceChanged(infos, "later", "b", 24);                              // b has landed
-  CHECK(text(planner.due(infos, 24)) == Lines{"later cue c", "later take bar"}); // c lands on bar 25
+  planner.sourceChanged(infos, "later", "b", 24); // b has landed
+  CHECK(text(planner.due(infos, 24)) ==
+        Lines{"later cue c", "later take bar"}); // c lands on bar 25
   CHECK(planner.due(infos, 25).empty());
 
-  // Never told that the copy landed (it slipped, say): the next cue waits a whole bar rather than replace it.
+  // Never told that the copy landed (it slipped, say): the next cue waits a whole bar rather than
+  // replace it.
   planner.clear();
   planner.sourceChanged(infos, "lead", "x", 30);
   planner.sourceChanged(infos, "lead", "y", 31);
@@ -578,7 +598,8 @@ TEST_CASE("HOLD, unfollow and removal drop what a follower was waiting for", "[r
 }
 
 // docs/11 T32. The "slip together" / "fire ready ones" switch of docs/06 is not in the code.
-TEST_CASE("TAKE ALL: the ready strips fire on one boundary and the one that is not slips", "[rack][t32][bus]") {
+TEST_CASE("TAKE ALL: the ready strips fire on one boundary and the one that is not slips",
+          "[rack][t32][bus]") {
   constexpr std::int64_t kFrame = 16'666'667;
   ClockView clock;
   clock.valid = true;
@@ -593,14 +614,16 @@ TEST_CASE("TAKE ALL: the ready strips fire on one boundary and the one that is n
   };
   std::map<StripId, std::unique_ptr<StripDirector>> directors;
   std::map<StripId, std::vector<BoundaryToken>> fired;
-  ControlBus bus([&](Quantize q, const StripId&) { return boundaryAtOrAfter(q, clockAt(now), now); },
-                 [&](const StripId& id, const AppliedCommand& applied) { directors.at(id)->apply(applied); });
+  ControlBus bus(
+      [&](Quantize q, const StripId&) { return boundaryAtOrAfter(q, clockAt(now), now); },
+      [&](const StripId& id, const AppliedCommand& applied) { directors.at(id)->apply(applied); });
   DirectorConfig manual;
   manual.mode = AutoMode::Manual;
   for (std::uint32_t i = 1; i <= 4; ++i) {
     const StripId id = "s" + std::to_string(i);
     directors[id] = std::make_unique<StripDirector>(
-        id, manual,
+        id,
+        manual,
         [&fired, id](const DirectorAction& a) {
           if (a.kind == DirectorAction::Kind::Take) {
             fired[id].push_back(a.boundary);
