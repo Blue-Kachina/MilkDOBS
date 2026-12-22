@@ -75,7 +75,8 @@ set(MILKDOBS_QT_DIR "${_qt}" CACHE PATH "obs-deps Qt 6 prefix (contains lib/cmak
 if(MILKDOBS_QT_DIR)
   list(PREPEND CMAKE_PREFIX_PATH "${MILKDOBS_QT_DIR}")
   find_package(Qt6 REQUIRED COMPONENTS Widgets)
-  target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/ControllerDock.cpp)
+  target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/ControllerDock.cpp
+                                  src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp)
   target_link_libraries(milkdobs PRIVATE Qt6::Widgets)
 else()
   message(STATUS "milkdobs docks: skipped (no MILKDOBS_QT_DIR)")
