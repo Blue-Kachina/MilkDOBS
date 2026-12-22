@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Wave 1 host tests, one at a time, portable OBS only. Results go to <out>\results.txt.
+# Wave 1 and 2 host tests, one at a time, portable OBS only. Results go to <out>\results.txt.
 # -Only names a subset (for a re-run after a fix).
 param([string[]]$Only = @(), [string]$Out = 'D:\Dev\Hobby\MilkDOBS\hosts\night-runs\w1')
 $root = 'D:\Dev\Hobby\MilkDOBS'
@@ -134,5 +134,49 @@ Test 't21' {
 Test 't14' {
   Run t14-auto.txt t14 @{TimeoutSeconds = 800; Settings = @{auto_mode = 'beat'; interval_bars = 8; jitter_pct = 0; quantize = 'bar' } }
   Judge t14 @("$h\summarize-t14.py", (Log t14))
+}
+# Wave 2 tests (run them by name: -Only t24,t21w,t25w,beta,pkg,t20)
+Test 't24' {
+  foreach ($f in 'extension', 'adapter', 'register', 'share', 'publish', 'read') {
+    Run t24-interop.txt "t24-$f" @{Settings = @{delivery_path = 'zero_copy' }; ExtraEnv = @{MILKDOBS_TEST_INTEROP_FAIL = $f } }
+    Judge "t24-$f" @("$h\summarize-host.py", 't24', (Log "t24-$f"), $f)
+  }
+}
+Test 't21w' {
+  Run t21-three.txt t21w @{Sources = 3; Settings = @{delivery_path = 'zero_copy' }; TimeoutSeconds = 400 }
+  Run t21-baseline.txt t21wb @{NoVisualizer = $true; TimeoutSeconds = 400 }
+  Judge t21-zero-copy @("$h\summarize-host.py", 't21', (Log t21w), (Log t21wb), '--zero-copy')
+  Run t21-three.txt t21r @{Sources = 3; TimeoutSeconds = 400 }
+  Judge t21-readback @("$h\summarize-host.py", 't21', (Log t21r), (Log t21wb))
+}
+Test 't25w' {
+  New-Item -ItemType Directory -Force "$Out\t25-ref" | Out-Null
+  Run t25-colour.txt t25w @{Presets = "$h\presets\colour"; Settings = @{quality = 100; delivery_path = 'zero_copy' } }
+  $png = (Get-ChildItem "$obs\captures\*.png" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+  Judge t25w @("$h\summarize-host.py", 't25', $png, "$root\hosts\night-runs\w1\t25-ref\f240.ppm")
+  Grep t25w "destroyed:.*delivery=\w+|delivery=\w+" 3
+}
+Test 'beta' {
+  $b = "$root\hosts\obs-33.1.0-beta1"
+  New-Item -ItemType Directory -Force "$b\obs-plugins\64bit\milkdobs", "$b\data\obs-plugins\milkdobs" | Out-Null
+  Copy-Item "$obs\obs-plugins\64bit\milkdobs.dll" "$b\obs-plugins\64bit\" -Force
+  Copy-Item "$obs\obs-plugins\64bit\milkdobs\*" "$b\obs-plugins\64bit\milkdobs\" -Force -Recurse
+  Copy-Item "$obs\data\obs-plugins\milkdobs\*" "$b\data\obs-plugins\milkdobs\" -Force -Recurse
+  Run m3-smoke.txt beta @{Obs = $b }
+  Grep beta '\[milkdobs\].*(loaded|projectM|stats|error|failed)|OBS 33\.1|memory leaks' 20
+}
+Test 'pkg' {
+  & "$root\tools\package\New-Package.ps1" -BuildDir "$root\build-night-release" -ProjectMDir "$root\hosts\projectm\569b46e" 2>&1 |
+    Select-Object -Last 12 | ForEach-Object { Note "  $_" }
+  $tmp = "$Out\pkg-data"
+  New-Item -ItemType Directory -Force "$tmp\milkdobs" | Out-Null
+  $stage = "$root\build-night-release\package\stage\milkdobs"
+  Copy-Item "$stage\data\*" "$tmp\milkdobs\" -Recurse -Force
+  Run quit-only.txt pkg @{Obs = "$root\hosts\obs-33.0.3"; ExtraEnv = @{OBS_PLUGINS_PATH = "$stage\bin\64bit"; OBS_PLUGINS_DATA_PATH = $tmp } }
+  Grep pkg 'module loaded|projectM|\[milkdobs\].*(error|failed)' 10
+}
+Test 't20' {
+  Run t20-storm.txt t20 @{ExtraEnv = @{MILKDOBS_TEST_SEED = '20261221' }; TimeoutSeconds = 1700 }
+  Judge t20 @("$h\summarize-t20.py", (Log t20))
 }
 Note "== done $(Get-Date -Format HH:mm:ss)"
