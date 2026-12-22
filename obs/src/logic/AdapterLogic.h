@@ -150,6 +150,8 @@ struct ScriptStep {
     Collection, ///< collection <name>: switch to that scene collection, made empty if there is none (T11)
     Dock,       ///< dock show | shot <name> | press <control> | set <control> <0-1>: the controller dock's own widgets
     Churn,      ///< churn <count> <max lifetime ms>: create a private MilkDOBS source, release it while it starts (T65)
+    Settings,   ///< settings [label]: log every strip's persisted settings as OBS would save them (T50, T51, T52)
+    Duplicate,  ///< duplicate <position> copy|ref: OBS's Duplicate, or a second scene item for the same source (T51)
   };
   Kind kind = Kind::Wait;
   std::int64_t a = 0;

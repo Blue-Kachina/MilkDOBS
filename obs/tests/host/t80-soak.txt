@@ -1,0 +1,82 @@
+# T80 (docs/11): 2 hours, three sources in auto Hybrid, dock open, recording to disk. Run with -Sources 3
+# -Settings @{auto_mode='hybrid';selection='shuffle'} -TimeoutSeconds 7800. Needs about 6 GB free for the recording.
+# Samples every 5 minutes from minute 10, which is the end of the warm-up.
+wait_live 90000
+dock show
+wait 3000
+record start
+wait 600000
+obsstats storm-begin
+resources m010
+stats
+wait 300000
+resources m015
+stats
+wait 300000
+resources m020
+stats
+wait 300000
+resources m025
+stats
+wait 300000
+resources m030
+stats
+wait 300000
+resources m035
+stats
+wait 300000
+resources m040
+stats
+wait 300000
+resources m045
+stats
+wait 300000
+resources m050
+stats
+wait 300000
+resources m055
+stats
+wait 300000
+resources m060
+stats
+wait 300000
+resources m065
+stats
+wait 300000
+resources m070
+stats
+wait 300000
+resources m075
+stats
+wait 300000
+resources m080
+stats
+wait 300000
+resources m085
+stats
+wait 300000
+resources m090
+stats
+wait 300000
+resources m095
+stats
+wait 300000
+resources m100
+stats
+wait 300000
+resources m105
+stats
+wait 300000
+resources m110
+stats
+wait 300000
+resources m115
+stats
+wait 300000
+resources m120
+stats
+obsstats storm-end
+wait 1500
+record stop
+wait 2000
+quit

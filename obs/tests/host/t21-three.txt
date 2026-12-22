@@ -1,0 +1,18 @@
+# T21 (docs/11): three sources, simultaneous switch storms (each source picks its own presets: leave MILKDOBS_TEST_SEED
+# unset so the seeds differ). 60 takes at 2 s. The texture input T21 also names does not exist yet (M5).
+# Run with -Sources 3; the baseline is t21-baseline.txt with -NoVisualizer.
+wait_live 90000
+record start
+wait 5000
+storm 5 2000 alternate
+wait 3000
+obsstats storm-begin
+stats
+storm 60 2000 alternate
+wait 3000
+obsstats storm-end
+stats
+wait 1500
+record stop
+wait 2000
+quit

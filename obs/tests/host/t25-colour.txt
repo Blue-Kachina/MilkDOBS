@@ -1,0 +1,7 @@
+# T25 (docs/11), Path R: a fixed picture (presets/colour) as OBS's own screenshot of the source, compared with the
+# headless render of the same preset. Run with -Settings @{quality=100}.
+wait_live 90000
+wait 5000
+screenshot
+wait 2000
+quit

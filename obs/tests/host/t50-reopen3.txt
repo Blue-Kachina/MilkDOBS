@@ -1,0 +1,6 @@
+# T50, second half: run with -Sources 3 -KeepCollection after t50-save3.txt.
+wait_live 90000
+wait 6000
+settings reopened
+stats
+quit

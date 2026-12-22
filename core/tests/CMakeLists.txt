@@ -52,7 +52,8 @@ target_link_libraries(milkdobs_core_tests PRIVATE
   Catch2::Catch2WithMain
 )
 
-target_compile_definitions(milkdobs_core_tests PRIVATE MILKDOBS_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/fixtures")
+target_compile_definitions(milkdobs_core_tests PRIVATE MILKDOBS_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/fixtures"
+  MILKDOBS_COLLECTIONS_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures/collections")
 
 include(CTest)
 include(Catch)

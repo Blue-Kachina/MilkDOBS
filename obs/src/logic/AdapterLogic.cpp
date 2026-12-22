@@ -294,6 +294,16 @@ ParsedScript parseScript(std::string_view text) {
         fail("expected: churn <count> <lifetime ms>");
         continue;
       }
+    } else if (word == "settings") {
+      step.kind = ScriptStep::Kind::Settings;
+      step.text = std::string(rest); // a free label for the log lines
+    } else if (word == "duplicate") {
+      step.kind = ScriptStep::Kind::Duplicate;
+      if (!parseInt(nextWord(rest), step.a, 1, 1000) || (rest != "copy" && rest != "ref")) {
+        fail("expected: duplicate <position> copy|ref");
+        continue;
+      }
+      step.text = std::string(rest);
     } else if (word == "resources") {
       step.kind = ScriptStep::Kind::Resources;
       step.text = std::string(rest);
