@@ -118,6 +118,39 @@ void Deck::requestBurn(const Snapshot& snapshot) {
   wake();
 }
 
+std::string Deck::interopFailure() const {
+  const std::lock_guard lock(commandMutex_);
+  return interopFailure_;
+}
+
+void Deck::requestReadback(const std::string& reason) {
+  {
+    const std::lock_guard lock(commandMutex_);
+    readbackReason_ = reason;
+  }
+  readbackPending_.store(true, std::memory_order_release);
+  wake();
+}
+
+void Deck::updateDelivery() {
+  FramePublisher& publisher = *ts_->publisher;
+  if (readbackPending_.exchange(false, std::memory_order_acq_rel)) {
+    std::string reason;
+    {
+      const std::lock_guard lock(commandMutex_);
+      reason = readbackReason_;
+    }
+    publisher.abandonInterop(reason);
+  }
+  if (deliversShared_.load(std::memory_order_relaxed) && !publisher.shared()) {
+    {
+      const std::lock_guard lock(commandMutex_);
+      interopFailure_ = publisher.interopFailure();
+    }
+    deliversShared_.store(false, std::memory_order_release); // after the reason: a reader that sees this finds it
+  }
+}
+
 std::vector<LoadRecord> Deck::loadRecords() const {
   const std::lock_guard lock(commandMutex_);
   return loads_;
@@ -165,6 +198,17 @@ void Deck::threadMain() {
   if (state.instance) {
     state.snapshotTarget = std::make_unique<FrameTarget>(state.context->api(), config_.width, config_.height);
   }
+  if (state.instance && config_.interop) {
+    std::string reason;
+    auto interop = InteropPublisher::create(state.context->api(), *config_.interop, config_.width, config_.height, reason);
+    if (interop) {
+      state.publisher->useInterop(std::move(interop));
+      deliversShared_.store(true, std::memory_order_release);
+    } else {
+      const std::lock_guard lock(commandMutex_);
+      interopFailure_ = reason;
+    }
+  }
   if (!state.instance) {
     startError_ = error.empty() ? "deck start failed" : error;
     startState_.store(2);
@@ -183,6 +227,7 @@ void Deck::threadMain() {
     if (stopping_.load(std::memory_order_acquire)) {
       break;
     }
+    updateDelivery();
     // Loads run here, on this deck's own thread: LIVE is unaffected when this is the CUE deck.
     while (haveCommands_.load(std::memory_order_acquire)) {
       Command command;
@@ -216,6 +261,7 @@ void Deck::threadMain() {
       state.publisher->poll(); // a parked deck still publishes its last warmed-up frame
       (void)state.publisher->takeSlowestRetired(); // nobody sees a parked deck's frames
     }
+    updateDelivery();
     wakeSeq_.wait(seq);
   }
 

@@ -3,10 +3,12 @@
 
 // T20 support (docs/11-verification.md): the deck-to-OBS frame mailbox. New in MilkDOBS.
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <thread>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -167,6 +169,28 @@ TEST_CASE("mailbox: slack is off by default and clamped to the supported range",
   CHECK(FrameMailbox{2}.slackFrames() == 2);
   CHECK(FrameMailbox{7}.slackFrames() == FrameMailbox::kMaxSlackFrames);
   CHECK(FrameMailbox{-3}.slackFrames() == 0);
+}
+
+TEST_CASE("mailbox: writeSlot() names one of slotCountFor() slots, never the one the reader holds", "[mailbox][slack]") {
+  for (const int slack : {0, 1, 2}) {
+    CAPTURE(slack);
+    FrameMailbox box(slack);
+    std::vector<bool> used(FrameMailbox::slotCountFor(slack), false);
+    int held = -1;
+    for (int n = 1; n <= 50; ++n) {
+      const auto slot = box.writeSlot();
+      REQUIRE(slot < used.size());
+      REQUIRE(static_cast<int>(slot) != held);
+      used[slot] = true;
+      box.beginWrite().sharedSlot = static_cast<int>(slot);
+      box.commit();
+      if (n % 5 != 0) { // now and then the reader misses a tick, or two frames arrive at once
+        const auto got = box.acquire();
+        held = got.frame != nullptr ? got.frame->sharedSlot : held;
+      }
+    }
+    CHECK(std::count(used.begin(), used.end(), true) >= 3);
+  }
 }
 
 TEST_CASE("mailbox slack 1: nothing before the first commit", "[mailbox][slack]") {

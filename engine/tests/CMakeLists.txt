@@ -6,6 +6,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/FetchCatch2.cmake)
 add_executable(milkdobs_engine_tests
   FramePublisherTests.cpp
   DeckTests.cpp
+  InteropPublisherTests.cpp
 )
 milkdobs_test_no_crash_dialogs(milkdobs_engine_tests)
 

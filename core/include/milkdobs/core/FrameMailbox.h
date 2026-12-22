@@ -18,6 +18,7 @@ struct MailboxFrame {
   int height = 0;
   std::uint64_t number = 0;       // the deck's own frame counter
   std::int64_t videoTimeNs = 0;   // OBS video time V the frame was rendered for
+  int sharedSlot = -1;            // zero-copy (docs/09 Path W): the shared texture that holds the picture; -1: `rgba` does
 };
 
 /// The frame mailbox between exactly one writer (the deck thread) and exactly one reader (OBS's graphics thread).
@@ -64,7 +65,16 @@ public:
   /// reserve is queued behind the next one. For a deck that is not visible yet. Any thread; nothing in newest mode.
   void requestReserve() noexcept { reserveWanted_.store(slack_ != 0, std::memory_order_release); }
 
+  /// How many slots a mailbox with this much slack has. Zero-copy delivery gives each one a shared texture, so the rules
+  /// above also say who may touch that texture.
+  [[nodiscard]] static constexpr std::size_t slotCountFor(int slackFrames) noexcept {
+    return slackFrames <= 0 ? 3 : static_cast<std::size_t>(slackFrames > kMaxSlackFrames ? kMaxSlackFrames : slackFrames) + 4;
+  }
+
   // ---- writer thread only ----
+
+  /// The index (below slotCountFor()) of the slot beginWrite() returns.
+  [[nodiscard]] std::size_t writeSlot() const noexcept { return writeIndex_; }
 
   /// The slot to fill. Valid until commit(). Its previous contents are stale.
   [[nodiscard]] MailboxFrame& beginWrite() noexcept { return slots_[writeIndex_]; }

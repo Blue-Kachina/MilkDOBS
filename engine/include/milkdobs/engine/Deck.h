@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "milkdobs/core/FrameMailbox.h"
 #include "milkdobs/core/PresetInputs.h"
 #include "milkdobs/engine/GlContext.h"
+#include "milkdobs/engine/InteropPublisher.h"
 #include "milkdobs/engine/ProjectM.h"
 
 namespace milkdobs::engine {
@@ -104,6 +106,9 @@ public:
     // up to that many ticks late is absorbed instead of repeated, at the cost of that many frames of latency (16.7 ms
     // each at 60 fps). 0 (default) delivers the newest frame, as before. Clamped to FrameMailbox::kMaxSlackFrames.
     int deliverySlackFrames = 0;
+    // Zero-copy delivery (docs/09 Path W). Unset: readback. If it cannot be set up, or fails later, the deck reads back
+    // and interopFailure() says why; start() does not fail for it.
+    std::optional<InteropTarget> interop;
     int threadPriority = 0;           // Win32 SetThreadPriority value: 1 above normal, -1 below normal
     std::size_t traceCapacity = 120000;
     std::vector<std::string> textureSearchPaths;
@@ -147,6 +152,13 @@ public:
   void requestBurn(const Snapshot& snapshot);
   [[nodiscard]] std::uint64_t burnsDone() const noexcept { return burnsDone_.load(std::memory_order_acquire); }
 
+  /// Whether frames go out as shared textures (MailboxFrame::sharedSlot). Any thread.
+  [[nodiscard]] bool deliversShared() const noexcept { return deliversShared_.load(std::memory_order_acquire); }
+  /// Why a deck that was given Config::interop reads back; "" while it does not. Control threads.
+  [[nodiscard]] std::string interopFailure() const;
+  /// The reader cannot use the shared textures: the deck goes back to readback before its next frame.
+  void requestReadback(const std::string& reason);
+
   /// Win32 thread priority (1 above normal for LIVE, -1 below normal for CUE; docs/02). Any thread.
   void setThreadPriority(int priority) noexcept;
 
@@ -174,6 +186,8 @@ private:
   /// `warmupStepNs` > 0 marks a warm-up frame: the preset clock steps by that much while video time stands still.
   void renderFrame(std::int64_t videoTimeNs, bool recordTrace, std::uint32_t skipped, std::int64_t warmupStepNs = 0);
   void takeSnapshot();
+  /// Applies requestReadback() and publishes a fallback once. Without one it only reads atomics.
+  void updateDelivery();
   void burnIfRequested();
   void executeLoad(const Command& command);
 
@@ -202,6 +216,10 @@ private:
   std::deque<Command> commands_;
   Snapshot snapshot_;    // under commandMutex_: written by this deck's thread, read by the control side
   Snapshot burnRequest_; // under commandMutex_
+  std::string interopFailure_;  // under commandMutex_
+  std::string readbackReason_;  // under commandMutex_
+  std::atomic<bool> readbackPending_{false};
+  std::atomic<bool> deliversShared_{false};
   // Set after the state above changes, so the visible deck's loop takes commandMutex_ only when there is work.
   std::atomic<bool> haveCommands_{false};
   std::atomic<bool> burnPending_{false};
