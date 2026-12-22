@@ -69,6 +69,7 @@ ProjectMLibrary::LoadResult ProjectMLibrary::load(const std::string& dllPath) {
   bind(module, f.openglBurnTexture, "projectm_opengl_burn_texture", missing);
   bind(module, f.setPresetVariable, "projectm_set_preset_variable", missing);
   bind(module, f.setPresetSwitchFailedEventCallback, "projectm_set_preset_switch_failed_event_callback", missing);
+  bind(module, f.setTextureLoadEventCallback, "projectm_set_texture_load_event_callback", missing);
   bind(module, f.setLogCallback, "projectm_set_log_callback", missing);
   bind(module, f.setLogLevel, "projectm_set_log_level", missing);
   bind(module, f.getVersionString, "projectm_get_version_string", missing);
@@ -167,6 +168,10 @@ void ProjectMInstance::setPresetVariable(const char* name, double value) {
 
 void ProjectMInstance::setPresetSwitchFailedCallback(ProjectMPresetSwitchFailedCallback callback, void* userData) {
   library_->functions().setPresetSwitchFailedEventCallback(handle_, callback, userData);
+}
+
+void ProjectMInstance::setTextureLoadCallback(ProjectMTextureLoadCallback callback, void* userData) {
+  library_->functions().setTextureLoadEventCallback(handle_, callback, userData);
 }
 
 } // namespace milkdobs::engine

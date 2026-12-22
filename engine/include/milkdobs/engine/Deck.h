@@ -12,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -22,6 +23,13 @@
 #include "milkdobs/engine/ProjectM.h"
 
 namespace milkdobs::engine {
+
+/// Edge of the square texture a preset sees as `sampler_camera` and `sampler_video` (docs/09 "OBS sources as preset textures").
+inline constexpr int kInputTextureSize = 512;
+
+/// Whether a preset (.milk text) samples that texture, under either name, in any case and with any wrap/filter prefix.
+/// The text is what counts: projectM asks for a texture only when it does not hold it from an earlier preset.
+[[nodiscard]] bool samplesInputTexture(std::string_view presetText) noexcept;
 
 enum class DeckState : std::uint8_t { Empty, Preparing, Ready, Failed };
 
@@ -132,6 +140,16 @@ public:
   void tick(std::int64_t videoTimeNs, std::int64_t frameIntervalNs) noexcept;
   [[nodiscard]] core::FrameMailbox& mailbox() noexcept { return mailbox_; }
 
+  /// Whether the loaded preset samples the input texture. While false nobody needs to write inputMailbox(), and nobody may:
+  /// its frames get their memory just before this turns true for the first time.
+  [[nodiscard]] bool samplesInput() const noexcept { return samplesInput_.load(std::memory_order_acquire); }
+  /// Pictures for the input texture, written by one thread: kInputTextureSize squared, RGBA8, TOP row first (unlike
+  /// mailbox()). The deck uploads the newest one before it renders its next frame.
+  [[nodiscard]] core::FrameMailbox& inputMailbox() noexcept { return input_; }
+
+  /// Renders one frame at the next tick although the deck is parked (the cue preview). Nothing while it renders anyway.
+  void requestFrame() noexcept { oneFrame_.store(true, std::memory_order_release); }
+
   // ---- control threads ----
 
   /// Queues a preset (text already read from disk by the Director) for the deck thread. `hardCut` is
@@ -190,11 +208,14 @@ private:
   void updateDelivery();
   void burnIfRequested();
   void executeLoad(const Command& command);
+  void prepareInput(bool sampled);
+  void uploadInput();
 
   std::shared_ptr<const ProjectMLibrary> library_;
   const GlContext& root_;
   Config config_;
   core::FrameMailbox mailbox_;
+  core::FrameMailbox input_; // graphics thread -> this deck's thread
 
   std::thread thread_;
   std::atomic<int> startState_{0}; // 0 starting, 1 ok, 2 failed
@@ -206,6 +227,8 @@ private:
   std::atomic<std::uint64_t> tickCount_{0};
   std::atomic<std::uint32_t> wakeSeq_{0};
   std::atomic<bool> rendering_{false};
+  std::atomic<bool> oneFrame_{false};
+  std::atomic<bool> samplesInput_{false};
   std::atomic<DeckState> state_{DeckState::Empty};
   std::atomic<std::uint64_t> completedToken_{0};
   std::atomic<std::uint64_t> frames_{0};

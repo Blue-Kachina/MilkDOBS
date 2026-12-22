@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 
 #include "milkdobs/core/MilkdawpPreset.h"
 #include "milkdobs/core/PresetClock.h"
@@ -23,7 +24,57 @@ void onPresetFailed(const char*, const char* message, void* userData) {
   auto* text = static_cast<std::string*>(userData);
   *text = message != nullptr ? message : "preset failed";
 }
+
+char lower(char c) noexcept { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
+
+bool sameText(std::string_view a, std::string_view b) noexcept {
+  return a.size() == b.size() &&
+         std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return lower(x) == lower(y); });
+}
+
+bool isInputName(std::string_view name) noexcept { return sameText(name, "camera") || sameText(name, "video"); }
+
+void onTextureLoad(const char* name, ProjectMTextureLoadData* data, void* userData) {
+  const unsigned int texture = *static_cast<const unsigned int*>(userData);
+  if (texture != 0 && name != nullptr && isInputName(name)) {
+    data->textureId = texture;
+    data->width = kInputTextureSize;
+    data->height = kInputTextureSize;
+    data->channels = 4;
+  }
+}
 } // namespace
+
+bool samplesInputTexture(std::string_view text) noexcept {
+  constexpr std::string_view kSampler = "sampler_";
+  const auto inName = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+  };
+  while (!text.empty()) {
+    const std::size_t end = text.find('\n');
+    std::string_view line = text.substr(0, end);
+    text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+    line = line.substr(0, line.find("//")); // each line of a shader is one line of the preset
+    for (std::size_t at = 0; at + kSampler.size() < line.size(); ++at) {
+      if (!sameText(line.substr(at, kSampler.size()), kSampler) || (at > 0 && inName(line[at - 1]))) {
+        continue;
+      }
+      std::string_view name = line.substr(at + kSampler.size());
+      std::size_t length = 0;
+      while (length < name.size() && inName(name[length])) {
+        ++length;
+      }
+      name = name.substr(0, length);
+      if (name.size() > 3 && name[2] == '_') {
+        name.remove_prefix(3); // fc_, pw_, ...: projectM drops any two letters here
+      }
+      if (isInputName(name)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 // Everything that only the deck thread touches.
 struct Deck::ThreadState {
@@ -35,6 +86,7 @@ struct Deck::ThreadState {
   std::vector<float> pcm = std::vector<float>(4096 * 2);
   std::uint64_t frameNumber = 0;
   core::PresetClock clock;
+  unsigned int inputTexture = 0; // made when a preset first samples it; projectM reads it but never owns it
   std::int64_t lastV = -1; // video time of the last frame, warm-up frames included
 };
 
@@ -85,6 +137,7 @@ void Deck::tick(std::int64_t videoTimeNs, std::int64_t frameIntervalNs) noexcept
 }
 
 void Deck::setRendering(bool rendering) noexcept {
+  oneFrame_.store(false, std::memory_order_relaxed); // a preview nobody got to: not after the take
   rendering_.store(rendering, std::memory_order_release);
   wake();
 }
@@ -193,6 +246,7 @@ void Deck::threadMain() {
     state.instance = ProjectMInstance::create(library_, settings, error);
     if (state.instance) {
       state.instance->setPresetSwitchFailedCallback(&onPresetFailed, &state.failure);
+      state.instance->setTextureLoadCallback(&onTextureLoad, &state.inputTexture);
     }
   }
   if (state.instance) {
@@ -257,6 +311,10 @@ void Deck::threadMain() {
       } else {
         renderFrame(latestV_.load(std::memory_order_relaxed), true, skipped);
       }
+    } else if (tickNow != lastRenderedTick && state_.load(std::memory_order_acquire) == DeckState::Ready &&
+               oneFrame_.exchange(false, std::memory_order_acq_rel)) {
+      lastRenderedTick = tickNow; // a preview of a parked deck: its frame times and gaps are not LIVE's, so no trace
+      renderFrame(latestV_.load(std::memory_order_relaxed), false, 0);
     } else {
       state.publisher->poll(); // a parked deck still publishes its last warmed-up frame
       (void)state.publisher->takeSlowestRetired(); // nobody sees a parked deck's frames
@@ -275,6 +333,9 @@ void Deck::threadMain() {
   }
   state.snapshotTarget.reset();
   state.instance.reset();
+  if (state.inputTexture != 0) {
+    glDeleteTextures(1, &state.inputTexture); // after the instance that samples it
+  }
   state.publisher.reset();
   state.context->doneCurrent();
   state.context.reset();
@@ -321,6 +382,52 @@ void Deck::burnIfRequested() {
   burnsDone_.fetch_add(1, std::memory_order_release);
 }
 
+/// Before a preset loads: gives projectM a texture to find, black, if the preset samples one.
+void Deck::prepareInput(bool sampled) {
+  auto& s = *ts_;
+  if (!sampled || samplesInput_.load(std::memory_order_relaxed)) {
+    samplesInput_.store(sampled, std::memory_order_release);
+    return;
+  }
+  constexpr std::size_t kBytes = static_cast<std::size_t>(kInputTextureSize) * kInputTextureSize * 4;
+  if (s.inputTexture == 0) {
+    glGenTextures(1, &s.inputTexture);
+    glBindTexture(GL_TEXTURE_2D, s.inputTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); // no mipmaps: complete without them
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    // No writer touches the mailbox before samplesInput() is first true, so this thread may give every slot its memory:
+    // the graphics thread then never allocates.
+    for (int i = 0; i < 3; ++i) {
+      input_.beginWrite().rgba.resize(kBytes);
+      input_.commit();
+      (void)input_.acquire();
+    }
+  } else {
+    glBindTexture(GL_TEXTURE_2D, s.inputTexture);
+    (void)input_.acquire(); // a picture from when an earlier preset sampled it
+  }
+  const std::vector<std::uint8_t> black(kBytes, 0);
+  glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(glc::kRgba8), kInputTextureSize, kInputTextureSize, 0, GL_RGBA,
+               GL_UNSIGNED_BYTE, black.data());
+  glBindTexture(GL_TEXTURE_2D, 0);
+  samplesInput_.store(true, std::memory_order_release);
+}
+
+void Deck::uploadInput() {
+  if (!samplesInput_.load(std::memory_order_relaxed)) {
+    return;
+  }
+  const auto picture = input_.acquire();
+  if (!picture.fresh || picture.frame->width != kInputTextureSize || picture.frame->height != kInputTextureSize) {
+    return;
+  }
+  // Top row first, and projectM takes a texture's first row as its top: no flip here (MilkDAWp2 ADR-0015).
+  glBindTexture(GL_TEXTURE_2D, ts_->inputTexture);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kInputTextureSize, kInputTextureSize, GL_RGBA, GL_UNSIGNED_BYTE,
+                  picture.frame->rgba.data());
+  glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void Deck::renderFrame(std::int64_t videoTimeNs, bool recordTrace, std::uint32_t skipped, std::int64_t warmupStepNs) {
   auto& s = *ts_;
   const auto start = Clock::now();
@@ -352,6 +459,7 @@ void Deck::renderFrame(std::int64_t videoTimeNs, bool recordTrace, std::uint32_t
   s.instance->setPresetVariable(core::kBpmVariable, inputs.music.bpm);
   s.instance->setPresetVariable(core::kOnsetVariable, inputs.music.onset);
   burnIfRequested();
+  uploadInput();
   s.publisher->beginFrame();
   const auto renderStart = Clock::now();
   s.instance->renderTo(s.publisher->target().framebuffer());
@@ -392,6 +500,7 @@ void Deck::executeLoad(const Command& command) {
   state_.store(DeckState::Preparing, std::memory_order_release);
   s.failure.clear();
 
+  prepareInput(samplesInputTexture(*command.text));
   const auto start = Clock::now();
   record.startNs = std::chrono::duration_cast<std::chrono::nanoseconds>(start.time_since_epoch()).count();
   s.instance->loadPresetData(command.text->c_str(), !command.hardCut);

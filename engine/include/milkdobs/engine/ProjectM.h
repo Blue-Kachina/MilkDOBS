@@ -16,6 +16,18 @@ namespace milkdobs::engine {
 using ProjectMHandle = void*;
 
 using ProjectMPresetSwitchFailedCallback = void (*)(const char* presetFilename, const char* message, void* userData);
+/// `projectm_texture_load_data` (4.2 callbacks.h). A texture given by ID is sampled every frame but stays ours: projectM
+/// wraps it as not owned (TextureManager::TryLoadingTexture; its header comment is stale). Its first row is the TOP.
+struct ProjectMTextureLoadData {
+  const unsigned char* data = nullptr;
+  unsigned int width = 0;
+  unsigned int height = 0;
+  unsigned int channels = 0;
+  unsigned int textureId = 0;
+};
+/// Called on the deck's thread while a preset loads, for each texture it names that projectM does not hold yet. The name
+/// comes without `sampler_` and without a wrap/filter prefix. Leaving `data` alone lets projectM look on disk.
+using ProjectMTextureLoadCallback = void (*)(const char* textureName, ProjectMTextureLoadData* data, void* userData);
 using ProjectMLogCallback = void (*)(const char* message, int logLevel, void* userData);
 
 /// projectM 4.2 C API actually used. Resolved by name at run time and never linked at build time
@@ -40,6 +52,7 @@ struct ProjectMFunctions {
   void (*openglBurnTexture)(ProjectMHandle, std::uint32_t texture, int left, int top, int width, int height) = nullptr;
   void (*setPresetVariable)(ProjectMHandle, const char* name, double value) = nullptr; // our patch 0001
   void (*setPresetSwitchFailedEventCallback)(ProjectMHandle, ProjectMPresetSwitchFailedCallback, void*) = nullptr;
+  void (*setTextureLoadEventCallback)(ProjectMHandle, ProjectMTextureLoadCallback, void*) = nullptr;
   void (*setLogCallback)(ProjectMLogCallback, bool currentThreadOnly, void*) = nullptr;
   void (*setLogLevel)(int logLevel, bool currentThreadOnly) = nullptr;
   const char* (*getVersionString)() = nullptr;
@@ -102,6 +115,8 @@ public:
   /// Patch 0001: a variable every preset can read. Set it before the frame that should see it.
   void setPresetVariable(const char* name, double value);
   void setPresetSwitchFailedCallback(ProjectMPresetSwitchFailedCallback callback, void* userData);
+  /// A texture handed over must outlive this instance.
+  void setTextureLoadCallback(ProjectMTextureLoadCallback callback, void* userData);
   [[nodiscard]] unsigned int maxPcmSamples() const;
 
 private:
