@@ -796,6 +796,26 @@ std::optional<Error> readArgs(Verb verb, const JsonValue& args, Args& out) {
       return numeric("value");
     case Verb::TempoScale:
       return numeric("factor");
+    case Verb::Link:
+      return numeric("link");
+    case Verb::Follow: {
+      if (auto error = only({"source", "bars"})) {
+        return error;
+      }
+      const auto source = text("source", 64);
+      if (!source || source->empty()) {
+        return invalidArgs("follow needs \"source\": a strip's uuid, or \"none\"");
+      }
+      out.text = *source;
+      if (const JsonValue* bars = args.find("bars")) {
+        const auto n = bars->number();
+        if (!n) {
+          return invalidArgs("bars must be a number");
+        }
+        out.number = *n;
+      }
+      return std::nullopt;
+    }
     case Verb::Cut:
     case Verb::Back:
     case Verb::Cancel:

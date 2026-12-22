@@ -235,3 +235,18 @@ TEST_CASE("OSC and a hotkey give the same event stream apart from the origin", "
   CHECK(a == run(byOsc));
   CHECK(std::get<0>(a).size() == 5); // 2 strips next, 1 take, 2 take_all
 }
+
+TEST_CASE("OSC link and follow", "[core][osc][t33]") {
+  const auto link = commands(packet("/milkdobs/2/link", {3}));
+  REQUIRE(link.size() == 1);
+  CHECK(link[0].verb == Verb::Link);
+  CHECK(link[0].args.number == 3.0);
+  CHECK(commands(packet("/milkdobs/2/link")).empty()); // no number: not an unlink
+
+  const auto follow = commands(packet("/milkdobs/2/follow", {std::string("uuid-a"), 4}));
+  REQUIRE(follow.size() == 1);
+  CHECK(follow[0].verb == Verb::Follow);
+  CHECK(follow[0].args.text == "uuid-a");
+  CHECK(follow[0].args.number == 4.0);
+  CHECK(commands(packet("/milkdobs/2/follow")).empty());
+}

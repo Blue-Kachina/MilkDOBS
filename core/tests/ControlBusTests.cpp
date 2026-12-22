@@ -78,7 +78,8 @@ TEST_CASE("verb and origin names are the persisted ones", "[core][controlbus]") 
       {Verb::Hold, "hold"},       {Verb::Blackout, "blackout"}, {Verb::Set, "set"},             {Verb::Rate, "rate"},
       {Verb::Tag, "tag"},         {Verb::Tap, "tap"},          {Verb::SetLeader, "set_leader"}, {Verb::Panic, "panic"},
       {Verb::TakeAll, "take_all"}, {Verb::Shuffle, "shuffle"}, {Verb::MasterReach, "master_reach"},
-      {Verb::Crossfade, "crossfade"}, {Verb::Group, "group"}, {Verb::TempoScale, "tempo_scale"}};
+      {Verb::Crossfade, "crossfade"}, {Verb::Group, "group"}, {Verb::TempoScale, "tempo_scale"},
+      {Verb::Link, "link"},       {Verb::Follow, "follow"}};
   for (const auto& [verb, name] : expected) {
     CHECK(verbName(verb) == name);
     CHECK(parseVerb(name) == std::optional<Verb>(verb));
@@ -840,4 +841,121 @@ TEST_CASE("StripSnapshot publishes without tearing under a concurrent reader", "
   reader.join();
   CHECK(reads.load() > 0);
   CHECK(torn.load() == 0);
+}
+
+TEST_CASE("link puts strips in one of four links, and 0 takes them out", "[core][controlbus][t33]") {
+  Rig rig;
+  rig.addStrips(3);
+  Command link = make(TargetStrips{{"uuid-1", "uuid-3"}}, Verb::Link);
+  link.args.number = 2;
+  REQUIRE(rig.bus.submit(link).outcome == Outcome::Accepted);
+  CHECK(rig.bus.submit(make(TargetLink{2}, Verb::Take)).targets == std::vector<StripId>{"uuid-1", "uuid-3"});
+
+  // A strip belongs to at most one link: linking again moves it.
+  link.target = TargetStrip{"uuid-3"};
+  link.args.number = 4;
+  REQUIRE(rig.bus.submit(link).outcome == Outcome::Accepted);
+  CHECK(rig.bus.submit(make(TargetLink{2}, Verb::Hold)).targets == std::vector<StripId>{"uuid-1"});
+
+  link.args.number = 0;
+  REQUIRE(rig.bus.submit(link).outcome == Outcome::Accepted);
+  CHECK(rig.bus.submit(make(TargetLink{4}, Verb::Hold)).reason == Reason::UnknownLink);
+
+  for (const double bad : {5.0, -1.0, 1.5}) {
+    link.args.number = bad;
+    CHECK(rig.bus.submit(link).reason == Reason::InvalidArgs);
+  }
+}
+
+TEST_CASE("follow records the strip to copy and its bar offset, and never makes a loop", "[core][controlbus][t33]") {
+  Rig rig;
+  rig.addStrips(3);
+  const auto follow = [&](const char* who, const char* whom, double bars = 0.0) {
+    Command c = make(TargetStrip{who}, Verb::Follow);
+    c.args.text = whom;
+    c.args.number = bars;
+    return rig.bus.submit(c);
+  };
+  const auto info = [&](std::size_t i) { return rig.bus.strips().at(i); };
+
+  REQUIRE(follow("uuid-2", "uuid-1", 4).outcome == Outcome::Accepted);
+  CHECK(info(1).follow == "uuid-1");
+  CHECK(info(1).followOffsetBars == 4);
+  CHECK(rig.deliveries.back().strip == "uuid-2");
+  CHECK(rig.deliveries.back().applied.verb == Verb::Follow);
+
+  CHECK(follow("uuid-1", "uuid-1").reason == Reason::InvalidArgs); // itself
+  CHECK(follow("uuid-1", "uuid-2").reason == Reason::InvalidArgs); // a loop of two
+  REQUIRE(follow("uuid-3", "uuid-2").outcome == Outcome::Accepted); // a chain is fine
+  CHECK(follow("uuid-1", "uuid-3").reason == Reason::InvalidArgs);  // a loop of three
+  CHECK(follow("uuid-1", "gone").reason == Reason::UnknownStrip);
+  CHECK(follow("uuid-2", "uuid-1", 65).reason == Reason::InvalidArgs);
+  CHECK(follow("uuid-2", "uuid-1", 0.5).reason == Reason::InvalidArgs);
+  CHECK(follow("uuid-2", "").reason == Reason::InvalidArgs);
+  CHECK(info(0).follow.empty()); // nothing refused was applied
+
+  REQUIRE(follow("uuid-2", "none", 3).outcome == Outcome::Accepted);
+  CHECK(info(1).follow.empty());
+  CHECK(info(1).followOffsetBars == 0);
+
+  // A host that re-reads a strip's settings must not undo what commands set.
+  StripInfo stale;
+  stale.id = "uuid-3";
+  REQUIRE(rig.bus.updateStrip(stale));
+  CHECK(info(2).follow == "uuid-2");
+}
+
+TEST_CASE("a host's settings re-read with an old copy of the strip does not undo a link", "[core][controlbus][t33]") {
+  Rig rig;
+  rig.addStrips(1);
+  StripInfo copy = rig.bus.strips().at(0); // the host copies the strip, then a link command gets in first
+  Command link = make(TargetStrip{"uuid-1"}, Verb::Link);
+  link.args.number = 2;
+  REQUIRE(rig.bus.submit(link).outcome == Outcome::Accepted);
+
+  copy.defaultQuantize = Quantize::Beat;
+  copy.followLeader = true;
+  REQUIRE(rig.bus.updateStrip(copy));
+
+  const StripInfo now = rig.bus.strips().at(0);
+  CHECK(now.link == 2);
+  CHECK(now.defaultQuantize == Quantize::Beat); // what the host does own is still applied
+  CHECK(now.followLeader);
+}
+
+TEST_CASE("contention: settings re-reads never lose a link command", "[core][controlbus][t33][threads]") {
+  constexpr int kLinks = 20000;
+  Rig rig;
+  rig.addStrips(1);
+  std::atomic<bool> stop{false};
+  std::atomic<std::uint64_t> rounds{0};
+  std::thread host([&] { // as Runtime::setStripTiming: copy, change the settings, hand the copy back
+    bool beat = false;
+    while (!stop.load()) {
+      StripInfo info = rig.bus.strips().at(0);
+      beat = !beat;
+      info.defaultQuantize = beat ? Quantize::Beat : Quantize::Bar;
+      rig.bus.updateStrip(info);
+      rounds.fetch_add(1);
+    }
+  });
+
+  int lost = 0;
+  Command link = make(TargetStrip{"uuid-1"}, Verb::Link);
+  for (int i = 0; i < kLinks; ++i) {
+    const std::uint32_t wanted = 1U + static_cast<std::uint32_t>(i) % kMaxLink;
+    link.args.number = wanted;
+    if (rig.bus.submit(link).outcome != Outcome::Accepted) {
+      ++lost;
+      continue;
+    }
+    // Two more rounds: any copy taken before the command has been written back by now.
+    for (const std::uint64_t from = rounds.load(); rounds.load() < from + 2;) {
+      std::this_thread::yield();
+    }
+    lost += rig.bus.strips().at(0).link != wanted ? 1 : 0;
+  }
+  stop.store(true);
+  host.join();
+  CHECK(lost == 0);
 }

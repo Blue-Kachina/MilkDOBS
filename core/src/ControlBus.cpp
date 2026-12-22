@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 #include <utility>
 
@@ -13,7 +14,7 @@ namespace milkdobs::core {
 
 namespace {
 
-constexpr std::array<std::pair<Verb, std::string_view>, 22> kVerbs{{
+constexpr std::array<std::pair<Verb, std::string_view>, 24> kVerbs{{
     {Verb::Cue, "cue"},
     {Verb::CueNext, "cue_next"},
     {Verb::CuePrev, "cue_prev"},
@@ -36,6 +37,8 @@ constexpr std::array<std::pair<Verb, std::string_view>, 22> kVerbs{{
     {Verb::Crossfade, "crossfade"},
     {Verb::Group, "group"},
     {Verb::TempoScale, "tempo_scale"},
+    {Verb::Link, "link"},
+    {Verb::Follow, "follow"},
 }};
 
 /// Set while this thread is inside a sink or subscriber, so a callback that
@@ -347,7 +350,6 @@ bool ControlBus::updateStrip(const StripInfo& info) {
   const std::lock_guard lock(mutex_);
   for (auto& strip : strips_) {
     if (strip.id == info.id) {
-      strip.link = info.link;
       strip.followLeader = info.followLeader;
       strip.defaultQuantize = info.defaultQuantize;
       return true;
@@ -394,6 +396,10 @@ bool ControlBus::argsValid(const Command& command) noexcept {
     return parseGroup(a.text).has_value();
   case Verb::TempoScale:
     return a.number == 0.5 || a.number == 2.0;
+  case Verb::Link:
+    return a.number >= 0.0 && a.number <= kMaxLink && a.number == std::floor(a.number);
+  case Verb::Follow:
+    return !a.text.empty() && a.number >= 0.0 && a.number <= kMaxFollowOffsetBars && a.number == std::floor(a.number);
   default:
     return true;
   }
@@ -489,6 +495,22 @@ ControlBus::Resolved ControlBus::resolve(const Target& target, Verb verb) const 
   return out;
 }
 
+/// Whether `followers` may follow `leader`: it must exist, and nobody may end up following themselves.
+Reason ControlBus::followAllowed(const StripId& leader, const std::vector<StripId>& followers) const {
+  const StripInfo* next = findLocked(leader);
+  if (next == nullptr) {
+    return Reason::UnknownStrip;
+  }
+  // The bus never makes a cycle, but strips are added with whatever was saved: bound the walk.
+  for (std::size_t hop = 0; next != nullptr && hop <= strips_.size(); ++hop) {
+    if (std::find(followers.begin(), followers.end(), next->id) != followers.end()) {
+      return Reason::InvalidArgs;
+    }
+    next = next->follow.empty() ? nullptr : findLocked(next->follow);
+  }
+  return Reason::None;
+}
+
 Result ControlBus::submit(const Command& command) {
   if (tInsideBus) {
     return rejected(Reason::Reentrant);
@@ -567,6 +589,13 @@ Result ControlBus::submit(const Command& command) {
     return fail(resolved.reason);
   }
 
+  if (command.verb == Verb::Follow && command.args.text != "none") {
+    const Reason reason = followAllowed(command.args.text, resolved.ids);
+    if (reason != Reason::None) {
+      return fail(reason);
+    }
+  }
+
   BoundaryToken token;
   if (command.verb == Verb::Take || command.verb == Verb::TakeAll) {
     // One clock decides for the whole group: the leader's when a member follows it,
@@ -623,6 +652,11 @@ Result ControlBus::submit(const Command& command) {
       strip.hold = true;
     } else if (command.verb == Verb::Group) {
       strip.group = *parseGroup(command.args.text);
+    } else if (command.verb == Verb::Link) {
+      strip.link = static_cast<std::uint32_t>(command.args.number);
+    } else if (command.verb == Verb::Follow) {
+      strip.follow = command.args.text == "none" ? StripId{} : command.args.text;
+      strip.followOffsetBars = strip.follow.empty() ? 0 : static_cast<std::uint32_t>(command.args.number);
     }
   }
   if (command.verb == Verb::Crossfade) {

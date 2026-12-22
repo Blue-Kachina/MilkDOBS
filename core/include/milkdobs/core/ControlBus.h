@@ -55,6 +55,8 @@ enum class Verb : std::uint8_t {
   Crossfade,
   Group,
   TempoScale,
+  Link,   ///< Proposed (docs/06 names no verb): put strips in link 1-4, or 0 for none.
+  Follow, ///< Proposed: strips copy another strip's preset choices.
 };
 [[nodiscard]] std::string_view verbName(Verb verb) noexcept;
 [[nodiscard]] std::optional<Verb> parseVerb(std::string_view name) noexcept;
@@ -66,8 +68,10 @@ enum class Toggle : std::uint8_t { Off, On, Toggle };
 struct Args {
   std::string text;  ///< cue: preset id. cue_*: tag filter. set: key. tag: the tag. set_leader: strip id or "tap".
                      ///< master_reach: "all" or "program". group: "a", "b" or "none".
+                     ///< follow: the strip to follow, or "none".
   std::string value; ///< set: the value as text. blackout: mode ("alpha" or "black").
-  double number = 0.0; ///< rate: 0-5. set: numeric value. crossfade: 0-1. tempo_scale: 0.5 or 2.
+  double number = 0.0; ///< rate: 0-5. set: numeric value. crossfade: 0-1. tempo_scale: 0.5 or 2. link: 0-4.
+                       ///< follow: the offset in whole bars, 0-64.
   std::optional<Toggle> toggle;     ///< hold, blackout, shuffle, tag (add/remove maps to On/Off).
   std::optional<Quantize> quantize; ///< take, take_all: overrides the strip's setting.
   std::optional<bool> blend;        ///< take: true blend, false cut. Unset: the strip's setting.
@@ -207,7 +211,7 @@ enum class CrossfadeGroup : std::uint8_t { None, A, B }; ///< Persisted by name:
 struct StripInfo {
   StripId id;
   std::uint32_t position = 0;  ///< 1-based slot. Hotkeys and OSC follow this, not the UUID.
-  std::uint32_t link = 0;      ///< 0: not linked.
+  std::uint32_t link = 0;      ///< 0: not linked. Set by `link`, never by updateStrip().
   bool followLeader = false;
   Quantize defaultQuantize = Quantize::Bar;
   // The bus owns what follows, so that one toggle on several strips is resolved once, under its lock (docs/07).
@@ -218,7 +222,12 @@ struct StripInfo {
   bool onProgram = false;
   CrossfadeGroup group = CrossfadeGroup::None;
   std::uint64_t lastOrder = 0; ///< The newest command delivered to this strip.
+  StripId follow;              ///< Empty: follows nobody. Set by `follow`, never by updateStrip().
+  std::uint32_t followOffsetBars = 0;
 };
+
+inline constexpr std::uint32_t kMaxLink = 4;            ///< Link 1 to Link 4 (docs/06).
+inline constexpr std::uint32_t kMaxFollowOffsetBars = 64;
 
 /// A strip's real state, where it can differ from what commands alone would give. Unset: nothing to say.
 struct StripSync {
@@ -318,7 +327,9 @@ public:
   // Strip registry. Each emits its event.
   bool addStrip(const StripInfo& info, Origin origin = Origin::Auto);
   bool removeStrip(const StripId& id, Origin origin = Origin::Auto);
-  bool updateStrip(const StripInfo& info); ///< Link, follow and default-quantize changes only (no event).
+  /// The settings the host owns: `followLeader` and `defaultQuantize`, nothing else (no event). `info` may be an old
+  /// copy, so what commands set (link, follow and the rest) is left alone.
+  bool updateStrip(const StripInfo& info);
   [[nodiscard]] std::vector<StripInfo> strips() const;
   /// A strip's worker reports state the bus cannot know (panic stopping a fade, `selection` changed in the
   /// properties). `appliedOrder` is the last command the strip had applied; if a newer one is already on its way
@@ -367,6 +378,7 @@ private:
   const StripInfo* findLocked(const StripId& id) const;
   StripInfo* findLocked(const StripId& id);
   [[nodiscard]] bool masterReaches(const StripInfo& strip) const noexcept;
+  [[nodiscard]] Reason followAllowed(const StripId& leader, const std::vector<StripId>& followers) const;
 
   BoundaryFn boundaryFn_;
   SinkFn sink_;
