@@ -31,3 +31,6 @@ option(MILKDOBS_BUILD_OBS "Build the OBS adapter in obs/ (its logic tests, and t
 if(MILKDOBS_BUILD_OBS)
   add_subdirectory(obs)
 endif()
+
+# Release packaging (M10). After obs/, whose module target it packages.
+add_subdirectory(tools/package)

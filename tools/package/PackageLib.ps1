@@ -1,0 +1,115 @@
+# SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Functions shared by the packaging scripts. Dot-source it; it runs nothing by itself.
+
+# ---- T71: what a staged DLL may import (docs/09 "Staging (Windows)") -------------------------------
+
+# Listed by name on purpose: "whatever is in System32" would depend on the machine that packages.
+$script:SystemImports = @('kernel32.dll', 'user32.dll', 'gdi32.dll', 'advapi32.dll', 'shell32.dll', 'ole32.dll',
+  'oleaut32.dll', 'ws2_32.dll', 'dxgi.dll', 'd3d11.dll', 'opengl32.dll', 'psapi.dll')
+# The Visual C++ runtime. OBS needs it itself, so it is on every machine that can load us.
+$script:RuntimeImports = @('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll',
+  'vcruntime140.dll', 'vcruntime140_1.dll', 'concrt140.dll')
+# Provided by the OBS process that loads the module. Only the module may import them: projectM must stay
+# independent of its host.
+$script:HostImports = @('obs.dll', 'obs-frontend-api.dll', 'qt6core.dll', 'qt6gui.dll', 'qt6widgets.dll')
+$script:HostModules = @('milkdobs.dll')
+
+# The imports of the DLL called $Name that are not allowed. $Own is the file names of all staged DLLs.
+function Get-ForbiddenImport {
+  param([Parameter(Mandatory)][string]$Name, [string[]]$Imports = @(), [string[]]$Own = @())
+  $allowed = @($script:SystemImports) + $script:RuntimeImports + @($Own | ForEach-Object { $_.ToLowerInvariant() })
+  if ($script:HostModules -contains $Name.ToLowerInvariant()) { $allowed += $script:HostImports }
+  @($Imports | Where-Object {
+      $i = $_.ToLowerInvariant()
+      $allowed -notcontains $i -and $i -notlike 'api-ms-win-*.dll' -and $i -notlike 'ext-ms-win-*.dll'
+    })
+}
+
+# The DLL names in `dumpbin /dependents` output (load-time and delay-load sections).
+function ConvertFrom-DumpbinOutput {
+  param([string[]]$Lines)
+  @($Lines | ForEach-Object { if ($_ -match '^\s{4}(\S+\.(dll|exe))\s*$') { $Matches[1] } })
+}
+
+function Find-Dumpbin {
+  $cmd = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+  if (Test-Path $vswhere) {
+    $found = & $vswhere -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -Last 1
+    if ($found) { return $found }
+  }
+  throw 'dumpbin.exe was not found (run from a Visual Studio developer prompt)'
+}
+
+# ---- Version ---------------------------------------------------------------------------------------
+
+# The project(VERSION) of the tree, and the label checked against it (as MilkDAWp2's release does).
+function Get-PackageVersion {
+  param([Parameter(Mandatory)][string]$Tree, [string]$Label)
+  $text = Get-Content (Join-Path $Tree 'CMakeLists.txt') -Raw
+  if ($text -notmatch 'project\(\s*MilkDOBS\s+VERSION\s+(\d+\.\d+\.\d+)') { throw "No project(MilkDOBS VERSION x.y.z) in $Tree" }
+  $numeric = $Matches[1]
+  if (-not $Label) { $Label = "$numeric-dev" }
+  $Label = $Label -replace '^v', ''
+  if ($Label -notmatch "^$([regex]::Escape($numeric))(-[0-9A-Za-z.-]+)?$") {
+    throw "Version '$Label' does not match project(VERSION) $numeric. Bump CMakeLists.txt, or fix the tag."
+  }
+  [pscustomobject]@{ Numeric = $numeric; Label = $Label }
+}
+
+# ---- T70: inventory comparison ---------------------------------------------------------------------
+
+# What an install may add (docs/11 T70): the plugin folder and everything in it, its config folder, and its
+# uninstaller entry. $Snapshot values: section name -> hashtable of item -> fingerprint.
+function Compare-Inventory {
+  param([Parameter(Mandatory)]$Before, [Parameter(Mandatory)]$After, [ValidateSet('install', 'uninstall')][string]$Phase = 'install')
+  $pluginDir = '\\obs-studio\\plugins\\milkdobs(\\|$)'
+  $configDir = '\\obs-studio\\plugin_config(\\milkdobs(\\|$)|$)'
+  $parents = '\\obs-studio(\\plugins)?$' # folders the installer may have to create above the plugin folder
+  $uninstallKey = '\\Uninstall\\\{B7E4F1A2-5C3D-4E8B-9F6A-2D1C0B8A7E54\}_is1$'
+  $failures = [System.Collections.Generic.List[string]]::new()
+  $review = [System.Collections.Generic.List[string]]::new()
+  $expected = [System.Collections.Generic.List[string]]::new()
+  foreach ($section in @('files', 'uninstall', 'services', 'drivers', 'firewall', 'tasks', 'run')) {
+    $a = $Before.$section; $b = $After.$section
+    if ($null -eq $a -or $null -eq $b) { $failures.Add("section '$section' is missing from a snapshot"); continue }
+    $a = ConvertTo-ItemTable $a; $b = ConvertTo-ItemTable $b
+    foreach ($key in (@($a.Keys) + @($b.Keys) | Sort-Object -Unique)) {
+      $change = if (-not $a.ContainsKey($key)) { 'added' } elseif (-not $b.ContainsKey($key)) { 'removed' }
+      elseif ($a[$key] -ne $b[$key]) { 'changed' } else { continue }
+      $line = "$change $section $key"
+      if ($section -eq 'files') {
+        # After an uninstall only the user's config may remain.
+        $ok = if ($Phase -eq 'install') { $key -match $pluginDir -or $key -match $configDir -or ($change -eq 'added' -and $key -match $parents) }
+        else { $key -match $configDir -or ($change -eq 'added' -and $key -match $parents) }
+        if ($ok) { $expected.Add($line) }
+        elseif ($key -match 'milkdobs|\\obs-studio\\') { $failures.Add($line) }
+        else { $review.Add($line) } # other software writes files too; a person decides
+      } elseif ($section -eq 'uninstall' -and $key -match $uninstallKey -and $Phase -eq 'install') {
+        $expected.Add($line)
+      } elseif ($section -eq 'uninstall' -and $key -notmatch 'milkdobs|B7E4F1A2') {
+        $review.Add($line)
+      } else {
+        $failures.Add($line) # no service, driver, firewall rule, task or autostart is ever ours
+      }
+    }
+  }
+  if ($Phase -eq 'install' -and -not ($expected | Where-Object { $_ -match '^added uninstall ' })) {
+    $failures.Add('the uninstaller entry was not added')
+  }
+  [pscustomobject]@{
+    Verdict = if ($failures.Count) { 'FAIL' } elseif ($review.Count) { 'REVIEW' } else { 'PASS' }
+    Failures = $failures.ToArray(); Review = $review.ToArray(); Expected = $expected.ToArray()
+  }
+}
+
+function ConvertTo-ItemTable {
+  param($Value)
+  $table = @{} # case-insensitive, as Windows paths and registry keys are
+  if ($Value -is [System.Collections.IDictionary]) { foreach ($k in $Value.Keys) { $table[$k] = [string]$Value[$k] } }
+  else { foreach ($p in $Value.PSObject.Properties) { $table[$p.Name] = [string]$p.Value } }
+  $table
+}
