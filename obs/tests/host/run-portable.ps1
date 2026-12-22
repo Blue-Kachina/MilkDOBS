@@ -28,13 +28,15 @@ param(
   [int]$Sources = 1,           # T21, T50: MilkDOBS sources 1..N, tiled; 2..N listen to their own media source
   [int]$SyncOffsetMs = 0,      # T15: the Music source's sync offset (Advanced Audio Properties)
   [switch]$Clap,               # T15: MilkDOBS on the left half, the media source's own video on the right half
-  [string]$Collection          # T52: open this scene collection file instead ({PRESETS} and {WAV} are filled in)
+  [string]$CollectionFile      # T52: open this scene collection file instead ({PRESETS} and {WAV} are filled in)
 )
 $ErrorActionPreference = 'Stop'
 # Absolute paths only: OBS stores the recording folder verbatim, and a relative one is a 'bad output path' (a modal box).
 $Obs = (Resolve-Path $Obs).Path
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $Script = (Resolve-Path $Script).Path
+$Presets = (Resolve-Path $Presets).Path # OBS runs in bin\64bit: relative paths would miss
+$Wav = (Resolve-Path $Wav).Path
 if (-not (Test-Path (Join-Path $Obs 'portable_mode.txt'))) { throw "$Obs is not a portable OBS (no portable_mode.txt)" }
 $exe = Join-Path $Obs 'bin\64bit\obs64.exe'
 $cfg = Join-Path $Obs 'config\obs-studio'
@@ -151,9 +153,9 @@ if ($NoVisualizer) {
   $collection.sources = @($collection.sources[0], $collection.sources[1])
   $collection.sources[0].settings.items = @($collection.sources[0].settings.items[0])
 }
-if ($Collection) { # T52: a saved collection of an earlier settings_version; its name must be M3
+if ($CollectionFile) { # T52: a saved collection of an earlier settings_version; its name must be M3
   $slash = { param($p) ((Resolve-Path $p).Path -replace '\\', '/') }
-  (Get-Content -Raw -Encoding utf8 $Collection).Replace('{PRESETS}', (& $slash $Presets)).Replace('{WAV}', (& $slash $Wav)) |
+  (Get-Content -Raw -Encoding utf8 $CollectionFile).Replace('{PRESETS}', (& $slash $Presets)).Replace('{WAV}', (& $slash $Wav)) |
     Set-Content -Encoding utf8 (Join-Path $cfg 'basic\scenes\M3.json')
 } elseif (-not $KeepCollection) {
   $collection | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 (Join-Path $cfg 'basic\scenes\M3.json')
