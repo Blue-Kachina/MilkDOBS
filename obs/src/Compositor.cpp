@@ -74,6 +74,18 @@ gs_texture_t* into(gs_texrender_t* target, std::uint32_t w, std::uint32_t h, Bod
   return gs_texrender_get_texture(target);
 }
 
+/// Gives `target` its texture now, so that a later into() at the same size creates nothing.
+bool makeTarget(gs_texrender_t* target, std::uint32_t w, std::uint32_t h) {
+  gs_texrender_reset(target);
+  if (!gs_texrender_begin(target, w, h)) {
+    return false;
+  }
+  gs_texrender_end(target);
+  return true;
+}
+
+constexpr std::uint32_t glowSize(std::uint32_t size) { return std::max(size / 4, 1U); }
+
 void pass(const char* technique, gs_texture_t* source, std::uint32_t w, std::uint32_t h) {
   gs_effect_set_texture(gFx.image, source);
   while (gs_effect_loop(gFx.look, technique)) {
@@ -139,7 +151,7 @@ bool effectsReady() noexcept { return gFx.compose != nullptr; }
 
 Compositor::Compositor() {
   obs_enter_graphics();
-  take_ = gs_texrender_create(GS_RGBA, GS_ZS_NONE); // a small struct; its texture is made on first use
+  take_ = gs_texrender_create(GS_RGBA, GS_ZS_NONE); // a small struct; prepare() makes its texture
   for (auto* set : {&scratch_, &glow_, &history_}) {
     for (auto& target : *set) {
       target = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
@@ -157,6 +169,38 @@ Compositor::~Compositor() {
     }
   }
   obs_leave_graphics();
+}
+
+void Compositor::prepare(std::uint32_t width, std::uint32_t height, const core::VisualControls& look) {
+  const LookTargets need = lookTargetsFor(look, have_);
+  if (need == LookTargets{} || (need == have_ && width == width_ && height == height_)) {
+    return;
+  }
+  obs_enter_graphics();
+  if (width != width_ || height != height_) {
+    have_ = {}; // every group is remade at the new size
+    width_ = width;
+    height_ = height;
+    historyValid_ = false;
+    lookResult_ = nullptr;
+  }
+  // A group that could not be made stays off: its effect is skipped, and the next settings change tries again.
+  if (need.base && !have_.base) {
+    have_.base = makeTarget(take_, width, height) && makeTarget(scratch_[0], width, height) &&
+                 makeTarget(scratch_[1], width, height);
+  }
+  if (need.glow && !have_.glow) {
+    have_.glow = makeTarget(glow_[0], glowSize(width), glowSize(height)) &&
+                 makeTarget(glow_[1], glowSize(width), glowSize(height));
+  }
+  if (need.trails && !have_.trails) {
+    have_.trails = makeTarget(history_[0], width, height) && makeTarget(history_[1], width, height);
+  }
+  const bool complete = have_ == need;
+  obs_leave_graphics();
+  if (!complete) {
+    blog(LOG_WARNING, "[milkdobs] could not make the look effects' textures at %ux%u", width, height);
+  }
 }
 
 void Compositor::drawTake(const Frame& f, float level, float opacity) {
@@ -226,9 +270,9 @@ gs_texture_t* Compositor::renderLook(const Frame& f, const LookState& look) {
     setVec2(gFx.stepUv, 0.0F, spacing / fh);
     stage([&] { pass("Blur", current, f.width, f.height); });
   }
-  if (c.glow > 0.0F) {
-    const std::uint32_t qw = std::max(f.width / 4, 1U);
-    const std::uint32_t qh = std::max(f.height / 4, 1U);
+  if (c.glow > 0.0F && have_.glow) {
+    const std::uint32_t qw = glowSize(f.width);
+    const std::uint32_t qh = glowSize(f.height);
     setVec2(gFx.stepUv, 1.0F / fw, 1.0F / fh);
     gs_texture_t* bright = into(glow_[0], qw, qh, [&] { pass("Bright", current, qw, qh); });
     const float spacing = static_cast<float>(qh) / 180.0F;
@@ -244,7 +288,7 @@ gs_texture_t* Compositor::renderLook(const Frame& f, const LookState& look) {
       stage([&] { pass("Glow", current, f.width, f.height); });
     }
   }
-  if (c.trails > 0.0F) {
+  if (c.trails > 0.0F && have_.trails) {
     gs_texture_t* previous =
         historyValid_ ? gs_texrender_get_texture(history_[static_cast<std::size_t>(historyIndex_)]) : nullptr;
     gs_effect_set_float(gFx.amount, previous != nullptr ? c.trails * kMaxTrailsDecay : 0.0F);
@@ -268,12 +312,15 @@ void Compositor::draw(const Frame& f, const LookState& look, bool newFrame) {
   }
   const bool previousSrgb = gs_framebuffer_srgb_enabled();
   gs_blend_state_push();
-  if (!look.active() || gFx.look == nullptr) {
+  if (!look.active() || gFx.look == nullptr || !have_.base) {
     historyValid_ = false;
     lookResult_ = nullptr;
   } else if (newFrame || lookResult_ == nullptr) {
     gs_enable_blending(false);
-    lookResult_ = renderLook(f, look);
+    Frame offscreen = f;
+    offscreen.width = width_; // not the source's size: after a resize that may be ahead of prepare() for some frames
+    offscreen.height = height_;
+    lookResult_ = renderLook(offscreen, look);
     gs_enable_blending(true);
   }
   gs_enable_framebuffer_srgb(true);

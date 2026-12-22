@@ -20,15 +20,19 @@ void freeEffects();
 [[nodiscard]] bool effectsReady() noexcept;
 
 /// Draws one strip (docs/04 section 4, docs/05 "Look"): the take, then the look effects, then fader and blackout.
-/// OBS graphics thread only, except construction and destruction, which enter the graphics context themselves.
-/// With a neutral look it is a single pass. The off-screen targets are made when a look effect is first used and
-/// remade when the size changes, never per frame.
+/// draw() is for the OBS graphics thread only and creates no texture. Construction, destruction and prepare() enter the
+/// graphics context themselves. With a neutral look it is a single pass and has no off-screen targets.
 class Compositor {
 public:
   Compositor();
   ~Compositor();
   Compositor(const Compositor&) = delete;
   Compositor& operator=(const Compositor&) = delete;
+
+  /// Makes the off-screen targets that `look` needs at w x h, if any are missing. The source's worker calls it BEFORE it
+  /// publishes the look, so video_render finds them ready. Returns at once when there is nothing to do. The caller may
+  /// hold no lock that the graphics thread takes.
+  void prepare(std::uint32_t width, std::uint32_t height, const core::VisualControls& look);
 
   struct Frame {
     gs_texture_t* from = nullptr; ///< Null: LIVE alone.
@@ -48,6 +52,11 @@ public:
 private:
   gs_texture_t* renderLook(const Frame& frame, const LookState& look);
   static void drawTake(const Frame& frame, float level, float opacity);
+
+  // Written by prepare() inside the graphics context, so draw() may read them, and so may the worker without entering it.
+  LookTargets have_;
+  std::uint32_t width_ = 0; ///< The size of the off-screen targets. The last pass scales if the source's size moved on.
+  std::uint32_t height_ = 0;
 
   gs_texrender_t* take_ = nullptr;
   std::array<gs_texrender_t*, 2> scratch_{};

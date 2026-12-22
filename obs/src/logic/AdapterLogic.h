@@ -92,6 +92,17 @@ private:
   bool active_ = false;
 };
 
+/// The groups of off-screen targets the look effects draw into. They are made before the look reaches video_render.
+struct LookTargets {
+  bool base = false;   ///< Any post effect: the take and two working copies.
+  bool glow = false;
+  bool trails = false; ///< Two frames of history.
+  bool operator==(const LookTargets&) const = default;
+};
+/// What `target` needs on top of `have`. A group is never given up: a control that is turned off still glides to
+/// neutral, and Rotation still turns back upright, for some frames afterwards.
+[[nodiscard]] LookTargets lookTargetsFor(const core::VisualControls& target, const LookTargets& have) noexcept;
+
 // ---- projectM location (docs/09 "Staging (Windows)") -------------------------------------------------
 
 /// Candidate paths for the patched projectM DLL, in the order they are tried:

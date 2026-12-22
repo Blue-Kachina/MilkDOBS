@@ -232,6 +232,34 @@ TEST_CASE("LookState turns while Rotation is on and comes back upright", "[obs][
   CHECK_FALSE(look.active()); // neutral again: the compositor goes back to one pass
 }
 
+TEST_CASE("the look's targets are asked for before any frame that draws into them", "[obs][look]") {
+  core::VisualControls neutral;
+  obs::LookTargets have = obs::lookTargetsFor(neutral, {});
+  CHECK(have == obs::LookTargets{}); // a neutral look costs no memory
+  neutral.speed = 2.0F;              // not a post effect
+  CHECK(obs::lookTargetsFor(neutral, {}) == obs::LookTargets{});
+
+  // Turn effects on and off as a user would; on every frame, what the compositor draws must be covered.
+  std::vector<core::VisualControls> steps(6);
+  steps[1].glow = 0.7F;
+  steps[2].rotation = -1.0F;
+  steps[3].trails = 0.8F;
+  steps[4].mirror = core::MirrorMode::Quad;
+  obs::LookState look;
+  int glowing = 0;
+  for (const auto& target : steps) {
+    have = obs::lookTargetsFor(target, have);
+    for (int i = 0; i < 20; ++i) {
+      const bool active = look.advance(target, 1.0F / 60.0F);
+      CHECK((!active || have.base));
+      CHECK((look.controls().glow <= 0.0F || have.glow));
+      CHECK((look.controls().trails <= 0.0F || have.trails));
+      glowing += target.glow == 0.0F && look.controls().glow > 0.0F ? 1 : 0;
+    }
+  }
+  CHECK(glowing > 0); // the glide after "off" did happen, so keeping the group matters
+}
+
 TEST_CASE("projectMCandidates: the override is exclusive, otherwise the subfolder comes first", "[obs][staging]") {
   CHECK(obs::projectMCandidates("C:/obs/obs-plugins/64bit", "D:/nope/projectM-4.dll") ==
         std::vector<std::string>{"D:/nope/projectM-4.dll"});
