@@ -11,6 +11,7 @@
 |---|---|---|---|---|---|
 | 23:08 | 0 | preflight | - | green | 16% (resets 02:40) / 34% |
 | 23:12 | 1 | m5-picture, m5-remote, host-tests | wf_ff90859c-5b0 (task wj449p71j) | 3 ready, review: no blocking findings | 16→35% / 34→37% |
+| 00:14 | 2 | m7-interop, m6-model, m10-package | wf_fc0a0f82-b1b (task w7getejso) | running | 42% / 37% |
 
 | Package | State | Branch merged as |
 |---|---|---|
