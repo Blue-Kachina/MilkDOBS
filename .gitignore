@@ -6,3 +6,4 @@ recordings/
 
 records/traces/
 .idea/
+__pycache__/
