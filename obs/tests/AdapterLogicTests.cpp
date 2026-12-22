@@ -418,9 +418,11 @@ TEST_CASE("status names are the documented ones, and only start-up and fatal sta
   CHECK(obs::statusBlocksPicture(S::NoProjectM));
   CHECK_FALSE(obs::statusBlocksPicture(S::PresetFailed));
   CHECK_FALSE(obs::statusBlocksPicture(S::AudioSourceMissing));
+  CHECK(obs::statusName(S::InteropFallback) == "InteropFallback");
+  CHECK_FALSE(obs::statusBlocksPicture(S::InteropFallback));
 }
 
-TEST_CASE("only a new size or delivery slack needs new decks", "[obs][settings]") {
+TEST_CASE("only a new size, delivery slack or delivery path needs new decks", "[obs][settings]") {
   const core::Settings before = core::defaultSettings();
   CHECK_FALSE(obs::needsNewDecks(before, before));
   const auto with = [&](const char* key, core::SettingValue value) {
@@ -430,6 +432,7 @@ TEST_CASE("only a new size or delivery slack needs new decks", "[obs][settings]"
   };
   CHECK(obs::needsNewDecks(before, with("delivery_slack_frames", std::int64_t{0})));
   CHECK(obs::needsNewDecks(with("delivery_slack_frames", std::int64_t{0}), before));
+  CHECK(obs::needsNewDecks(before, with("delivery_path", std::string("zero_copy"))));
   CHECK(obs::needsNewDecks(before, with("width", std::int64_t{1280})));
   CHECK(obs::needsNewDecks(before, with("size_mode", std::string("custom"))));
   CHECK_FALSE(obs::needsNewDecks(before, with("fade", 0.5)));

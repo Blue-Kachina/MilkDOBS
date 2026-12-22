@@ -7,10 +7,13 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "milkdobs/core/FrameMailbox.h"
 #include "milkdobs/engine/GlApi.h"
+#include "milkdobs/engine/InteropPublisher.h"
 
 namespace milkdobs::engine {
 
@@ -59,6 +62,23 @@ public:
   [[nodiscard]] bool valid() const noexcept { return target_.valid() && ok_; }
   [[nodiscard]] FrameTarget& target() noexcept { return target_; }
   [[nodiscard]] bool gpuTimestamps() const noexcept { return timestamps_; }
+
+  /// Zero-copy delivery (docs/09 Path W): from now on frames go to OBS through `interop`'s shared textures, with the
+  /// same timing as by readback. `interop` needs one shared texture for each slot of the mailbox. If it fails later,
+  /// this publisher goes back to readback by itself; the frames in flight at that moment are lost.
+  void useInterop(std::unique_ptr<InteropPublisher> interop) noexcept {
+    interop_ = std::move(interop);
+    shared_ = interop_ != nullptr;
+  }
+  [[nodiscard]] bool shared() const noexcept { return shared_; }
+  /// Goes back to readback for good. Does nothing if frames are read back already.
+  void abandonInterop(const std::string& reason);
+  /// Why frames are read back after useInterop(); "" if they are not.
+  [[nodiscard]] const std::string& interopFailure() const noexcept { return interopFailure_; }
+  /// Frames dropped because somebody held the shared texture's mutex. Never happens in normal use.
+  [[nodiscard]] std::uint64_t sharedBusy() const noexcept { return sharedBusy_; }
+  /// This many of those in a row, and the publisher goes back to readback.
+  static constexpr int kMaxBusyInARow = 8;
 
   /// Call just before projectM renders: picks the slot for this frame and stamps the GPU timeline.
   void beginFrame();
@@ -121,14 +141,19 @@ private:
     std::uint64_t order = 0; // submit order; 0 = empty
     std::uint32_t queries[2] = {0, 0}; // GL_TIMESTAMP before the render and after the readback copy
     std::int64_t submitNs = 0;         // steady clock when submitted
+    bool shared = false;               // captured by interop_, not in the PBO
   };
   static constexpr std::size_t kSlots = 3;
+  static_assert(kSlots == InteropPublisher::kCaptures);
 
   /// The GPU span of a slot whose fence has signalled (its queries are then ready, so reading them does not wait).
   [[nodiscard]] double gpuSpanMs(const Slot& slot) const;
   [[nodiscard]] bool signalled(const Slot& slot, std::uint64_t waitNs);
-  /// Maps the slot's PBO, copies it into the mailbox and retires every slot up to it. Returns 1, or 0 if mapping failed.
+  /// Puts the slot's picture in the mailbox and retires every slot up to it. Returns 1, or 0 if that failed.
   int publish(Slot& chosen);
+  [[nodiscard]] int publishReadback(const Slot& slot);
+  [[nodiscard]] int publishShared(const Slot& slot);
+  [[nodiscard]] std::size_t indexOf(const Slot& slot) const noexcept { return static_cast<std::size_t>(&slot - slots_.data()); }
 
   const GlApi& gl_;
   core::FrameMailbox& mailbox_;
@@ -143,6 +168,11 @@ private:
   double lastGpuMs_ = -1.0;
   GpuSpan slowest_;
   double lastSubmitToPublishMs_ = -1.0;
+  std::unique_ptr<InteropPublisher> interop_; // kept after a failure: freeing it could stall the visible deck
+  bool shared_ = false;
+  int busyInARow_ = 0;
+  std::uint64_t sharedBusy_ = 0;
+  std::string interopFailure_;
 };
 
 } // namespace milkdobs::engine

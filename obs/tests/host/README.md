@@ -38,7 +38,8 @@ Durations are OBS run time, estimated from the script's waits plus about 15 s of
 | T11 collections, restart | `Run t11-collection.txt t11c; Run t50-reopen.txt t11r @{KeepCollection=$true}; python -I $h\summarize-host.py t11-collection (Log t11c) (Log t11r)` | 45 s | No strip in the other collection; bound by UUID after switching and after a restart. |
 | T15 with a sync offset | See below, `$ms = 100` | 70 s | With `visual_offset_ms` 0, the flash is within 1 frame of the reference (offset not applied to capture timestamps) or of the reference + 6 frames (applied). Record which. |
 | T15 without offset | See below, `$ms = 0` | 70 s | Within 1 frame. |
-| T21 three sources | `Run t21-three.txt t21 @{Sources=3; TimeoutSeconds=400}; Run t21-baseline.txt t21b @{NoVisualizer=$true; TimeoutSeconds=400}; python -I $h\summarize-host.py t21 (Log t21) (Log t21b)` | 2.5 min each | Readback: figures are informational; PASS means three sources made 60+ takes with their own presets. Zero-copy (M7): add `--zero-copy` (repeats 0, `video_render` p99 <= 100 us, lagged <= baseline). Do not set `MILKDOBS_TEST_SEED`. |
+| T21 three sources | `Run t21-three.txt t21 @{Sources=3; TimeoutSeconds=400}; Run t21-baseline.txt t21b @{NoVisualizer=$true; TimeoutSeconds=400}; python -I $h\summarize-host.py t21 (Log t21) (Log t21b)` | 2.5 min each | Readback: figures are informational; PASS means three sources made 60+ takes with their own presets. Zero-copy (M7): run both with `Settings=@{delivery_path='zero_copy'}` in the first and add `--zero-copy` to the judge (no fallback, repeats 0, `video_render` p99 <= 100 us, lagged <= baseline). Do not set `MILKDOBS_TEST_SEED`. |
+| T24 forced fallbacks | `foreach ($f in 'extension','adapter','register','share','publish','read') { Run t24-interop.txt "t24-$f" @{Settings=@{delivery_path='zero_copy'}; ExtraEnv=@{MILKDOBS_TEST_INTEROP_FAIL=$f}}; python -I $h\summarize-host.py t24 (Log "t24-$f") $f }` | 50 s each | Status InteropFallback with the right reason, logged once; delivery is readback; 10 takes; 0 lagged frames. |
 | T25 colour, orientation | See below | 25 s | Orientation right, and mean dE <= 3 (**proposed**; docs/11 sets the threshold from the first measurement). |
 | T50 three sources | `Run t50-save3.txt t50a @{Sources=3}; Run t50-reopen3.txt t50b @{Sources=3; KeepCollection=$true}; python -I $h\summarize-host.py t50 (Log t50a) (Log t50b)` | 30 s + 25 s | Every setting (with LIVE, cue, mode, look, fade, audio input) and the presets on screen are the same. |
 | T51 duplicate, reference | `Run t51-duplicate.txt t51; python -I $h\summarize-host.py t51 (Log t51)` | 30 s | The duplicate keeps its own settings; a reference adds a scene item and no source. |
@@ -69,10 +70,13 @@ $png = (Get-ChildItem "$obs\captures\*.png" | Sort-Object LastWriteTime | Select
 python -I $h\summarize-host.py t25 $png $out\t25-ref\f240.ppm
 ```
 
+Through Path W: the same with `Settings=@{quality=100; delivery_path='zero_copy'}`. Check that the log's last line for the source says `delivery=zero_copy`.
+
 ## Not covered
 
 - T21's texture input (not built yet, M5).
-- T25 through Path W (M7), and without `OBS_SOURCE_SRGB` (the flag is fixed at build time).
+- T25 without `OBS_SOURCE_SRGB` (the flag is fixed at build time).
+- T24 on AMD and Intel.
 - T64's 1,000 deletions: the script deletes 25 times.
 
 ## Other scripts here

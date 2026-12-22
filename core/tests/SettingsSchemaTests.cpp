@@ -154,6 +154,7 @@ TEST_CASE("defaults: every documented key has its documented default", "[core][s
   CHECK(d.text("quality") == "auto");
   CHECK(d.boolean("show_status") == true);
   CHECK(d.integer("delivery_slack_frames") == 1); // on by default: T20 passes only with it (D16)
+  CHECK(d.text("delivery_path") == "readback"); // until T21 passes with zero-copy (docs/09)
   CHECK(d.text("selection") == "sequential");
   CHECK(d.text("auto_mode") == "hybrid");
   CHECK(d.integer("interval_bars") == 8);
@@ -200,6 +201,14 @@ TEST_CASE("v1 to v2: every v1 value is kept and delivery slack arrives at its de
   CHECK(r.settings.integer("width") == 1280);
   CHECK(r.settings.number("fade") == 0.5);
   CHECK(r.settings.integer("delivery_slack_frames") == 1);
+}
+
+TEST_CASE("delivery path: a document without the key reads back, and an unknown path does too", "[core][settings][t04]") {
+  CHECK(loadJson(R"({"settings_version": 2})").settings.text("delivery_path") == "readback");
+  CHECK(loadJson(R"({"settings_version": 2, "delivery_path": "zero_copy"})").settings.text("delivery_path") == "zero_copy");
+  const LoadResult r = loadJson(R"({"settings_version": 2, "delivery_path": "teleport"})");
+  CHECK(hasIssue(r, "delivery_path", IssueKind::UnknownEnum));
+  CHECK(r.settings.text("delivery_path") == "readback");
 }
 
 TEST_CASE("delivery slack: 0 to 2 frames are kept, anything else is the default and reported", "[core][settings][t04]") {

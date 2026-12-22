@@ -64,6 +64,7 @@ The dialog is for setup. Live control belongs in the dock ([06](06-vj-dock.md)),
 | | Quality | `quality` | `auto` or 25–100 % (default `auto`) |
 | | Status overlay | `show_status` | bool, default true (draws the reason text instead of black) |
 | | Delivery slack | `delivery_slack_frames` | int 0–2, default **1** (0 is off). Finished frames kept in reserve, so a late one does not repeat; each adds one frame of latency (D16). Changing it rebuilds the decks, like a new size. |
+| | Frame delivery | `delivery_path` | `readback` (default) or `zero_copy` (Windows, [09](09-render-build.md) Path W). Readback stays the default until T21 passes with zero-copy. Changing it rebuilds the decks. |
 | Presets | Library folder | `preset_folder` | path, default: the bundled "Cream of the CrAWp" |
 | | Current preset | `preset_current` | read-only text, plus Prev / Next / Random / Back buttons (`obs_properties_add_button2`) |
 | | Selection | `selection` | `sequential` / `shuffle` / `weighted`, plus a `tag_filter` text field |

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The `milkdobs_visualizer` source (docs/05): one source, two decks (LIVE and CUE), Path R delivery
-// (readback, docs/09), pacing from video_tick, a crossfade compositor and the status card.
+// The `milkdobs_visualizer` source (docs/05): one source, two decks (LIVE and CUE), delivery by
+// readback (Path R) or shared textures (Path W, docs/09), pacing from video_tick, a crossfade compositor and the status card.
 //
 // Threads (docs/02 "Threads"):
 // - OBS UI: create, update, properties, save. Validates settings, stores atomics, wakes the worker.
@@ -55,6 +55,8 @@
 #include "milkdobs/core/StripDirector.h"
 #include "milkdobs/core/TransitionCurves.h"
 #include "milkdobs/engine/Deck.h"
+#include "milkdobs/engine/FramePublisher.h"
+#include "milkdobs/engine/InteropPublisher.h"
 
 namespace milkdobs::obs {
 
@@ -70,6 +72,30 @@ std::uint32_t testSeed() {
     std::free(value);
   }
   return seed;
+}
+
+/// MILKDOBS_TEST_INTEROP_FAIL (a test hook for T24): makes zero-copy fail at the named step.
+struct InteropTestFault {
+  engine::InteropFault engine = engine::InteropFault::None;
+  bool share = false; ///< OBS cannot make the shared textures.
+  bool read = false;  ///< OBS cannot lock them any more after 300 frames.
+};
+InteropTestFault testInteropFault() {
+  InteropTestFault fault;
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MILKDOBS_TEST_INTEROP_FAIL") == 0 && value != nullptr) {
+    const std::string name(value);
+    std::free(value);
+    fault.engine = name == "extension"  ? engine::InteropFault::NoExtension
+                   : name == "adapter"  ? engine::InteropFault::AdapterMismatch
+                   : name == "register" ? engine::InteropFault::Registration
+                   : name == "publish"  ? engine::InteropFault::Publish
+                                        : engine::InteropFault::None;
+    fault.share = name == "share";
+    fault.read = name == "read";
+  }
+  return fault;
 }
 
 } // namespace
@@ -172,6 +198,11 @@ private:
   void applySettings(const core::Settings& settings);
   void tryBuildDecks();
   [[nodiscard]] bool makeDeckTexture(std::size_t slot, int width, int height);
+  [[nodiscard]] std::optional<engine::InteropTarget> makeSharedTextures(std::size_t slot, int width, int height,
+                                                                        std::size_t count, std::string& reason);
+  void freeSharedTextures(std::size_t slot);
+  void updateDelivery();
+  void setPlaying(); ///< Ok, or InteropFallback with its reason.
   void destroyDecks();
   void rescan(const std::string& folder);
   void applySelection();
@@ -207,6 +238,11 @@ private:
   // graphics
   void forgetDestroyedDecks();
   void pullDeck(int index, bool countsRepeats, bool fading);
+  [[nodiscard]] bool takeShared(std::size_t i, int sharedSlot);
+  [[nodiscard]] gs_texture_t* pictureOf(int index) const noexcept {
+    const auto i = static_cast<std::size_t>(index);
+    return showsShared_[i] ? sharedPicture_[i] : tex_[i];
+  }
   void drawStatus(std::uint32_t w, std::uint32_t h);
 
   obs_source_t* source_;
@@ -279,6 +315,8 @@ private:
   bool reportedActive_ = false;
   SourceStatus shownStatus_ = SourceStatus::Starting;
   std::string shownDetail_ = "-";
+  std::string interopReason_; // why zero-copy was asked for and is not used ("": it is, or it was not asked for)
+  const InteropTestFault interopFault_ = testInteropFault();
   std::atomic<std::uint64_t> takes_{0}; // the worker writes, statsLine() reads
   std::atomic<std::uint64_t> cueFailures_{0};
   std::atomic<std::uint64_t> cueSlowTakes_{0};
@@ -356,6 +394,14 @@ private:
   std::array<int, 2> texWidth_{0, 0};
   std::array<int, 2> texHeight_{0, 0};
   gs_texture_t* statusTex_ = nullptr; // made with the source
+  // Zero-copy (docs/09 Path W), made the same way: one keyed-mutex texture for each slot of the deck's mailbox, which the
+  // deck writes on its own device, and the copy of the newest one that is drawn. Drawing a copy keeps the last good
+  // picture when a texture is locked, and locks once for each frame however often the source is drawn.
+  std::array<std::array<gs_texture_t*, core::FrameMailbox::slotCountFor(core::FrameMailbox::kMaxSlackFrames)>, 2> shared_{};
+  std::array<gs_texture_t*, 2> sharedPicture_{nullptr, nullptr};
+  std::atomic<bool> sharedReadFailed_{false};  // graphics -> worker: go back to readback
+  std::atomic<std::uint64_t> sharedBusy_{0};   // frames not taken because the texture was locked (0 in normal use)
+  std::atomic<bool> deliversShared_{false};    // both decks, for the diagnostics
 
   // graphics thread only
   std::uint64_t lastPulledTick_ = 0;
@@ -363,6 +409,9 @@ private:
   std::array<bool, 2> uploadPending_{false, false};
   std::uint32_t acquiredEpoch_ = 0;
   std::array<bool, 2> haveFrame_{false, false};
+  std::array<bool, 2> showsShared_{false, false}; // which texture holds the deck's picture
+  int sharedBusyInARow_ = 0;
+  std::uint64_t sharedReads_ = 0;
   Compositor compositor_;
   LookState look_;
   std::int64_t lastLookV_ = 0;
@@ -487,6 +536,8 @@ void VisualizerSource::shutdown() {
   gs_texture_destroy(statusTex_);
   statusTex_ = nullptr;
   obs_leave_graphics();
+  freeSharedTextures(0);
+  freeSharedTextures(1);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -624,7 +675,31 @@ void VisualizerSource::forgetDestroyedDecks() {
     acquired_ = {};
     uploadPending_ = {};
     haveFrame_ = {};
+    sharedBusyInARow_ = 0;
   }
+}
+
+/// Copies the frame in shared texture `sharedSlot` into the deck's picture, on the GPU. It never waits: if the deck's device
+/// holds the texture (which the mailbox rules out in normal use) the last picture stays.
+bool VisualizerSource::takeShared(std::size_t i, int sharedSlot) {
+  const auto slot = static_cast<std::size_t>(sharedSlot);
+  gs_texture_t* from = slot < shared_[i].size() ? shared_[i][slot] : nullptr;
+  if (from == nullptr || sharedPicture_[i] == nullptr) {
+    return false;
+  }
+  const bool forced = interopFault_.read && ++sharedReads_ > 300;
+  if (forced || gs_texture_acquire_sync(from, 0, 0) != 0) {
+    sharedBusy_.fetch_add(1, std::memory_order_relaxed);
+    if (++sharedBusyInARow_ >= engine::FramePublisher::kMaxBusyInARow) {
+      sharedReadFailed_.store(true, std::memory_order_release);
+    }
+    return false;
+  }
+  gs_copy_texture(sharedPicture_[i], from);
+  gs_texture_release_sync(from, 0);
+  sharedBusyInARow_ = 0;
+  showsShared_[i] = true;
+  return true;
 }
 
 void VisualizerSource::pullDeck(int index, bool countsRepeats, bool fading) {
@@ -635,13 +710,19 @@ void VisualizerSource::pullDeck(int index, bool countsRepeats, bool fading) {
     return;
   }
   const core::FrameMailbox::Acquired acquired = acquired_[i];
-  if (uploadPending_[i] && acquired.frame != nullptr && !acquired.frame->rgba.empty()) {
+  const bool pending = uploadPending_[i] && acquired.frame != nullptr;
+  if (pending && acquired.frame->sharedSlot >= 0 && takeShared(i, acquired.frame->sharedSlot)) {
+    uploadPending_[i] = false;
+    haveFrame_[i] = true;
+    framesShown_.fetch_add(1, std::memory_order_release);
+  } else if (pending && acquired.frame->sharedSlot < 0 && !acquired.frame->rgba.empty()) {
     uploadPending_[i] = false;
     const core::MailboxFrame& frame = *acquired.frame;
     // makeDeckTexture() gave this deck a texture of its own size; a frame of any other size is not shown.
     if (tex_[i] != nullptr && texWidth_[i] == frame.width && texHeight_[i] == frame.height) {
       // Bottom row first (glReadPixels order): OBS flips while uploading (docs/09 Path R).
       gs_texture_set_image(tex_[i], frame.rgba.data(), static_cast<std::uint32_t>(frame.width) * 4, true);
+      showsShared_[i] = false;
       haveFrame_[i] = true;
       framesShown_.fetch_add(1, std::memory_order_release);
     }
@@ -715,7 +796,7 @@ void VisualizerSource::videoRender() {
   const std::uint32_t w = width();
   const std::uint32_t h = height();
   const bool liveReady = cs.live >= 0 && haveFrame_[static_cast<std::size_t>(cs.live)] &&
-                         tex_[static_cast<std::size_t>(cs.live)] != nullptr;
+                         pictureOf(cs.live) != nullptr;
   if (newFrame) {
     const float dt = lastLookV_ != 0 ? static_cast<float>(static_cast<double>(v - lastLookV_) * 1e-9) : 0.0F;
     lastLookV_ = v;
@@ -725,9 +806,9 @@ void VisualizerSource::videoRender() {
     drawStatus(w, h);
   } else {
     Compositor::Frame frame;
-    frame.live = tex_[static_cast<std::size_t>(cs.live)];
-    if (fading && haveFrame_[static_cast<std::size_t>(cs.from)] && tex_[static_cast<std::size_t>(cs.from)] != nullptr) {
-      frame.from = tex_[static_cast<std::size_t>(cs.from)];
+    frame.live = pictureOf(cs.live);
+    if (fading && haveFrame_[static_cast<std::size_t>(cs.from)] && pictureOf(cs.from) != nullptr) {
+      frame.from = pictureOf(cs.from);
       frame.weights = core::evaluateBlend(cs.curve, liveWeight(cs, v));
       frame.lumaWipe = cs.curve == core::TransitionKind::LumaWipe;
     }
@@ -846,6 +927,85 @@ bool VisualizerSource::makeDeckTexture(std::size_t slot, int width, int height) 
   return made;
 }
 
+void VisualizerSource::freeSharedTextures(std::size_t slot) {
+  if (sharedPicture_[slot] == nullptr && shared_[slot][0] == nullptr) {
+    return;
+  }
+  obs_enter_graphics();
+  for (auto& t : shared_[slot]) {
+    gs_texture_destroy(t);
+    t = nullptr;
+  }
+  gs_texture_destroy(sharedPicture_[slot]);
+  sharedPicture_[slot] = nullptr;
+  obs_leave_graphics();
+}
+
+/// Makes the textures for zero-copy delivery of deck `slot` and says where the deck finds them. Empty, with the reason, if
+/// OBS cannot share textures. Like makeDeckTexture() it holds the graphics lock for one texture at a time.
+std::optional<engine::InteropTarget> VisualizerSource::makeSharedTextures(std::size_t slot, int width, int height,
+                                                                          std::size_t count, std::string& reason) {
+  freeSharedTextures(slot); // never reused: after a failure a mutex may be stuck
+  const auto w = static_cast<std::uint32_t>(width);
+  const auto h = static_cast<std::uint32_t>(height);
+  engine::InteropTarget target;
+  target.forced = interopFault_.engine;
+  obs_enter_graphics();
+  const bool d3d11 = gs_get_device_type() == GS_DEVICE_DIRECT3D_11;
+  if (d3d11) {
+    target.adapterLuid = engine::adapterLuidOf(gs_get_device_obj());
+    sharedPicture_[slot] = gs_texture_create(w, h, GS_RGBA, 1, nullptr, 0);
+  }
+  bool ok = sharedPicture_[slot] != nullptr;
+  obs_leave_graphics();
+  if (!d3d11) {
+    reason = "OBS does not render with Direct3D 11";
+    return std::nullopt;
+  }
+  for (std::size_t i = 0; ok && i < count; ++i) {
+    obs_enter_graphics();
+    gs_texture_t* t = gs_texture_create(w, h, GS_RGBA, 1, nullptr, GS_SHARED_KM_TEX);
+    shared_[slot][i] = t;
+    // libobs locks a new keyed-mutex texture for itself; the deck's device needs it free.
+    ok = t != nullptr && gs_texture_release_sync(t, 0) == 0;
+    const std::uint32_t handle = ok ? gs_texture_get_shared_handle(t) : GS_INVALID_HANDLE;
+    obs_leave_graphics();
+    ok = ok && handle != GS_INVALID_HANDLE && handle != 0;
+    target.sharedHandles.push_back(handle);
+  }
+  if (!ok || interopFault_.share) {
+    freeSharedTextures(slot);
+    reason = "OBS could not make shared textures";
+    return std::nullopt;
+  }
+  return target;
+}
+
+/// Once per pass of the worker: carries out a fallback the graphics thread asked for, and notices one a deck made.
+void VisualizerSource::updateDelivery() {
+  const bool readFailed = sharedReadFailed_.exchange(false, std::memory_order_acq_rel);
+  bool all = true;
+  for (const auto& deck : decks_) {
+    if (readFailed) {
+      deck->requestReadback("OBS could not lock the shared textures");
+    }
+    if (!deck->deliversShared()) {
+      all = false;
+      if (interopReason_.empty()) {
+        interopReason_ = settings_.text("delivery_path") == "zero_copy" ? deck->interopFailure() : std::string{};
+      }
+    }
+  }
+  deliversShared_.store(all, std::memory_order_relaxed);
+  if (shownStatus_ == SourceStatus::Ok || shownStatus_ == SourceStatus::InteropFallback) {
+    setPlaying();
+  }
+}
+
+void VisualizerSource::setPlaying() {
+  setStatus(interopReason_.empty() ? SourceStatus::Ok : SourceStatus::InteropFallback, interopReason_);
+}
+
 void VisualizerSource::tryBuildDecks() {
   if (Clock::now() < nextDeckAttempt_) {
     return;
@@ -870,10 +1030,18 @@ void VisualizerSource::tryBuildDecks() {
     return; // nothing to show yet: decks are made once there is a preset (status NoPresets says why)
   }
   std::string error;
+  interopReason_.clear();
+  sharedReadFailed_.store(false, std::memory_order_relaxed);
   for (int i = 0; i < 2; ++i) {
     engine::Deck::Config config = deckConfig(i);
     const int deckWidth = config.width;
     const int deckHeight = config.height;
+    if (settings_.text("delivery_path") == "zero_copy") {
+      config.interop = makeSharedTextures(static_cast<std::size_t>(i), deckWidth, deckHeight,
+                                          core::FrameMailbox::slotCountFor(config.deliverySlackFrames), interopReason_);
+    } else {
+      freeSharedTextures(static_cast<std::size_t>(i));
+    }
     auto deck = std::make_unique<engine::Deck>(runtime.library(), *runtime.root(), std::move(config));
     bool ok = deck->start(error);
     if (ok && !makeDeckTexture(static_cast<std::size_t>(i), deckWidth, deckHeight)) {
@@ -1066,7 +1234,11 @@ void VisualizerSource::rescan(const std::string& folder) {
     setStatus(SourceStatus::NoPresets,
               folder.empty() ? "No preset folder is set" : "No .milk or .milkdawp presets in " + folder);
   } else if (shownStatus_ == SourceStatus::NoPresets) {
-    setStatus(liveStarted_ ? SourceStatus::Ok : SourceStatus::Starting, {});
+    if (liveStarted_) {
+      setPlaying();
+    } else {
+      setStatus(SourceStatus::Starting, {});
+    }
   }
 }
 
@@ -1704,7 +1876,7 @@ void VisualizerSource::finishTake(std::int64_t interval) {
     liveId_ = presetId(newLive);
   }
   if (shownStatus_ == SourceStatus::PresetFailed) {
-    setStatus(SourceStatus::Ok, {});
+    setPlaying();
   }
 }
 
@@ -1753,7 +1925,11 @@ void VisualizerSource::maintainTap() {
     setStatus(SourceStatus::AudioSourceMissing, "Audio input '" + (fallbackName.empty() ? desired : fallbackName) +
                                                     "' is missing; the visuals continue with silence");
   } else if (shownStatus_ == SourceStatus::AudioSourceMissing) {
-    setStatus(liveStarted_ ? SourceStatus::Ok : SourceStatus::Starting, {});
+    if (liveStarted_) {
+      setPlaying();
+    } else {
+      setStatus(SourceStatus::Starting, {});
+    }
   }
 }
 
@@ -1787,6 +1963,9 @@ void VisualizerSource::workerMain() {
       lastStepV_ = v;
       stepDirector(v, interval);
     }
+    if (decksReady_) {
+      updateDelivery();
+    }
     if (decksReady_ && liveStarted_) {
       stepDecks(v, interval);
       noteCue();
@@ -1795,7 +1974,7 @@ void VisualizerSource::workerMain() {
       maintainTap();
     }
     if (shownStatus_ == SourceStatus::Starting && liveStarted_ && framesShown_.load(std::memory_order_acquire) > 0) {
-      setStatus(SourceStatus::Ok, {});
+      setPlaying();
     }
     publishSnapshot(v);
     wakeSeq_.wait(seq); // video_tick, a command, new settings or shutdown
@@ -1835,6 +2014,10 @@ std::string VisualizerSource::statsLine() const {
                   core::pictureLevel(fade, gain));
     out += buffer;
   }
+  std::snprintf(buffer, sizeof(buffer), " delivery=%s shared_busy=%llu",
+                deliversShared_.load(std::memory_order_relaxed) ? "zero_copy" : "readback",
+                static_cast<unsigned long long>(sharedBusy_.load(std::memory_order_relaxed)));
+  out += buffer;
   const auto lag = audioLateByUs_.summarize();
   std::snprintf(buffer, sizeof(buffer), " audio_late_by_us p50=%u p99=%u max=%u n=%zu audio_clock_rebases=%llu", lag.p50,
                 lag.p99, lag.max, lag.n, static_cast<unsigned long long>(tap_.timingResets()));
@@ -1917,6 +2100,11 @@ obs_properties_t* VisualizerSource::properties() {
     obs_property_list_add_int(slack, obs_module_text(("MilkDOBS.DeliverySlack." + std::to_string(frames)).c_str()), frames);
   }
   obs_property_set_long_description(slack, obs_module_text("MilkDOBS.DeliverySlack.Help"));
+  obs_property_t* delivery = obs_properties_add_list(props, "delivery_path", obs_module_text("MilkDOBS.DeliveryPath"),
+                                                     OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+  obs_property_list_add_string(delivery, obs_module_text("MilkDOBS.DeliveryPath.readback"), "readback");
+  obs_property_list_add_string(delivery, obs_module_text("MilkDOBS.DeliveryPath.zero_copy"), "zero_copy");
+  obs_property_set_long_description(delivery, obs_module_text("MilkDOBS.DeliveryPath.Help"));
 
   obs_properties_add_path(props, "preset_folder", obs_module_text("MilkDOBS.PresetFolder"), OBS_PATH_DIRECTORY,
                           nullptr, nullptr);
@@ -2010,7 +2198,7 @@ obs_properties_t* VisualizerSource::properties() {
   const std::string diagnostics =
       std::string("Status: ") + std::string(statusName(status_.load())) + (detail.empty() ? "" : " (" + detail + ")") +
       "\nprojectM: " + runtime.projectMVersion() + " " + runtime.projectMPath() + "\nGL: " + runtime.glRenderer() +
-      "\nDelivery: readback (Path R)\nRepeats: " + std::to_string(repeats_.load());
+      "\nDelivery: " + (deliversShared_.load() ? "zero-copy (Path W)" : "readback (Path R)") + "\nRepeats: " + std::to_string(repeats_.load());
   obs_properties_add_text(props, "diagnostics_info", diagnostics.c_str(), OBS_TEXT_INFO);
   return props;
 }

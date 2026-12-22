@@ -103,12 +103,22 @@ void FramePublisher::beginFrame() {
 
 void FramePublisher::submit(std::uint64_t frameNumber, std::int64_t videoTimeNs) {
   Slot* slot = pending_;
-  gl_.bindFramebuffer(glc::kReadFramebuffer, target_.framebuffer());
-  gl_.bindBuffer(glc::kPixelPackBuffer, slot->pbo);
-  glPixelStorei(GL_PACK_ALIGNMENT, 1);
-  glReadPixels(0, 0, target_.width(), target_.height(), GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-  gl_.bindBuffer(glc::kPixelPackBuffer, 0);
-  gl_.bindFramebuffer(glc::kReadFramebuffer, 0);
+  slot->shared = shared_;
+  if (shared_) {
+    std::string reason;
+    if (!interop_->capture(target_, indexOf(*slot), reason)) {
+      abandonInterop(reason);
+      slot->shared = false; // this frame can still be read back
+    }
+  }
+  if (!slot->shared) {
+    gl_.bindFramebuffer(glc::kReadFramebuffer, target_.framebuffer());
+    gl_.bindBuffer(glc::kPixelPackBuffer, slot->pbo);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, target_.width(), target_.height(), GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    gl_.bindBuffer(glc::kPixelPackBuffer, 0);
+    gl_.bindFramebuffer(glc::kReadFramebuffer, 0);
+  }
   if (timestamps_) {
     gl_.queryCounter(slot->queries[1], glc::kTimestamp);
   }
@@ -232,23 +242,7 @@ int FramePublisher::publish(Slot& chosen) {
       }
     }
   }
-  const auto bytes = static_cast<GLsizeiptr_>(target_.width()) * target_.height() * 4;
-  gl_.bindBuffer(glc::kPixelPackBuffer, best->pbo);
-  const void* mapped = gl_.mapBufferRange(glc::kPixelPackBuffer, 0, bytes, glc::kMapReadBit);
-  int published = 0;
-  if (mapped != nullptr) {
-    core::MailboxFrame& frame = mailbox_.beginWrite();
-    frame.rgba.resize(static_cast<std::size_t>(bytes));
-    std::memcpy(frame.rgba.data(), mapped, static_cast<std::size_t>(bytes));
-    frame.width = target_.width();
-    frame.height = target_.height();
-    frame.number = best->frameNumber;
-    frame.videoTimeNs = best->videoTimeNs;
-    mailbox_.commit();
-    published = 1;
-    gl_.unmapBuffer(glc::kPixelPackBuffer);
-  }
-  gl_.bindBuffer(glc::kPixelPackBuffer, 0);
+  const int published = best->shared ? publishShared(*best) : publishReadback(*best);
   publishedOrder_ = best->order;
   for (auto& slot : slots_) {
     if (slot.sync != nullptr && slot.order <= publishedOrder_) {
@@ -257,6 +251,66 @@ int FramePublisher::publish(Slot& chosen) {
     }
   }
   return published;
+}
+
+int FramePublisher::publishReadback(const Slot& slot) {
+  const auto bytes = static_cast<GLsizeiptr_>(target_.width()) * target_.height() * 4;
+  gl_.bindBuffer(glc::kPixelPackBuffer, slot.pbo);
+  const void* mapped = gl_.mapBufferRange(glc::kPixelPackBuffer, 0, bytes, glc::kMapReadBit);
+  int published = 0;
+  if (mapped != nullptr) {
+    core::MailboxFrame& frame = mailbox_.beginWrite();
+    frame.rgba.resize(static_cast<std::size_t>(bytes));
+    std::memcpy(frame.rgba.data(), mapped, static_cast<std::size_t>(bytes));
+    frame.width = target_.width();
+    frame.height = target_.height();
+    frame.number = slot.frameNumber;
+    frame.videoTimeNs = slot.videoTimeNs;
+    frame.sharedSlot = -1;
+    mailbox_.commit();
+    published = 1;
+    gl_.unmapBuffer(glc::kPixelPackBuffer);
+  }
+  gl_.bindBuffer(glc::kPixelPackBuffer, 0);
+  return published;
+}
+
+int FramePublisher::publishShared(const Slot& slot) {
+  if (!shared_) {
+    return 0; // captured before the fallback: the picture is not in the PBO
+  }
+  // The mailbox gives this thread a slot that OBS neither holds nor will read before commit().
+  core::MailboxFrame& frame = mailbox_.beginWrite();
+  const std::size_t to = mailbox_.writeSlot();
+  std::string reason;
+  switch (interop_->publish(indexOf(slot), to, reason)) {
+  case InteropPublisher::Result::Published:
+    break;
+  case InteropPublisher::Result::Busy:
+    ++sharedBusy_;
+    if (++busyInARow_ >= kMaxBusyInARow) {
+      abandonInterop("the shared texture stayed locked");
+    }
+    return 0;
+  case InteropPublisher::Result::Failed:
+    abandonInterop(reason);
+    return 0;
+  }
+  busyInARow_ = 0;
+  frame.width = target_.width();
+  frame.height = target_.height();
+  frame.number = slot.frameNumber;
+  frame.videoTimeNs = slot.videoTimeNs;
+  frame.sharedSlot = static_cast<int>(to);
+  mailbox_.commit();
+  return 1;
+}
+
+void FramePublisher::abandonInterop(const std::string& reason) {
+  if (shared_) {
+    shared_ = false;
+    interopFailure_ = reason;
+  }
 }
 
 } // namespace milkdobs::engine

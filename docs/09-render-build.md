@@ -26,20 +26,26 @@
 
 ### Path W: Windows zero-copy (M7, required for R3)
 
-1. On OBS's graphics thread, create one `gs_texture_create(w, h, GS_BGRA, 1, NULL, GS_SHARED_KM_TEX)` per deck output slot. Get the handle with `gs_texture_get_shared_handle`.
-2. On the deck thread, create our **own** D3D11 device on the **same adapter**, matched by LUID.
-   - Open the handle with `OpenSharedResource1` (NT handle) or `OpenSharedResource`.
-   - Call `wglDXOpenDeviceNV(ourDevice)`, then `wglDXRegisterObjectNV(dev, d3dTex, glTex, GL_TEXTURE_2D, WGL_ACCESS_WRITE_DISCARD_NV)`.
-   - Use that GL texture as the deck's final blit target. This is the same mechanism OBS's game-capture hook uses for GL games [G2].
-3. **Each frame, on the deck thread:**
-   1. acquire the keyed mutex (key 0) with a 0 ms timeout;
-   2. `wglDXLockObjectsNV`;
-   3. blit;
-   4. `wglDXUnlockObjectsNV`;
-   5. release the keyed mutex (key 1);
-   6. mark the slot ready.
-4. **On OBS's graphics thread:** `gs_texture_acquire_sync(tex, 1, 0)`. If it can't be acquired, draw the last good slot. After drawing, `gs_texture_release_sync(tex, 0)`.
-5. **Fallback.** If anything fails (no extension, a different adapter, a failed registration), the source falls back to Path R. Status is `InteropFallback` with the reason, and the fallback is logged once.
+Selected with `delivery_path = zero_copy`; readback is the default until T21 passes. No frame goes through main memory, but the GPU copies it three times (blit, publish, take).
+
+1. **OBS's side makes the textures** (the source's worker, inside the graphics context): for each deck, one `gs_texture_create(w, h, GS_RGBA, 1, NULL, GS_SHARED_KM_TEX)` for each slot of the deck's `FrameMailbox` (`slotCountFor`: 3, or slack + 4). libobs locks a new keyed-mutex texture for itself, so it is released once with `gs_texture_release_sync(tex, 0)`. Then `gs_texture_get_shared_handle`.
+2. **The deck thread opens them** (`engine/InteropPublisher`) on its **own** D3D11 device on the **same adapter**, matched by LUID (GL's own LUID is checked too, when the driver tells it).
+   - The handles are legacy ones: `OpenSharedResource`.
+   - It also makes 3 private D3D11 textures and registers those with GL: `wglDXOpenDeviceNV(ourDevice)`, `wglDXRegisterObjectNV(dev, d3dTex, glTex, GL_TEXTURE_2D, WGL_ACCESS_WRITE_DISCARD_NV)` [G2].
+3. **Each frame, on the deck thread:** lock the next private texture (`wglDXLockObjectsNV`), blit into it upside down (D3D11 has the top row first), unlock, fence. **One iteration later**, once the fence has signalled, as in Path R:
+   1. acquire the keyed mutex of the mailbox's write slot (key 0, 0 ms);
+   2. `CopyResource` from the private texture;
+   3. release the mutex (key 0) and commit the slot number to the mailbox.
+4. **On OBS's graphics thread,** `video_tick` takes the slot number from the mailbox. `video_render`, once for each frame: `gs_texture_acquire_sync(tex, 0, 0)`, `gs_copy_texture` into the deck's own picture, `gs_texture_release_sync(tex, 0)`. If the texture is locked, the last picture stays and a repeat is counted.
+5. **Fallback.** If anything fails (no extension, a different adapter, a failed registration, a lost device, or 8 locked textures in a row on either side), the deck goes back to Path R by itself, for good. Status is `InteropFallback` with the reason, logged once. A failure while running loses the 2 or 3 frames in flight.
+
+**Why it is built like this:**
+- **The mailbox decides who owns a slot,** so the mutex is never contended; it only orders the two devices' GPU work. That is why both sides use key 0: with keys 0 and 1, a frame that OBS skipped would leave its slot locked to the deck.
+- **A frame is published only when the GPU has finished it.** Published earlier, OBS's GPU work would wait behind a heavy preset.
+- **The private texture** exists because the slot is only known at publish time, and because the device that releases the mutex must be the one that wrote the texture: GL's work is not in the order of that device's commands.
+- **OBS draws a copy,** so the last good picture survives a locked texture, and the mutex is taken once a frame however often the source is drawn.
+
+**Measured, 22 Dec 2026** (an engine-level timing on the reference machine, 1080p, a trivial picture, not in OBS, other builds possibly running): the picture is byte-identical to readback. The deck's publish step takes about 80 µs p50 instead of 580–700 µs. OBS's take costs 100–140 µs p50 and 0.3–0.7 ms p99 of CPU time, nearly all of it in the two mutex calls (acquire alone: 53–89 µs p50). **T21's p99 budget of 0.1 ms is therefore at risk with any keyed mutex.**
 
 **Keep in mind:**
 - On NVIDIA, WGL_NV_DX_interop2 is mature. AMD and Intel support it on current drivers. T24 checks each vendor that's available.

@@ -190,6 +190,7 @@ enum class SourceStatus : std::uint8_t {
   AudioSourceMissing,
   PresetFailed,
   NoPresets,
+  InteropFallback, ///< Zero-copy was asked for but frames are read back; the detail says why (docs/09 Path W).
 };
 [[nodiscard]] std::string_view statusName(SourceStatus status) noexcept;
 /// Whether the status replaces the picture (true) or is informational while frames are shown (false).

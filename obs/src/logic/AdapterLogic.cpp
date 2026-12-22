@@ -95,7 +95,8 @@ core::DirectorConfig directorConfigFrom(const core::Settings& s, std::int64_t fr
 bool needsNewDecks(const core::Settings& before, const core::Settings& after) {
   return before.text("size_mode") != after.text("size_mode") || before.integer("width") != after.integer("width") ||
          before.integer("height") != after.integer("height") ||
-         before.integer("delivery_slack_frames") != after.integer("delivery_slack_frames");
+         before.integer("delivery_slack_frames") != after.integer("delivery_slack_frames") ||
+         before.text("delivery_path") != after.text("delivery_path");
 }
 
 core::VisualControls visualControlsFrom(const core::Settings& s) {
@@ -371,6 +372,8 @@ std::string_view statusName(SourceStatus status) noexcept {
     return "PresetFailed";
   case SourceStatus::NoPresets:
     return "NoPresets";
+  case SourceStatus::InteropFallback:
+    return "InteropFallback";
   }
   return "Unknown";
 }
@@ -385,6 +388,7 @@ bool statusBlocksPicture(SourceStatus status) noexcept {
   case SourceStatus::Ok:
   case SourceStatus::AudioSourceMissing: // the visuals continue with silence (docs/08)
   case SourceStatus::PresetFailed:       // the last good frame stays (docs/02)
+  case SourceStatus::InteropFallback:    // the same picture, read back
     return false;
   }
   return true;

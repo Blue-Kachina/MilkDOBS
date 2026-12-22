@@ -65,6 +65,8 @@ const std::vector<Spec>& specs() {
     s.push_back(boolean("show_status", true));
     // v2 (D16): frames kept in reserve between a deck and OBS. Each one adds a frame of latency. 0 is off.
     s.push_back(integer("delivery_slack_frames", 1, 0, FrameMailbox::kMaxSlackFrames));
+    // How frames reach OBS (docs/09 "Frame delivery"). Readback stays the default until T21 passes with zero-copy.
+    s.push_back(choice("delivery_path", {"readback", "zero_copy"}, "readback"));
 
     // Presets
     s.push_back(text("preset_folder"));

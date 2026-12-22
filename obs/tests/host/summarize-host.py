@@ -5,6 +5,7 @@
   python -I summarize-host.py t10-mute|t10-two|t11-audio|t51|t65|t80 <obs log>
   python -I summarize-host.py t11-collection <obs log> <reopen log>
   python -I summarize-host.py t21 <obs log> <baseline log> [--zero-copy]
+  python -I summarize-host.py t24 <obs log> extension|adapter|register|share|publish|read
   python -I summarize-host.py t25 <screenshot.png> <headless.ppm>
   python -I summarize-host.py t50 <save log> <reopen log>
   python -I summarize-host.py t52 <obs log> <fixture.json>
@@ -199,11 +200,33 @@ def t21(lines, baseline, zero_copy):
         print(f"  {name}: repeats {len(mine)} (counted {counted}), video_render p99 {p99} us, takes {b[-1][n].get('takes')}")
         c.need(int(b[-1][n].get("takes", 0)) >= 60, f"{name} took 60 times or more")
         if zero_copy:
+            c.need(b[-1][n].get("delivery") == "zero_copy", f"{name}: really zero-copy, not a fallback")
             c.need(not mine and p99 <= 100, f"{name}: repeats 0 and video_render p99 <= 100 us")
     lagged, skipped = lag(lines)
     print(f"  OBS lagged {lagged}, encoder skipped {skipped}; baseline {lag(baseline)}")
     if zero_copy:
         c.need(lagged <= lag(baseline)[0], "rendering lag no higher than the baseline")
+    return c.done()
+
+
+T24_REASONS = {"extension": "WGL_NV_DX_interop2", "adapter": "different graphics adapters", "register": "wglDXRegisterObjectNV",
+               "share": "could not make shared textures", "publish": "forced publish failure", "read": "could not lock"}
+
+
+def t24(lines, fault):
+    """A forced interop failure: the picture goes on by readback, the status says why, OBS does not stall."""
+    c, b = Checks(f"T24 {fault}"), blocks(lines)
+    a, z = window(lines)
+    c.need(bool(b and 1 in b[-1] and a and z), "the script ran to its end")
+    if c.failed:
+        return c.done()
+    s = b[-1][1]
+    told = [l for l in lines if "status InteropFallback" in l]
+    c.need(s.get("status") == "InteropFallback" and s.get("delivery") == "readback", "fell back to readback, and says so")
+    c.need(len(told) == 1 and T24_REASONS[fault] in told[0], "one log line, with the reason")
+    c.need(int(s.get("takes", 0)) >= 10, "10 takes after the fallback")
+    c.need(lag(lines)[0] == 0, "OBS's rendering never lagged")
+    print(f"  repeats {s['repeats']}, frames shown {s.get('frames_shown')}, shared_busy {s.get('shared_busy')}")
     return c.done()
 
 
@@ -449,6 +472,11 @@ def cases():
     soak = [st(n) for n in (1, 2, 3)] + [res(f"m{m:03d}", 2000) for m in range(10, 121, 5)]
     end = [st(n) for n in (1, 2, 3)] + ["Number of memory leaks: 1"]
     assert t80(soak + end) == 0 and t80(soak + [st(1, repeats=1)] + end[1:]) == 1
+    begin, end24 = (f"test: obsstats [storm-{x}] obs_lagged_frames=0 video_skipped_frames=0 steady_ns=1" for x in ("begin", "end"))
+    fell = "[milkdobs] MilkDOBS: status InteropFallback: OBS could not lock the shared textures"
+    after = st(1, status="InteropFallback") + " delivery=readback"
+    assert t24([fell, begin, end24, after], "read") == 0 and t24([fell, begin, end24, after], "publish") == 1
+    assert t24([begin, end24, st(1) + " delivery=zero_copy"], "read") == 1
     cfg = lambda tag, pos, **kw: f"test: settings [{tag}] pos={pos} uuid={VIZ}0{pos} {json.dumps(kw)}"
     assert settings_lines([cfg("x", 1, fade=0.5)], "x")[1]["fade"] == 0.5 and not settings_lines([cfg("x", 1)], "y")
     w, h = 16, 16
@@ -495,6 +523,8 @@ def main(argv):
         return single[test](read(args[0]))
     if test == "t11-collection":
         return t11_collection(read(args[0]), read(args[1]))
+    if test == "t24":
+        return t24(read(args[0]), args[1])
     if test == "t21":
         return t21(read(args[0]), read(args[1]), "--zero-copy" in args)
     if test == "t25":
