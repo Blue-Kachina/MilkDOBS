@@ -22,6 +22,9 @@ namespace milkdobs::core {
 struct LibraryPreset {
   std::string id;        ///< What `cue` takes: a bundle-relative id or an absolute path.
   bool original = false; ///< One of the MilkDOBS Originals.
+  /// What the list shows and searches as the folder. Unset: the folders of `id`. The dock sets it for absolute ids,
+  /// so that a search does not match the drive or the user's folders.
+  std::optional<std::string> folder = std::nullopt;
 };
 
 enum class LibraryTab : std::uint8_t { All, Favourites, Rated, Recent, Originals };

@@ -14,13 +14,15 @@
 add_library(milkdobs_obs_logic STATIC
   src/logic/AdapterLogic.h
   src/logic/AdapterLogic.cpp
+  src/dock/LibraryDock.Store.h
+  src/dock/LibraryDock.Store.cpp
 )
 target_include_directories(milkdobs_obs_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(milkdobs_obs_logic PUBLIC milkdobs_core PRIVATE milkdobs_warnings)
 
 if(BUILD_TESTING)
   include(${PROJECT_SOURCE_DIR}/cmake/FetchCatch2.cmake)
-  add_executable(milkdobs_obs_tests tests/AdapterLogicTests.cpp)
+  add_executable(milkdobs_obs_tests tests/AdapterLogicTests.cpp tests/LibraryStoreTests.cpp)
   milkdobs_test_no_crash_dialogs(milkdobs_obs_tests)
   target_link_libraries(milkdobs_obs_tests PRIVATE milkdobs_obs_logic milkdobs_core milkdobs_warnings
                                                    milkdobs_sanitizers Catch2::Catch2WithMain)
