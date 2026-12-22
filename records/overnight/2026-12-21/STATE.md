@@ -1,7 +1,7 @@
 # Overnight state (only the orchestrator writes here)
 
-**Now:** wave 3 running
-**Next action:** wait for wave 3, merge reviewed branches, stage, wave 3 host tests (T30-T38, T53, dock images), then the T80 soak (2 h) on the final build and MORNING.md
+**Now:** all waves done; T80 soak running since ~02:16 (`host-wave1.ps1 -Only t80`, results in hosts/night-runs/soak/results.txt)
+**Next action:** when the soak ends, add its result to MORNING.md, progress.md and here, then commit. Nothing else is planned.
 **Gates:** M2 exit on record: by waiver only (D30), not by its test · T20 in OBS: PASS with slack 1 (the default, D29), `s7c-t20-slack1`, 0 counted; not met without slack (3) · Dock gate: **open** (T20 0, T10, T11, T65 done in sessions 6-7)
 
 **Preflight:** no other session or OBS/bench process was working. Git created; baseline `0b629e2` on `main`; work on `overnight/main`. `build.ps1` unchanged, baseline ctest 381/381 Release.
@@ -12,7 +12,7 @@
 | 23:08 | 0 | preflight | - | green | 16% (resets 02:40) / 34% |
 | 23:12 | 1 | m5-picture, m5-remote, host-tests | wf_ff90859c-5b0 (task wj449p71j) | 3 ready, review: no blocking findings | 16→35% / 34→37% |
 | 00:14 | 2 | m7-interop, m6-model, m10-package | wf_fc0a0f82-b1b (task w7getejso) | 3 ready; 2 blocking findings fixed; merged | 42→66% / 37→41% |
-| 01:30 | 3 | m6-display, m6-rack, m6-library | wf_dc2f7d35-044 (task wb44kplrn) | running | 66% (resets 02:40) / 41% |
+| 01:30 | 3 | m6-display, m6-rack, m6-library | wf_dc2f7d35-044 (task wb44kplrn) | 3 ready, no blocking findings; merged by the orchestrator | 66→90% / 41→44% |
 
 | Package | State | Branch merged as |
 |---|---|---|
@@ -22,6 +22,7 @@
 | m7-interop | merged, 417/417 | 75095cf |
 | m6-model | merged, 450/450 | 6bba974 |
 | m10-package | merged, 452/452 (one test-file conflict: both tests kept) | e8e2a74 |
+| m6-display, m6-rack, m6-library | merged, 470/470 (CMake and include conflicts: both sides kept) | 2cab7e1, ..., 4199158 |
 
 | Host test | Command and log | Result |
 |---|---|---|
@@ -39,6 +40,8 @@
 | T21 zero-copy | t21-three | FAIL: p99 222-1058 us, 4 counted (D33) |
 | T25 zero_copy, beta1 smoke | t25-colour, m3-smoke | PASS (path used in T25 unconfirmed) |
 | Package load | quit-only | not tested (module not found by env paths) |
+| Final build: T20 full, T24, T25, T40, T41, T50, T51, dock tests | w3/results.txt | PASS (T20: 503 takes, 0 counted) |
+| T80 soak | t80-soak.txt | running |
 | T40 | ws-client.py | PASS after fix-w1 (merged `6209134`); first run failed on event order |
 | T50, T52 | t50-save3/reopen3, t52-load | PASS after fix-w1; first T50 run lost the cue |
 

@@ -200,4 +200,9 @@ Test 'tex' {
   foreach ($n in 'tex', 'texu') { Grep $n 'preset texture from|tex_in=|Saved screenshot' 8 }
 }
 Test 'm4' { Run m4-smoke.txt m4; Grep m4 'error|failed|memory leaks' 8 }
+Test 't80' { # 2 h soak; run only by name
+  if (-not $Only.Count) { return }
+  Run t80-soak.txt t80 @{Sources = 3; Settings = @{auto_mode = 'hybrid'; selection = 'shuffle' }; TimeoutSeconds = 7800 }
+  Judge t80 @("$h\summarize-host.py", 't80', (Log t80))
+}
 Note "== done $(Get-Date -Format HH:mm:ss)"

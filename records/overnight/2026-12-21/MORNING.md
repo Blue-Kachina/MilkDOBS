@@ -1,0 +1,56 @@
+# Morning report · overnight run 21-22 December 2026
+
+All waves of [the plan](PLAN.md) that could run did. Everything is on `overnight/main`, local only, nothing pushed. `main` holds only the baseline `0b629e2`.
+
+**Soak (T80): running since about 02:16, due about 04:20.** See the end of this file.
+
+## Works, and was seen working in the portable OBS 33.0.3
+
+- **T20 full storm on the final build:** 503 takes, 0 counted repeats (42 CPU-heavy, 9 GPU-heavy), 0 lagged, 0 skipped. Slack 1.
+- Remote control: websocket and OSC (T40, T41, T42). Master picture, crossfader levels (T34). Clock leader, hotkeys.
+- T10, T11, T14, T15 (the sync offset is not applied to capture timestamps), T24, T25, T50, T51, T52, T65.
+- Controller dock: rows, More panel, link, follow, reopen with the collection. Thumbnail counters match the rows shown, 0 when closed.
+- Library dock: 9,795 presets scanned in 24 ms off the UI thread, search, cue, recent, ratings.
+- OBS source as a preset texture: captured only while a preset samples it.
+- Loads and takes run in OBS 33.1.0-beta1 (before wave 3).
+
+ctest 470/470 Release on the final merged tree. Debug was not run on the final merged tree (each branch passed Debug).
+
+## Failed
+
+| What | Figures | Your call |
+|---|---|---|
+| **T21 zero-copy** | `video_render` p99 222-1058 us, limit 100; 4 counted repeats | Raise the budget, or drop the keyed mutex. Readback stays the default (D33). |
+| `video_render` budget on readback | p99 2.2-3.2 ms with three sources, limit 1 ms | Older than tonight; not changed. |
+
+Found and fixed: the cued preset was lost after a restart (D31). T40 failed once on event order; the test now orders events by `seq` before the same strict comparison (cause inferred: obs-websocket sends from a thread pool). Reverse it if you disagree: `status/fix-w1.md`.
+
+## Not verified or not built
+
+- **Cue preview:** the source exists but nothing in the dock creates it.
+- Texture input orientation: the test screenshot was a white flash, so "upright" is unproven.
+- The dock by hand: mouse, drag from the library, docking, themes, high DPI, Narrator (T36), the 20-minute VJ session.
+- Zero-copy: the log does not show whether the T25 run stayed zero-copy. AMD and Intel untested.
+- Packaged module: the zip and installer build, but loading through `OBS_PLUGINS_PATH` did not work (test problem, never loaded). Installer never run (T70). T72, release workflow never run. Package not rebuilt after wave 3.
+- M8 Linux (no quota, no Docker), M9 macOS.
+- Not wired: rating or tagging a preset that is not LIVE, favourites, MilkDAWp2 ratings import, `ignore_master`.
+- During the dock tests `audio_skipped_frames` rose (up to 65,000). Probably held or blacked-out decks; not checked.
+- Seen in code, not fixed: non-ASCII preset folder names may fail to load (`Playlist::scanFolder` returns ANSI paths).
+
+## Decisions waiting for you
+
+1. D31: new saved key `preset_cue_kind`. D33: `delivery_path`. D32, D34: remote reply names and `link`/`follow` verbs.
+2. **PANIC is Ctrl+Shift+Esc, which opens Task Manager.** Pick another key.
+3. Should a hotkey or remote command to one strip reach its link?
+4. D35: installer AppId and folder, the wider DLL allow list, LGPL source with no written offer.
+5. Still open from before: "Ignore master", the `_off` hotkey names (D17), a hidden OBS on Windows 11.
+
+## Housekeeping
+
+- The T40 test turns on obs-websocket in the portable OBS (password, port 4466, all interfaces) and restores the config after.
+- Worktrees are still in `build-ws/`; `hosts/obs-33.1.0-beta1` now has the plugin copied in.
+- Quota at 02:15: 5-hour window 91%, week 44%.
+
+## Resume point
+
+`STATE.md`. After the soak: add its result here and to `records/progress.md`. Then: wire the cue preview, decide T21, try the dock by hand.

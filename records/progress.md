@@ -2,7 +2,7 @@
 
 [Start](../README.md) / [Milestones](../docs/10-delivery.md) / [Trial form](trial-template.md)
 
-**Next action (after session 7, 21 Dec 2026):** go on with M6: LIVE thumbnails (`obs_display`), then the cue preview, then selection and the keyboard map. The controller dock's first slice works in OBS (session 7). Keep test runs short; full T20 storms only for a release or a change to the rendering code (D30).
+**Next action (after the overnight run, 22 Dec 2026):** read [the morning report](overnight/2026-12-21/MORNING.md): wire the cue preview into the dock, decide the zero-copy budget, and try the docks by hand. The status table below dates from session 7.
 1. **User decisions needed:**
    - Is "Ignore master" wanted?
    - Confirm the hotkey `_off` names (D17). They become contracts when shipped.
@@ -751,6 +751,14 @@ Orchestrated run of [the overnight plan](overnight/2026-12-21/PLAN.md). Logs: `h
 | Packaged module through `OBS_PLUGINS_PATH` | **not tested**: portable OBS never loaded it from those paths, so the script's quit step never ran and the runner stopped its own OBS after 300 s |
 
 No fix attempt was made for T21: the choice between a larger budget and dropping the keyed mutex is the user's (D33). **Not run:** T70, T71's loading half, T72, the release workflow.
+
+---
+
+## Session 10 · 22 December 2026 (overnight, unattended) · wave 3: docks, and the final regression run
+
+**Built (merged after review):** controller dock over the rack model with link and follow, library dock, `obs_display` thumbnails, texture input, cue preview source (**not yet used by the dock**). Library cue goes to the rows selected in the rack. ctest 470/470 Release on the merged tree.
+
+On the final build (`hosts/night-runs/w3/`): **T20 full storm PASS** (503 takes, 0 counted, lagged 0); T24, T25 (both paths), T40, T41, T50, T51 and the 25-take dock storm pass. `m6-rack`, `m6-rack-reopen`, `m6-dock`, `m6-library` run clean; thumbnail counters match the rows shown; texture input captures only while sampled (orientation not proven: the frame was a white flash). Morning report: [MORNING.md](overnight/2026-12-21/MORNING.md).
 
 ---
 
