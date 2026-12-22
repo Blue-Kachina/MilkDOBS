@@ -75,9 +75,39 @@ set(MILKDOBS_QT_DIR "${_qt}" CACHE PATH "obs-deps Qt 6 prefix (contains lib/cmak
 if(MILKDOBS_QT_DIR)
   list(PREPEND CMAKE_PREFIX_PATH "${MILKDOBS_QT_DIR}")
   find_package(Qt6 REQUIRED COMPONENTS Widgets)
+  # The rack's widgets know nothing of OBS (DockHost.h), so they are a library that their tests link too.
+  add_library(milkdobs_dock_widgets STATIC
+    src/dock/DockHost.h
+    src/dock/DockWidgets.h
+    src/dock/DockWidgets.cpp
+    src/dock/RackRowWidget.h
+    src/dock/RackRowWidget.cpp
+    src/dock/RackWidget.h
+    src/dock/RackWidget.cpp
+  )
+  target_include_directories(milkdobs_dock_widgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_link_libraries(milkdobs_dock_widgets PUBLIC milkdobs_core Qt6::Widgets PRIVATE milkdobs_warnings)
+  set_target_properties(milkdobs_dock_widgets PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/ControllerDock.cpp
                                   src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp)
-  target_link_libraries(milkdobs PRIVATE Qt6::Widgets)
+  target_link_libraries(milkdobs PRIVATE milkdobs_dock_widgets Qt6::Widgets)
+
+  if(BUILD_TESTING)
+    add_executable(milkdobs_dock_tests tests/dock/RackWidgetTests.cpp)
+    milkdobs_test_no_crash_dialogs(milkdobs_dock_tests)
+    target_link_libraries(milkdobs_dock_tests PRIVATE milkdobs_dock_widgets milkdobs_core milkdobs_warnings
+                                                      Catch2::Catch2)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/dock-shots")
+    target_compile_definitions(milkdobs_dock_tests PRIVATE
+      "MILKDOBS_LOCALE_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/data/locale/en-US.ini\""
+      "MILKDOBS_SHOT_DIR=\"${CMAKE_CURRENT_BINARY_DIR}/dock-shots\"")
+    # No window appears (WA_DontShowOnScreen) and no input is made. One ctest entry: discovering cases would need
+    # Qt's DLLs at build time.
+    add_test(NAME dock_widgets COMMAND milkdobs_dock_tests)
+    set_tests_properties(dock_widgets PROPERTIES
+      ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:${MILKDOBS_QT_DIR}/bin;QT_QPA_PLATFORM_PLUGIN_PATH=set:${MILKDOBS_QT_DIR}/plugins/platforms")
+  endif()
 else()
   message(STATUS "milkdobs docks: skipped (no MILKDOBS_QT_DIR)")
   target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/NoDock.cpp)

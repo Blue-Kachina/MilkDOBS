@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// What the controller dock needs from whoever hosts it. ControllerDock.cpp answers from OBS and the Runtime; the
+// widget tests answer from a ControlBus of their own. The widgets see nothing else, so they build and run without OBS.
+// UI thread only.
+
+#pragma once
+
+#include <QString>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "milkdobs/core/RackModel.h"
+
+class QWidget;
+
+namespace milkdobs::obs {
+
+/// One entry of the audio-input menu: "none", "mix:1".."mix:6" or an audio source's uuid.
+struct AudioChoice {
+  std::string id;
+  std::string name;
+};
+
+/// The settings of one source that the open row shows and the snapshot does not carry.
+struct RowSettings {
+  std::string audioId;
+  int intervalBars = 8;          ///< Beat and Energy.
+  double intervalSeconds = 30.0; ///< Timed and Hybrid.
+};
+
+class DockHost {
+public:
+  virtual ~DockHost() = default;
+
+  /// A string from data/locale, by its full key.
+  [[nodiscard]] virtual QString text(const char* key) const = 0;
+  /// OBS video time.
+  [[nodiscard]] virtual std::int64_t nowNs() const = 0;
+  /// Every strip that still has a source: the bus's record, the snapshot with its name and tally, and whether the
+  /// source can show its picture. `previewMatters`: the view filter asks for `inPreviewScene`, which costs more.
+  [[nodiscard]] virtual std::vector<core::RackStrip> strips(bool previewMatters) = 0;
+  [[nodiscard]] virtual core::MasterState master() = 0;
+  [[nodiscard]] virtual core::ClockView leaderClock(std::int64_t nowNs) = 0;
+  virtual core::Result submit(const core::Command& command) = 0;
+
+  [[nodiscard]] virtual std::vector<AudioChoice> audioInputs() = 0;
+  [[nodiscard]] virtual RowSettings settingsOf(const core::StripId& id) = 0;
+  /// Keeps `audio_source_name` with `audio_source_uuid`, which `set` alone would leave naming the old input.
+  virtual void nameAudioInput(const core::StripId& id, const std::string& name) = 0;
+
+  /// A live picture of the source (SourceDisplay.h), or nullptr when there is none to be had.
+  [[nodiscard]] virtual QWidget* createDisplay(QWidget* parent, const std::string& uuid, int maxFps) = 0;
+  /// The "/" key: show the library dock and put the cursor in its search box.
+  virtual void focusLibrary() = 0;
+};
+
+} // namespace milkdobs::obs
