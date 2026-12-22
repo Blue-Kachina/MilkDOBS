@@ -1,0 +1,19 @@
+# T51 (docs/11): OBS's Duplicate makes an independent source; a reference is the same source in the scene twice.
+wait_live 90000
+wait 2000
+cmdat 1 set macro_1 0.4
+cmdat 1 set look_hue 45
+cmdat 1 set fade 0.9
+wait 1000
+duplicate 1 copy
+wait 5000
+settings after-copy
+cmdat 1 set macro_1 0.9
+cmdat 1 set look_hue -45
+wait 2000
+settings after-change
+duplicate 1 ref
+wait 3000
+settings after-ref
+stats
+quit

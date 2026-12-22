@@ -1,0 +1,6 @@
+# T52 in OBS: run with -Collection tests/fixtures/collections/<file>.json; then summarize-host.py t52.
+wait_live 90000
+wait 3000
+settings loaded
+stats
+quit

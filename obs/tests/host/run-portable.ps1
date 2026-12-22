@@ -24,13 +24,19 @@ param(
   [switch]$NoVisualizer,       # baseline: the same collection without the MilkDOBS source
   [switch]$HideVisualizer,     # baseline: the MilkDOBS source stays in the collection but its scene item is hidden
   [string]$Encoder = 'nvenc',  # simple-output recording encoder (T20 needs a running encoder: x264 | nvenc)
-  [int]$VideoBitrate = 6000
+  [int]$VideoBitrate = 6000,
+  [int]$Sources = 1,           # T21, T50: MilkDOBS sources 1..N, tiled; 2..N listen to their own media source
+  [int]$SyncOffsetMs = 0,      # T15: the Music source's sync offset (Advanced Audio Properties)
+  [switch]$Clap,               # T15: MilkDOBS on the left half, the media source's own video on the right half
+  [string]$CollectionFile      # T52: open this scene collection file instead ({PRESETS} and {WAV} are filled in)
 )
 $ErrorActionPreference = 'Stop'
 # Absolute paths only: OBS stores the recording folder verbatim, and a relative one is a 'bad output path' (a modal box).
 $Obs = (Resolve-Path $Obs).Path
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $Script = (Resolve-Path $Script).Path
+$Presets = (Resolve-Path $Presets).Path # OBS runs in bin\64bit: relative paths would miss
+$Wav = (Resolve-Path $Wav).Path
 if (-not (Test-Path (Join-Path $Obs 'portable_mode.txt'))) { throw "$Obs is not a portable OBS (no portable_mode.txt)" }
 $exe = Join-Path $Obs 'bin\64bit\obs64.exe'
 $cfg = Join-Path $Obs 'config\obs-studio'
@@ -115,21 +121,43 @@ $collection = [ordered]@{
   groups = @(); transitions = @(); current_transition = 'Cut'; transition_duration = 300
 }
 foreach ($k in $Settings.Keys) { $collection.sources[2].settings[$k] = $Settings[$k] }
-if ($SecondWav) {
-  $music2 = '6d696c6b-646f-4273-8d75-736963000002'; $viz2 = '6d696c6b-646f-4273-8d76-697a00000002'
-  $copy = $collection | ConvertTo-Json -Depth 8 | ConvertFrom-Json -AsHashtable
-  $m = $copy.sources[1]; $m.name = 'Music2'; $m.uuid = $music2; $m.settings.local_file = (Resolve-Path $SecondWav).Path
-  $v = $copy.sources[2]; $v.name = 'MilkDOBS2'; $v.uuid = $viz2
-  $v.settings.audio_source_uuid = $music2; $v.settings.audio_source_name = 'Music2'
+if ($SyncOffsetMs -ne 0) { $collection.sources[1].sync = [long]$SyncOffsetMs * 1000000 } # OBS saves it in ns
+if ($SecondWav -and $Sources -lt 2) { $Sources = 2 }
+$template = $collection | ConvertTo-Json -Depth 8
+for ($i = 2; $i -le $Sources; $i++) {
+  $musicN = '6d696c6b-646f-4273-8d75-7369630000{0:d2}' -f $i; $vizN = '6d696c6b-646f-4273-8d76-697a000000{0:d2}' -f $i
+  $copy = $template | ConvertFrom-Json -AsHashtable
+  $m = $copy.sources[1]; $m.name = "Music$i"; $m.uuid = $musicN
+  if ($SecondWav) { $m.settings.local_file = (Resolve-Path $SecondWav).Path }
+  $v = $copy.sources[2]; $v.name = "MilkDOBS$i"; $v.uuid = $vizN
+  $v.settings.audio_source_uuid = $musicN; $v.settings.audio_source_name = "Music$i"
   $collection.sources += $m, $v
-  $collection.sources[0].settings.items += (Item 'Music2' $music2 3), (Item 'MilkDOBS2' $viz2 4)
-  $collection.sources[0].settings.id_counter = 4
+  $collection.sources[0].settings.items += (Item "Music$i" $musicN (2 * $i - 1)), (Item "MilkDOBS$i" $vizN (2 * $i))
+  $collection.sources[0].settings.id_counter = 2 * $i
+}
+if ($Sources -gt 2) { # tile the pictures; OBS renders covered items too, so this only helps a screenshot
+  $n = 0
+  foreach ($item in $collection.sources[0].settings.items) {
+    if ($item.name -notlike 'MilkDOBS*') { continue }
+    $item.scale = @{ x = 0.5; y = 0.5 }
+    $item.pos = @{ x = 960.0 * ($n % 2); y = 540.0 * [math]::Floor($n / 2) }
+    $n++
+  }
+}
+if ($Clap) { # summarize-t15.py reads an 800x900 window from each half
+  $items = $collection.sources[0].settings.items
+  $items[0].scale = @{ x = 0.5; y = 1.0 }; $items[0].pos = @{ x = 960.0; y = 0.0 }
+  $items[1].scale = @{ x = 0.5; y = 1.0 }
 }
 if ($NoVisualizer) {
   $collection.sources = @($collection.sources[0], $collection.sources[1])
   $collection.sources[0].settings.items = @($collection.sources[0].settings.items[0])
 }
-if (-not $KeepCollection) {
+if ($CollectionFile) { # T52: a saved collection of an earlier settings_version; its name must be M3
+  $slash = { param($p) ((Resolve-Path $p).Path -replace '\\', '/') }
+  (Get-Content -Raw -Encoding utf8 $CollectionFile).Replace('{PRESETS}', (& $slash $Presets)).Replace('{WAV}', (& $slash $Wav)) |
+    Set-Content -Encoding utf8 (Join-Path $cfg 'basic\scenes\M3.json')
+} elseif (-not $KeepCollection) {
   $collection | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 (Join-Path $cfg 'basic\scenes\M3.json')
 }
 

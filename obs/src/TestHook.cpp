@@ -30,6 +30,7 @@
 #include <thread>
 #include <vector>
 
+#include "ObsSettings.h"
 #include "Runtime.h"
 #include "dock/ControllerDock.h"
 #include "logic/AdapterLogic.h"
@@ -165,6 +166,76 @@ void changeCollection(const std::string& name) {
         bfree(now);
       },
       new std::string(name), true);
+}
+
+/// T50-T52: each strip's settings as OBS would save them now. obs_save_source runs the source's save callback first.
+void logSettings(const std::string& label) {
+  obs_queue_task(
+      OBS_TASK_UI,
+      [](void* param) {
+        const std::string& tag = *static_cast<const std::string*>(param);
+        for (const auto& strip : Runtime::instance().bus().strips()) {
+          obs_source_t* source = obs_get_source_by_uuid(strip.id.c_str());
+          if (source == nullptr) {
+            continue;
+          }
+          obs_data_t* saved = obs_save_source(source);
+          obs_data_t* settings = obs_data_get_obj(saved, "settings");
+          blog(LOG_INFO, "[milkdobs] test: settings [%s] pos=%u uuid=%s %s", tag.c_str(), strip.position, strip.id.c_str(),
+               core::toJson(readSettings(settings)).c_str());
+          obs_data_release(settings);
+          obs_data_release(saved);
+          obs_source_release(source);
+        }
+      },
+      const_cast<std::string*>(&label), true);
+}
+
+/// T51: OBS's "Duplicate" (a new source with copied settings) or "Paste (reference)" (the same source twice).
+void duplicateStrip(std::int64_t position, bool reference) {
+  struct Task {
+    std::int64_t position;
+    bool reference;
+  } task{position, reference};
+  obs_queue_task(
+      OBS_TASK_UI,
+      [](void* param) {
+        const Task& t = *static_cast<const Task*>(param);
+        obs_source_t* original = nullptr;
+        for (const auto& strip : Runtime::instance().bus().strips()) {
+          if (strip.position == static_cast<std::uint32_t>(t.position)) {
+            original = obs_get_source_by_uuid(strip.id.c_str());
+          }
+        }
+        obs_source_t* current = obs_frontend_get_current_scene();
+        obs_scene_t* scene = obs_scene_from_source(current);
+        bool done = false;
+        if (original != nullptr && scene != nullptr) {
+          if (t.reference) {
+            done = obs_scene_add(scene, original) != nullptr;
+          } else {
+            const std::string name = std::string(obs_source_get_name(original)) + " copy";
+            obs_source_t* copy = obs_source_duplicate(original, name.c_str(), false);
+            done = copy != nullptr && obs_scene_add(scene, copy) != nullptr; // the scene keeps it alive
+            obs_source_release(copy);
+          }
+        }
+        int items = 0;
+        if (scene != nullptr) {
+          obs_scene_enum_items(
+              scene,
+              [](obs_scene_t*, obs_sceneitem_t*, void* count) {
+                ++*static_cast<int*>(count);
+                return true;
+              },
+              &items);
+        }
+        blog(done ? LOG_INFO : LOG_WARNING, "[milkdobs] test: duplicate %lld %s %s, scene items %d",
+             static_cast<long long>(t.position), t.reference ? "ref" : "copy", done ? "done" : "FAILED", items);
+        obs_source_release(current);
+        obs_source_release(original);
+      },
+      &task, true);
 }
 
 /// The numbers OBS's Stats window shows (frontend/widgets/OBSBasicStats.cpp): "missed frames due to rendering lag" is
@@ -419,6 +490,12 @@ void run(std::string path) {
       break;
     case ScriptStep::Kind::Audio:
       changeAudio(step.verb, step.text);
+      break;
+    case ScriptStep::Kind::Settings:
+      logSettings(step.text);
+      break;
+    case ScriptStep::Kind::Duplicate:
+      duplicateStrip(step.a, step.text == "ref");
       break;
     case ScriptStep::Kind::Resources:
       logResources(step.text);

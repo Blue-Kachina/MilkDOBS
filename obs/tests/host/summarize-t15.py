@@ -3,8 +3,13 @@
 """T15 (docs/11), the clap test.
 
   python -I summarize-t15.py make <ffmpeg.exe> <click.wav> <reference.mkv>   a white flash on each click, as a video
-  python -I summarize-t15.py read <ffmpeg.exe> <recording.mkv> [bpm=128]     flash against reference and click
-  python -I summarize-t15.py selftest                                         the edge finder on made-up brightness
+  python -I summarize-t15.py read <ffmpeg.exe> <recording.mkv> [bpm=128] [sync_ms]
+                                                                              flash against reference and click
+  python -I summarize-t15.py selftest                                         edge finder and verdict on made-up figures
+
+With sync_ms (run-portable.ps1 -SyncOffsetMs), the first 18 s (visual_offset_ms 0) are also judged: the flash is within
+1 frame of the reference (the offset is not applied to capture timestamps) or within 1 frame of the reference plus the
+offset (it is applied). Either is recorded; anything else fails.
 
 The recording has MilkDOBS on the left half and the reference on the right half, so both went through the same encoder
 and the comparison does not depend on how the recording's audio is delayed. The clicks are reported as well."""
@@ -31,7 +36,22 @@ def rising(luma):
     return [i for i in range(1, len(luma)) if luma[i] > limit >= luma[i - 1]]
 
 
+def verdict(offsets, sync_ms):
+    """offsets: MilkDOBS flash minus reference flash, in frames, while visual_offset_ms is 0."""
+    if not offsets:
+        return "FAIL: nothing to compare"
+    d = statistics.median(offsets)
+    want = sync_ms * FPS / 1000
+    if abs(want) > 2 and abs(d - want) <= 1:
+        return f"PASS: median {d:+.1f} frames; the sync offset IS applied to capture timestamps"
+    if abs(d) <= 1:
+        return f"PASS: median {d:+.1f} frames; the sync offset is NOT applied to capture timestamps" if sync_ms else f"PASS: median {d:+.1f} frames"
+    return f"FAIL: median {d:+.1f} frames, expected 0 or {want:+.1f}"
+
+
 if sys.argv[1] == "selftest":
+    assert "IS applied" in verdict([6, 6, 7], 100) and "NOT applied" in verdict([0, 1, 0], 100)
+    assert verdict([3, 3, 3], 100).startswith("FAIL") and verdict([0, 0], 0).startswith("PASS") and verdict([], 0).startswith("FAIL")
     levels = [129, 104, 125, 103, 110]
     assert rising([v for level in levels for v in [0] * 22 + [level] * 6]) == [22 + 28 * k for k in range(5)]
     assert rising([0] * 50) == [] and rising([3, 9] * 50) == [] and rising([]) == []
@@ -87,3 +107,8 @@ for start in range(0, int(flash[-1] / FPS) + 1, 5):
                 d.append(f - r)
     if d:
         print(f"  {start:3d}-{start + 5:3d} s: n {len(d):2d}  median {statistics.median(d):+5.1f}  min {min(d):+d}  max {max(d):+d}")
+if len(sys.argv) > 5:
+    early = [f - min(reference, key=lambda v: abs(v - f)) for f in flash if f < 18 * FPS]
+    result = verdict([d for d in early if abs(d) / FPS < half], int(sys.argv[5]))
+    print("T15", result)
+    sys.exit(0 if result.startswith("PASS") else 1)

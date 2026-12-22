@@ -6,9 +6,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <random>
+#include <set>
+#include <sstream>
 #include <string>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -42,7 +47,102 @@ bool isLegal(const Settings& s) {
   return onlyVersionNote && again.settings.values == s.values && again.extras.empty();
 }
 
+/// The "settings" object of every MilkDOBS source in a saved OBS scene collection. The schema's reader skips nested
+/// values, so each object is cut out by matching braces (string-aware) and then parsed on its own.
+std::vector<std::string> sourceSettings(const std::string& collection) {
+  std::vector<std::string> out;
+  const std::string marker = "\"versioned_id\": \"milkdobs_visualizer_v1\"";
+  for (auto at = collection.find(marker); at != std::string::npos; at = collection.find(marker, at + 1)) {
+    const auto open = collection.find('{', collection.find("\"settings\":", at));
+    REQUIRE(open != std::string::npos);
+    int depth = 0;
+    bool text = false;
+    for (std::size_t i = open; i < collection.size(); ++i) {
+      const char c = collection[i];
+      if (text) {
+        if (c == '\\') {
+          ++i;
+        } else if (c == '"') {
+          text = false;
+        }
+      } else if (c == '"') {
+        text = true;
+      } else if (c == '{') {
+        ++depth;
+      } else if (c == '}' && --depth == 0) {
+        out.push_back(collection.substr(open, i - open + 1));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/// Equal as settings: a whole number and a double of the same value are the same setting.
+bool sameValue(const SettingValue& a, const SettingValue& b) {
+  const auto number = [](const SettingValue& v) -> std::optional<double> {
+    if (const auto* i = std::get_if<std::int64_t>(&v)) {
+      return static_cast<double>(*i);
+    }
+    if (const auto* d = std::get_if<double>(&v)) {
+      return *d;
+    }
+    return std::nullopt;
+  };
+  return number(a) && number(b) ? *number(a) == *number(b) : a == b;
+}
+
 } // namespace
+
+TEST_CASE("T52: collections of every earlier settings_version load with nothing lost", "[core][settings][t52]") {
+  std::set<std::int64_t> versions;
+  std::size_t files = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(MILKDOBS_COLLECTIONS_DIR)) {
+    std::ifstream in(entry.path(), std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    const auto sources = sourceSettings(text.str());
+    CAPTURE(entry.path().filename().string());
+    REQUIRE(sources.size() == 2);
+    ++files;
+    for (const auto& json : sources) {
+      const auto document = parseJsonObject(json);
+      REQUIRE(document.has_value());
+      const LoadResult r = loadSettings(*document);
+      versions.insert(r.sourceVersion);
+      CHECK(r.migrated == (r.sourceVersion < kSettingsVersion));
+      for (const auto& issue : r.issues) {
+        CAPTURE(issue.key, issue.detail);
+        CHECK(issue.kind == IssueKind::Migrated); // nothing was reset to a default
+      }
+      const SettingsMap saved = toMap(r);
+      const Settings defaults = defaultSettings();
+      for (const auto& [key, value] : *document) {
+        CAPTURE(key);
+        if (key != "settings_version") {
+          REQUIRE(saved.count(key) == 1);
+          CHECK(sameValue(saved.at(key), value));
+        }
+      }
+      for (const auto& [key, value] : defaults.values) {
+        CAPTURE(key);
+        if (key != "settings_version" && document->count(key) == 0) {
+          CHECK(saved.at(key) == value); // a key the old version did not have arrives at its default
+        }
+      }
+      CHECK(r.settings.integer("settings_version") == kSettingsVersion);
+      const LoadResult again = loadSettings(saved);
+      CHECK_FALSE(again.migrated);
+      CHECK(toMap(again) == saved);
+    }
+  }
+  CHECK(files >= 3);
+  // A new settings_version needs a fixture of the one before it, and of itself.
+  for (std::int64_t v = 0; v <= kSettingsVersion; ++v) {
+    CAPTURE(v);
+    CHECK(versions.count(v) == 1);
+  }
+}
 
 TEST_CASE("defaults: every documented key has its documented default", "[core][settings][t04]") {
   const Settings d = defaultSettings();

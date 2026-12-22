@@ -1,0 +1,12 @@
+# T21 baseline: the timeline of t21-three.txt with no MilkDOBS source (run-portable.ps1 -NoVisualizer).
+wait 8000
+record start
+wait 5000
+wait 13000
+obsstats storm-begin
+wait 123000
+obsstats storm-end
+wait 1500
+record stop
+wait 2000
+quit

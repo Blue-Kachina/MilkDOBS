@@ -435,3 +435,22 @@ TEST_CASE("only a new size or delivery slack needs new decks", "[obs][settings]"
   CHECK_FALSE(obs::needsNewDecks(before, with("fade", 0.5)));
   CHECK_FALSE(obs::needsNewDecks(before, with("macro_1", 0.5)));
 }
+
+TEST_CASE("parseScript reads the T50-T52 steps: settings and duplicate", "[obs][script]") {
+  const auto parsed = obs::parseScript("settings after copy\n"
+                                          "duplicate 1 copy\n"
+                                          "duplicate 2 ref\n"
+                                          "duplicate 1\n"
+                                          "duplicate 0 ref\n"
+                                          "duplicate 1 clone\n");
+  using K = obs::ScriptStep::Kind;
+  REQUIRE(parsed.steps.size() == 3);
+  CHECK(parsed.errors.size() == 3);
+  CHECK(parsed.steps[0].kind == K::Settings);
+  CHECK(parsed.steps[0].text == "after copy");
+  CHECK(parsed.steps[1].kind == K::Duplicate);
+  CHECK(parsed.steps[1].a == 1);
+  CHECK(parsed.steps[1].text == "copy");
+  CHECK(parsed.steps[2].a == 2);
+  CHECK(parsed.steps[2].text == "ref");
+}

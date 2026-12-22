@@ -1,0 +1,26 @@
+# T50, first half, three sources configured differently and closed mid-performance. Run with -Sources 3, then
+# t50-reopen3.txt with -Sources 3 -KeepCollection. Timed auto mode uses a long interval so nothing takes by itself.
+wait_live 90000
+wait 2000
+cmdat 1 set auto_mode timed
+cmdat 1 set interval_seconds 3600
+cmdat 1 set macro_1 0.7
+cmdat 1 set look_hue 90
+cmdat 1 set fade 0.6
+cmdat 2 set quantize 4bars
+cmdat 2 set look_mirror quad
+cmdat 2 set fade 0.8
+cmdat 2 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+cmdat 3 set take_style cut
+cmdat 3 set look_kaleido 6
+cmdat 3 set audio_source_uuid none
+cmdat 1 cue_next
+cmdat 1 take
+cmdat 3 cue_next
+cmdat 3 take
+wait 8000
+cmdat 2 cue_next
+wait 4000
+settings saved
+stats
+quit

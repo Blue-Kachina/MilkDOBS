@@ -1,0 +1,136 @@
+{
+    "name": "M3",
+    "current_scene": "M3",
+    "current_program_scene": "M3",
+    "scene_order": [
+        {
+            "name": "M3"
+        }
+    ],
+    "sources": [
+        {
+            "name": "M3",
+            "uuid": "6d696c6b-646f-4273-8d73-63656e650001",
+            "id": "scene",
+            "versioned_id": "scene",
+            "settings": {
+                "id_counter": 3,
+                "custom_size": false,
+                "items": [
+                    {
+                        "name": "Music",
+                        "source_uuid": "6d696c6b-646f-4273-8d75-736963000001",
+                        "visible": true,
+                        "locked": false,
+                        "id": 1,
+                        "pos": {
+                            "x": 0.0,
+                            "y": 0.0
+                        },
+                        "scale": {
+                            "x": 1.0,
+                            "y": 1.0
+                        },
+                        "align": 5,
+                        "bounds_type": 0,
+                        "rot": 0.0
+                    },
+                    {
+                        "name": "MilkDOBS",
+                        "source_uuid": "6d696c6b-646f-4273-8d76-697a00000001",
+                        "visible": true,
+                        "locked": false,
+                        "id": 2,
+                        "pos": {
+                            "x": 0.0,
+                            "y": 0.0
+                        },
+                        "scale": {
+                            "x": 1.0,
+                            "y": 1.0
+                        },
+                        "align": 5,
+                        "bounds_type": 0,
+                        "rot": 0.0
+                    },
+                    {
+                        "name": "MilkDOBS2",
+                        "source_uuid": "6d696c6b-646f-4273-8d76-697a00000002",
+                        "visible": true,
+                        "locked": false,
+                        "id": 3,
+                        "pos": {
+                            "x": 0.0,
+                            "y": 0.0
+                        },
+                        "scale": {
+                            "x": 1.0,
+                            "y": 1.0
+                        },
+                        "align": 5,
+                        "bounds_type": 0,
+                        "rot": 0.0
+                    }
+                ]
+            }
+        },
+        {
+            "name": "Music",
+            "uuid": "6d696c6b-646f-4273-8d75-736963000001",
+            "id": "ffmpeg_source",
+            "versioned_id": "ffmpeg_source",
+            "settings": {
+                "is_local_file": true,
+                "local_file": "{WAV}",
+                "looping": true
+            },
+            "mixers": 1
+        },
+        {
+            "name": "MilkDOBS",
+            "uuid": "6d696c6b-646f-4273-8d76-697a00000001",
+            "id": "milkdobs_visualizer",
+            "versioned_id": "milkdobs_visualizer_v1",
+            "settings": {
+                "audio_source_uuid": "6d696c6b-646f-4273-8d75-736963000001",
+                "audio_source_name": "Music",
+                "preset_folder": "{PRESETS}",
+                "auto_mode": "manual",
+                "quantize": "beat",
+                "fade": 0.5,
+                "macro_1": 0.7,
+                "look_hue": 90.0,
+                "take_style": "cut",
+                "blend_seconds": 1.0,
+                "preset_live": "Folder/One.milk",
+                "preset_cue": "Folder/Two.milk"
+            },
+            "mixers": 0
+        },
+        {
+            "name": "MilkDOBS2",
+            "uuid": "6d696c6b-646f-4273-8d76-697a00000002",
+            "id": "milkdobs_visualizer",
+            "versioned_id": "milkdobs_visualizer_v1",
+            "settings": {
+                "audio_source_uuid": "6d696c6b-646f-4273-8d75-736963000001",
+                "audio_source_name": "Music",
+                "preset_folder": "{PRESETS}",
+                "auto_mode": "timed",
+                "interval_seconds": 3600.0,
+                "look_mirror": "quad",
+                "look_kaleido": 6,
+                "visual_offset_ms": -33,
+                "audio_gain_db": 6.0,
+                "audio_ignore_mute": false,
+                "follow_leader": true,
+                "selection": "shuffle"
+            },
+            "mixers": 0
+        }
+    ],
+    "groups": [],
+    "transitions": [],
+    "current_transition": "Cut",
+    "transition_duration": 300
+}
