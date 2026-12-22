@@ -11,6 +11,7 @@
 #include "Runtime.h"
 #include "TestHook.h"
 #include "VisualizerSource.h"
+#include "WebsocketVendor.h"
 #include "dock/ControllerDock.h"
 #include "milkdobs/core/Version.h"
 
@@ -31,6 +32,7 @@ bool obs_module_load(void) {
 }
 
 void obs_module_post_load(void) {
+  milkdobs::obs::startWebsocketVendor(); // obs-websocket takes vendors only now
   milkdobs::obs::startOscServer();
   milkdobs::obs::installTestHook();
 }
@@ -39,6 +41,7 @@ void obs_module_unload(void) {
   milkdobs::obs::uninstallTestHook();
   milkdobs::obs::destroyControllerDock();
   milkdobs::obs::stopOscServer();
+  milkdobs::obs::stopWebsocketVendor();
   milkdobs::obs::unregisterFrontendHotkeys();
   milkdobs::obs::Runtime::destroy(); // after every source is gone; projectM is unloaded with the last deck
   milkdobs::obs::freeEffects();

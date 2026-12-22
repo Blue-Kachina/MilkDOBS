@@ -15,6 +15,8 @@
 #include <thread>
 
 #include "Runtime.h"
+#include "milkdobs/core/EventPump.h"
+#include "milkdobs/core/OscFeedback.h"
 #include "milkdobs/core/OscInput.h"
 
 namespace milkdobs::obs {
@@ -26,6 +28,8 @@ constexpr double kMaxMessagesPerSecond = 500.0; // eight faders at 60 Hz; the re
 std::thread gThread;
 std::atomic<bool> gStop{false};
 SOCKET gSocket = INVALID_SOCKET;
+SOCKET gFeedbackSocket = INVALID_SOCKET;
+core::EventPump* gFeedback = nullptr;
 
 void listen() {
   std::array<std::byte, 8192 + 1> buffer{};
@@ -55,24 +59,86 @@ void listen() {
        static_cast<unsigned long long>(applied));
 }
 
-} // namespace
-
-void startOscServer() {
-  bool enabled = false;
+struct OscConfig {
+  bool listen = false;
   long long port = 9010;
+  bool feedback = false;
+  long long feedbackPort = 9011;
+};
+
+OscConfig readConfig() {
+  OscConfig out;
   if (char* path = obs_module_config_path("controller.json")) {
     if (obs_data_t* config = os_file_exists(path) ? obs_data_create_from_json_file(path) : nullptr) {
-      obs_data_set_default_int(config, "osc_port", port);
-      enabled = obs_data_get_bool(config, "osc_enabled");
-      port = obs_data_get_int(config, "osc_port");
+      obs_data_set_default_int(config, "osc_port", out.port);
+      obs_data_set_default_int(config, "osc_feedback_port", out.feedbackPort);
+      out.listen = obs_data_get_bool(config, "osc_enabled");
+      out.port = obs_data_get_int(config, "osc_port");
+      out.feedback = obs_data_get_bool(config, "osc_feedback");
+      out.feedbackPort = obs_data_get_int(config, "osc_feedback_port");
       obs_data_release(config);
     }
     bfree(path);
   }
-  if (!enabled) {
+  return out;
+}
+
+bool portAllowed(long long port) { return port >= 1024 && port <= 65535; }
+
+sockaddr_in loopback(long long port) {
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(static_cast<u_short>(port));
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  return address;
+}
+
+/// Feedback (docs/07 "OSC"): bus events as datagrams to 127.0.0.1, from a thread of their own.
+void startFeedback(long long port) {
+  WSADATA wsa;
+  if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+    blog(LOG_WARNING, "[milkdobs] OSC feedback is off: no Winsock");
     return;
   }
-  if (port < 1024 || port > 65535) {
+  gFeedbackSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (gFeedbackSocket == INVALID_SOCKET) {
+    blog(LOG_WARNING, "[milkdobs] OSC feedback is off: no socket (error %d)", WSAGetLastError());
+    WSACleanup();
+    return;
+  }
+  gFeedback = new core::EventPump();
+  gFeedback->start(
+      Runtime::instance().bus(),
+      [](const core::Event& event) { // under the bus lock: only the three kinds that are sent
+        return std::holds_alternative<core::BeatEvent>(event.payload) ||
+               std::holds_alternative<core::PresetChanged>(event.payload) ||
+               std::holds_alternative<core::CueState>(event.payload);
+      },
+      [to = loopback(port)](const core::Event& event) {
+        if (const auto message = core::oscFeedback(event, Runtime::instance().bus().strips())) {
+          const auto packet = core::encodeOscMessage(*message);
+          // Nobody listening is normal: a lost datagram is not an error.
+          (void)sendto(gFeedbackSocket, reinterpret_cast<const char*>(packet.data()), static_cast<int>(packet.size()), 0,
+                       reinterpret_cast<const sockaddr*>(&to), sizeof(to));
+        }
+      });
+  blog(LOG_INFO, "[milkdobs] OSC feedback to 127.0.0.1:%lld", port);
+}
+
+void stopFeedback() {
+  if (gFeedback == nullptr) {
+    return;
+  }
+  gFeedback->stop();
+  delete gFeedback;
+  gFeedback = nullptr;
+  closesocket(gFeedbackSocket);
+  gFeedbackSocket = INVALID_SOCKET;
+  WSACleanup();
+}
+
+void startListener(long long port) {
+  if (!portAllowed(port)) {
     blog(LOG_WARNING, "[milkdobs] OSC is off: port %lld is not within 1024-65535", port);
     return;
   }
@@ -82,10 +148,7 @@ void startOscServer() {
     return;
   }
   gSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-  sockaddr_in address{};
-  address.sin_family = AF_INET;
-  address.sin_port = htons(static_cast<u_short>(port));
-  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  const sockaddr_in address = loopback(port);
   const BOOL exclusive = TRUE; // another program must not take the port over silently
   const DWORD timeoutMs = 200;
   if (gSocket == INVALID_SOCKET ||
@@ -105,7 +168,26 @@ void startOscServer() {
   blog(LOG_INFO, "[milkdobs] OSC listening on 127.0.0.1:%lld", port);
 }
 
+} // namespace
+
+void startOscServer() {
+  const OscConfig config = readConfig();
+  if (config.listen) {
+    startListener(config.port);
+  }
+  if (!config.feedback) {
+    return;
+  }
+  if (!portAllowed(config.feedbackPort) || (config.listen && config.feedbackPort == config.port)) {
+    blog(LOG_WARNING, "[milkdobs] OSC feedback is off: port %lld is not within 1024-65535 or is the listening port",
+         config.feedbackPort);
+    return;
+  }
+  startFeedback(config.feedbackPort);
+}
+
 void stopOscServer() {
+  stopFeedback();
   if (!gThread.joinable()) {
     return;
   }

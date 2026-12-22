@@ -1,0 +1,6 @@
+# T40 and T41 over obs-websocket (docs/11): ws-client.py run starts OBS with this and drives it from outside.
+# This script only keeps OBS up long enough, then quits it.
+wait_live 90000
+wait 150000
+stats
+quit
