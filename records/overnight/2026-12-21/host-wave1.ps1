@@ -179,4 +179,25 @@ Test 't20' {
   Run t20-storm.txt t20 @{ExtraEnv = @{MILKDOBS_TEST_SEED = '20261221' }; TimeoutSeconds = 1700 }
   Judge t20 @("$h\summarize-t20.py", (Log t20))
 }
+# Wave 3 tests: -Only rack,lib,tex,dockstorm,m4,t24,t25,t25w,t50,t40,t20 (run into a new -Out folder)
+Test 'rack' {
+  New-Item -ItemType Directory -Force "$Out\rack-shots" | Out-Null
+  $m = @{SecondWav = $click; ExtraEnv = @{MILKDOBS_TEST_SHOTS = "$Out\rack-shots" } }
+  Run m6-rack.txt rack $m
+  Run m6-rack-reopen.txt rackr ($m + @{KeepCollection = $true })
+  Run m6-dock.txt dock $m
+  foreach ($n in 'rack', 'rackr', 'dock') { Grep $n 'test: dock .*FAILED|OBS Stats|memory leaks|displays=|cue_previews' 8 }
+}
+Test 'lib' {
+  New-Item -ItemType Directory -Force "$Out\lib-shots" | Out-Null
+  Run m6-library.txt lib @{ExtraEnv = @{MILKDOBS_TEST_SHOTS = "$Out\lib-shots" } }
+  Grep lib 'test: library .*FAILED|scanned \d+ presets|library: cue|memory leaks' 12
+}
+Test 'tex' {
+  $tex = @{texture_source_uuid = '6d696c6b-646f-4273-8d75-736963000001' }
+  Run m6-texture.txt tex @{Presets = "$h\presets\texture-input"; Wav = $clap; Settings = $tex }
+  Run m6-texture.txt texu @{Presets = "$h\presets\steady"; Wav = $clap; Settings = $tex }
+  foreach ($n in 'tex', 'texu') { Grep $n 'preset texture from|tex_in=|Saved screenshot' 8 }
+}
+Test 'm4' { Run m4-smoke.txt m4; Grep m4 'error|failed|memory leaks' 8 }
 Note "== done $(Get-Date -Format HH:mm:ss)"
