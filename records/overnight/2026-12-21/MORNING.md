@@ -2,7 +2,7 @@
 
 All waves of [the plan](PLAN.md) that could run did. Everything is on `overnight/main`, local only, nothing pushed. `main` holds only the baseline `0b629e2`.
 
-**Soak (T80): running since about 02:16, due about 04:20.** See the end of this file.
+**The 2-hour soak (T80) FAILED.** See "Failed".
 
 ## Works, and was seen working in the portable OBS 33.0.3
 
@@ -20,6 +20,7 @@ ctest 470/470 Release on the final merged tree. Debug was not run on the final m
 
 | What | Figures | Your call |
 |---|---|---|
+| **T80 soak, 2 h, 3 sources, auto hybrid + shuffle** | 674 repeats after minute 10 (T20 rule would still count 334); private memory 2047 -> 2169 MB (worst +8 %, limit 2 %); video memory 615 -> 617 MB (worst +2.9 %); handles flat, lagged 0, 0 errors, clean exit | One Opus diagnosis and fix attempt started after it (see STATE.md). No earlier soak to compare with. |
 | **T21 zero-copy** | `video_render` p99 222-1058 us, limit 100; 4 counted repeats | Raise the budget, or drop the keyed mutex. Readback stays the default (D33). |
 | `video_render` budget on readback | p99 2.2-3.2 ms with three sources, limit 1 ms | Older than tonight; not changed. |
 
@@ -53,4 +54,4 @@ Found and fixed: the cued preset was lost after a restart (D31). T40 failed once
 
 ## Resume point
 
-`STATE.md`. After the soak: add its result here and to `records/progress.md`. Then: wire the cue preview, decide T21, try the dock by hand.
+`STATE.md`. Then: wire the cue preview, decide T21, try the dock by hand.

@@ -1,7 +1,7 @@
 # Overnight state (only the orchestrator writes here)
 
-**Now:** all waves done; T80 soak running since ~02:16 (`host-wave1.ps1 -Only t80`, results in hosts/night-runs/soak/results.txt)
-**Next action:** when the soak ends, add its result to MORNING.md, progress.md and here, then commit. Nothing else is planned.
+**Now:** T80 soak FAILED; one Opus fix attempt running (branch overnight/fix-soak, status/fix-soak.md)
+**Next action:** review the branch before merging; run its short reproduction; full soak again only if that is clean
 **Gates:** M2 exit on record: by waiver only (D30), not by its test · T20 in OBS: PASS with slack 1 (the default, D29), `s7c-t20-slack1`, 0 counted; not met without slack (3) · Dock gate: **open** (T20 0, T10, T11, T65 done in sessions 6-7)
 
 **Preflight:** no other session or OBS/bench process was working. Git created; baseline `0b629e2` on `main`; work on `overnight/main`. `build.ps1` unchanged, baseline ctest 381/381 Release.
@@ -41,7 +41,7 @@
 | T25 zero_copy, beta1 smoke | t25-colour, m3-smoke | PASS (path used in T25 unconfirmed) |
 | Package load | quit-only | not tested (module not found by env paths) |
 | Final build: T20 full, T24, T25, T40, T41, T50, T51, dock tests | w3/results.txt | PASS (T20: 503 takes, 0 counted) |
-| T80 soak | t80-soak.txt | running |
+| T80 soak | soak/results.txt | FAIL: 674 repeats after min 10, private +8 %, vram +2.9 % |
 | T40 | ws-client.py | PASS after fix-w1 (merged `6209134`); first run failed on event order |
 | T50, T52 | t50-save3/reopen3, t52-load | PASS after fix-w1; first T50 run lost the cue |
 
