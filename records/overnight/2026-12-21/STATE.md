@@ -1,7 +1,7 @@
 # Overnight state (only the orchestrator writes here)
 
-**Now:** wave 1 merged; its host tests running (host-wave1.ps1, results in hosts/night-runs/w1/results.txt, ~35 min)
-**Next action:** read results.txt, record figures, add the progress.md session entry, commit; then wave 2 (start no worker while host tests run)
+**Now:** wave 1 host tests done; one Opus fix agent on T50 and T40 (branch overnight/fix-w1, status/fix-w1.md)
+**Next action:** merge overnight/fix-w1, build, stage, rerun `host-wave1.ps1 -Only t40,t50`, progress.md session entry, commit; then wave 2
 **Gates:** M2 exit on record: by waiver only (D30), not by its test · T20 in OBS: PASS with slack 1 (the default, D29), `s7c-t20-slack1`, 0 counted; not met without slack (3) · Dock gate: **open** (T20 0, T10, T11, T65 done in sessions 6-7)
 
 **Preflight:** no other session or OBS/bench process was working. Git created; baseline `0b629e2` on `main`; work on `overnight/main`. `build.ps1` unchanged, baseline ctest 381/381 Release.
@@ -20,6 +20,17 @@
 
 | Host test | Command and log | Result |
 |---|---|---|
+| T10, T11, T51, T52, T65, T41, T42 | host-wave1.ps1, results-run1.txt | PASS (T42: repeats 0 through a 100k-message flood) |
+| T37/leader checks | m5-master, m5-leader | hold 1>2>0, panic leaves hold=2, error_frames=0 |
+| T14 10 min | t14-auto.txt | PASS, 38 takes, all 8 bars |
+| T21 readback, 3 sources | t21-three/baseline | informational PASS; counted repeats 0; video_render p99 2.2-3.2 ms (over the 1 ms budget); lagged 0 |
+| Dock storm, 25 takes | m6-dock-storm.txt | 0 counted (20 CPU-heavy, all after one take), lagged 0 |
+| T34 levels and pixels | results.txt | match the table; 204,175,0,204,185,158,185 |
+| Look targets after size change | m5-look-targets.txt | no "could not" line, clean exit; pictures not inspected by eye |
+| T15, offset 100 and 0 | t15-clap.txt | PASS both; sync offset NOT applied to capture timestamps |
+| T25 Path R | t25-colour.txt | mean dE 0.00, orientation right |
+| T40 | ws-client.py | FAIL 1 check: hotkey vs websocket event order |
+| T50 | t50-save3/reopen3 | FAIL: preset_cue not restored |
 
 **After the merges:** `7829ad4` connects GetMaster's leader beat and fixes the T50 judge (review notes). Staged into hosts/obs-33.0.3-m3.
 

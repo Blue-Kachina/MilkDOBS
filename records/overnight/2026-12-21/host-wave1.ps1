@@ -19,7 +19,8 @@ if (-not (Test-Path $tone)) { & $ff -v error -y -f lavfi -i 'sine=frequency=997:
 
 function Note([string]$text) { $text | Tee-Object -FilePath $results -Append | Write-Host }
 function Run($script, $name, [hashtable]$more = @{}) {
-  $a = @{ Obs = $obs; Script = "$h\$script"; Presets = $pack; Wav = $click; Out = "$Out\$name" } + $more
+  $a = @{ Obs = $obs; Script = "$h\$script"; Presets = $pack; Wav = $click; Out = "$Out\$name" }
+  foreach ($k in $more.Keys) { $a[$k] = $more[$k] } # an entry in $more replaces the default
   New-Item -ItemType Directory -Force "$Out\$name" | Out-Null
   $r = & "$h\run-portable.ps1" @a
   Note ("  run {0}: clean={1} exit={2} {3}s log={4}" -f $name, $r.exited_cleanly, $r.exit_code, $r.seconds, $r.log)
