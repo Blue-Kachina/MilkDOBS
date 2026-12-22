@@ -90,8 +90,8 @@ The transition curves (crossfade, additive bloom, luma wipe, zoom-through and RG
   - the per-frame `glFinish` in MilkDAWp2 is removed;
   - a texture of fixed size is uploaded with `GS_DYNAMIC`, with no allocation per frame.
 - **Zero-copy on Windows:**
-  - deck textures are registered once through `wglDXRegisterObjectNV` onto D3D11 shared textures, which OBS opens with `gs_texture_open_nt_shared` [O7, G2];
-  - lock and unlock happen around each frame on the deck thread only;
+  - the deck blits into private D3D11 textures registered once through `wglDXRegisterObjectNV`, and copies a finished frame into a shared texture that OBS made (`GS_SHARED_KM_TEX`) [O7, G2]; [09](09-render-build.md) Path W has the details;
+  - the interop lock and unlock happen around each frame on the deck thread only;
   - OBS's side reads with the keyed mutex (`gs_texture_acquire_sync` with a 0 ms timeout, otherwise the previous frame is reused).
 - **Resizing** builds the new targets on the deck thread *beside* the old ones. The switch happens at a frame boundary and the old ones are freed afterwards, so there is never an empty frame.
 
