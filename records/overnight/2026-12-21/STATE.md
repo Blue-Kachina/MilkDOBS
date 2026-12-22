@@ -10,6 +10,7 @@
 | Time | Wave | Packages | Run ID | Result | 5-hour / weekly |
 |---|---|---|---|---|---|
 | 23:08 | 0 | preflight | - | green | 16% (resets 02:40) / 34% |
+| 23:12 | 1 | m5-picture, m5-remote, host-tests | wf_ff90859c-5b0 (task wj449p71j) | running | 16% / 34% |
 
 | Package | State | Branch merged as |
 |---|---|---|
