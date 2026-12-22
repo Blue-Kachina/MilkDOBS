@@ -33,6 +33,7 @@
 #include "ObsSettings.h"
 #include "Runtime.h"
 #include "dock/ControllerDock.h"
+#include "dock/LibraryDock.h"
 #include "logic/AdapterLogic.h"
 
 namespace milkdobs::obs {
@@ -504,7 +505,11 @@ void run(std::string path) {
       changeCollection(step.text);
       break;
     case ScriptStep::Kind::Dock:
-      testControllerDock(step.verb, step.text);
+      if (step.text.starts_with("library.")) {
+        testLibraryDock(step.verb, step.text);
+      } else {
+        testControllerDock(step.verb, step.text);
+      }
       break;
     case ScriptStep::Kind::Hotkey:
       runHotkey(step.text);

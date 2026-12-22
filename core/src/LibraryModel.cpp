@@ -87,7 +87,7 @@ void LibraryModel::setPresets(std::vector<LibraryPreset> presets) {
     }
     Entry entry;
     entry.name = presetTitle(preset.id);
-    entry.folder = folderOf(preset.id);
+    entry.folder = preset.folder ? *preset.folder : folderOf(preset.id);
     entry.nameKey = lower(entry.name);
     entry.path = entry.folder.empty() ? entry.nameKey : lower(entry.folder) + "/" + entry.nameKey;
     entry.info = metadata_.get(preset.id);

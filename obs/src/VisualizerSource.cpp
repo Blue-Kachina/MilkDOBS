@@ -42,6 +42,7 @@
 #include "Runtime.h"
 #include "StatusImage.h"
 #include "TextureInput.h"
+#include "dock/LibraryDock.Store.h"
 #include "logic/AdapterLogic.h"
 #include "logic/DisplayLogic.h"
 #include "milkdobs/core/AudioRing.h"
@@ -1374,6 +1375,7 @@ void VisualizerSource::publishSnapshot(std::int64_t v) {
   {
     const std::lock_guard lock(infoMutex_);
     core::copySnapshotText(s.livePreset, core::presetTitle(liveId_));
+    s.liveRating = static_cast<std::uint8_t>(LibraryStore::instance().ratingOf(liveId_)); // keyed by file name
   }
   core::copySnapshotText(s.cuePreset, director_ ? core::presetTitle(director_->cuePreset()) : std::string{});
   s.status = static_cast<std::uint8_t>(shownStatus_);
@@ -1529,6 +1531,9 @@ void VisualizerSource::startInitial() {
       }
       blog(LOG_INFO, "[milkdobs] %s: LIVE preset %s", name_.c_str(), id.c_str());
       Runtime::instance().bus().report(core::PresetChanged{uuid_, id});
+      LibraryStore::instance().notePlayed(path);
+      const engine::LoadRecord load = deck.lastLoad();
+      LibraryStore::instance().notePrepared(path, static_cast<float>(static_cast<double>(load.endNs - load.startNs) / 1e6));
       return;
     }
     if (stopping()) {
@@ -1688,15 +1693,27 @@ void VisualizerSource::onAction(const core::DirectorAction& action) {
     queueSetting(action.text, action);
     break;
   case Kind::RateLive:
-  case Kind::TagLive:
-    blog(LOG_INFO, "[milkdobs] %s: ratings and tags arrive with the library (M6)", name_.c_str());
+  case Kind::TagLive: {
+    std::string live;
+    {
+      const std::lock_guard lock(infoMutex_);
+      live = liveId_;
+    }
+    if (action.kind == Kind::RateLive) {
+      LibraryStore::instance().rate(resolvePresetId(live), static_cast<int>(action.number));
+    } else {
+      LibraryStore::instance().tag(resolvePresetId(live), action.text, action.flag);
+    }
     break;
+  }
   }
 }
 
 void VisualizerSource::onEvent(core::EventPayload payload, core::Origin origin) {
   if (const auto* status = std::get_if<core::StatusEvent>(&payload)) {
     blog(LOG_INFO, "[milkdobs] %s: director %s: %s", name_.c_str(), status->status.c_str(), status->text.c_str());
+  } else if (const auto* changed = std::get_if<core::PresetChanged>(&payload)) {
+    LibraryStore::instance().notePlayed(resolvePresetId(changed->preset));
   } else if (const auto* armed = std::get_if<core::TakeArmed>(&payload)) {
     blog(LOG_INFO, "[milkdobs] %s: armed %s at %lld (%s)", name_.c_str(),
          std::string(core::quantizeName(armed->boundary.quantize)).c_str(), static_cast<long long>(armed->boundary.videoNs),
@@ -1839,7 +1856,9 @@ void VisualizerSource::stepDecks(std::int64_t v, std::int64_t interval) {
     // With a boundary this close, READY means "with frames in hand": otherwise the take slips one boundary (docs/04).
     cueReported_ = true;
     const engine::LoadRecord load = incoming.lastLoad();
-    director_->onCueReady(static_cast<float>(static_cast<double>(load.endNs - load.startNs) / 1e6));
+    const float loadMs = static_cast<float>(static_cast<double>(load.endNs - load.startNs) / 1e6);
+    LibraryStore::instance().notePrepared(slot.preset, loadMs);
+    director_->onCueReady(loadMs);
   }
   if (pending_.active && fresh) {
     commitTake(v, interval);

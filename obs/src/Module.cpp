@@ -13,6 +13,7 @@
 #include "VisualizerSource.h"
 #include "WebsocketVendor.h"
 #include "dock/ControllerDock.h"
+#include "dock/LibraryDock.h"
 #include "milkdobs/core/Version.h"
 
 OBS_DECLARE_MODULE()
@@ -27,6 +28,7 @@ bool obs_module_load(void) {
   milkdobs::obs::registerVisualizerSource();
   milkdobs::obs::registerFrontendHotkeys();
   milkdobs::obs::createControllerDock();
+  milkdobs::obs::createLibraryDock();
   blog(LOG_INFO, "[milkdobs] module loaded (version %s)", milkdobs::core::versionString());
   return true;
 }
@@ -40,6 +42,7 @@ void obs_module_post_load(void) {
 void obs_module_unload(void) {
   milkdobs::obs::uninstallTestHook();
   milkdobs::obs::destroyControllerDock();
+  milkdobs::obs::destroyLibraryDock();
   milkdobs::obs::stopOscServer();
   milkdobs::obs::stopWebsocketVendor();
   milkdobs::obs::unregisterFrontendHotkeys();

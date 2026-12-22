@@ -17,13 +17,16 @@ add_library(milkdobs_obs_logic STATIC
   src/logic/DisplayLogic.h
   src/logic/FollowDriver.h
   src/logic/FollowDriver.cpp
+  src/dock/LibraryDock.Store.h
+  src/dock/LibraryDock.Store.cpp
 )
 target_include_directories(milkdobs_obs_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(milkdobs_obs_logic PUBLIC milkdobs_core PRIVATE milkdobs_warnings)
 
 if(BUILD_TESTING)
   include(${PROJECT_SOURCE_DIR}/cmake/FetchCatch2.cmake)
-  add_executable(milkdobs_obs_tests tests/AdapterLogicTests.cpp tests/DisplayLogicTests.cpp tests/FollowDriverTests.cpp)
+  add_executable(milkdobs_obs_tests tests/AdapterLogicTests.cpp tests/DisplayLogicTests.cpp tests/FollowDriverTests.cpp
+                                    tests/LibraryStoreTests.cpp)
   milkdobs_test_no_crash_dialogs(milkdobs_obs_tests)
   target_link_libraries(milkdobs_obs_tests PRIVATE milkdobs_obs_logic milkdobs_core milkdobs_warnings
                                                    milkdobs_sanitizers Catch2::Catch2WithMain)
@@ -96,7 +99,9 @@ if(MILKDOBS_QT_DIR)
   target_link_libraries(milkdobs_dock_widgets PUBLIC milkdobs_core Qt6::Widgets PRIVATE milkdobs_warnings)
   set_target_properties(milkdobs_dock_widgets PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/ControllerDock.cpp
-                                  src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp)
+                                  src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp
+                                  src/dock/LibraryDock.h src/dock/LibraryDock.cpp
+                                  src/dock/LibraryDock.Widget.h src/dock/LibraryDock.Widget.cpp)
   target_link_libraries(milkdobs PRIVATE milkdobs_dock_widgets Qt6::Widgets)
 
   if(BUILD_TESTING)
@@ -115,10 +120,25 @@ if(MILKDOBS_QT_DIR)
     set_tests_properties(dock_widgets PROPERTIES
       ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:${MILKDOBS_QT_DIR}/bin;QT_QPA_PLATFORM_PLUGIN_PATH=set:${MILKDOBS_QT_DIR}/plugins/platforms")
+
+  # The library list, timed with a full pack. Qt's "minimal" platform: no window reaches the desktop.
+    add_executable(milkdobs_library_dock_tests tests/LibraryDockTests.cpp src/dock/LibraryDock.Widget.cpp)
+    milkdobs_test_no_crash_dialogs(milkdobs_library_dock_tests)
+    target_compile_definitions(milkdobs_library_dock_tests PRIVATE NOMINMAX)
+    target_link_libraries(milkdobs_library_dock_tests PRIVATE milkdobs_obs_logic milkdobs_core milkdobs_warnings
+                                                              milkdobs_sanitizers Catch2::Catch2 Qt6::Widgets)
+    add_test(NAME library_dock_timing COMMAND milkdobs_library_dock_tests)
+    get_target_property(_qt_core Qt6::Core LOCATION)
+    cmake_path(GET _qt_core PARENT_PATH _qt_bin)
+    set_tests_properties(library_dock_timing PROPERTIES
+      ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_bin}/../plugins/platforms"
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_qt_bin}"
+      RUN_SERIAL TRUE TIMEOUT 300)
   endif()
 else()
   message(STATUS "milkdobs docks: skipped (no MILKDOBS_QT_DIR)")
-  target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/NoDock.cpp)
+  target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/NoDock.cpp
+                                  src/dock/LibraryDock.h src/dock/LibraryDock.None.cpp)
 endif()
 target_compile_definitions(milkdobs PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(milkdobs PRIVATE milkdobs_obs_logic milkdobs_engine milkdobs_core OBS::libobs

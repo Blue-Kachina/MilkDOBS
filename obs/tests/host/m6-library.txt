@@ -1,0 +1,31 @@
+# M6 library dock: every step goes to the dock's own widgets, never to the desktop.
+# Needs MILKDOBS_TEST_SHOTS (folder for the pictures). One source. About 40 s.
+wait_live 90000
+dock press library.show
+wait 5000
+dock shot library.1-all
+dock set library.search geiss
+wait 500
+dock shot library.2-search
+dock press library.row3
+dock press library.cue
+wait 5000
+dock shot library.3-cued
+cmd take
+wait 4000
+dock set library.search
+dock set library.tab 3
+wait 1000
+dock shot library.4-recent
+dock set library.tab 0
+dock set library.sort prepare
+wait 500
+dock shot library.5-prepare-times
+cmd rate 4
+wait 1000
+dock set library.tab 2
+dock set library.sort rating
+wait 500
+dock shot library.6-rated
+stats
+quit
