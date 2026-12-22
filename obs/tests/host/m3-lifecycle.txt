@@ -1,0 +1,9 @@
+# T65 lifecycle part (functional, not a leak check): 200 private sources created and released at every stage of
+# their start-up (lifetimes spread over 0-1500 ms), then OBS is closed in the middle of a 1 s blend.
+wait_live 90000
+churn 200 1500
+stats
+cmd cue_next
+cmd take
+wait 400
+quit

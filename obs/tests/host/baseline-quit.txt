@@ -1,0 +1,3 @@
+# Baseline (no MilkDOBS source in the collection): run 20 s, close OBS through the test hook.
+wait 20000
+quit

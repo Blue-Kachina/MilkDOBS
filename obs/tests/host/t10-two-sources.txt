@@ -1,0 +1,18 @@
+# T10 (docs/11): run with -Wav click-128.wav -SecondWav tone-997.wav. Strip 1 hears the click track, strip 2 a steady
+# 997 Hz tone. Each must follow only its own input; then the inputs change (swap, mix:1, None).
+wait_live 90000
+wait 10000
+stats
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000002
+cmdat 2 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 1000
+stats
+wait 8000
+stats
+cmdat 1 set audio_source_uuid none
+cmdat 2 set audio_source_uuid mix:1
+wait 1000
+stats
+wait 8000
+stats
+quit

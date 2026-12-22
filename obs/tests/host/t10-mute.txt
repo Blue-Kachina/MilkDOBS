@@ -1,0 +1,19 @@
+# T10 (docs/11), mute and spectrum peak: run with -Wav click-128.wav -SecondWav tone-997.wav.
+# Expected: strip 2 peaks at 997 Hz, strip 1 does not. "Ignore mute" is on by default, so muting changes nothing; with it
+# off, a muted input goes silent (level 0, peak 0) within 1 s and comes back within 1 s of unmuting.
+wait_live 90000
+wait 6000
+stats
+audio mute Music|on
+audio mute Music2|on
+wait 1000
+stats
+cmdat 1 set audio_ignore_mute false
+cmdat 2 set audio_ignore_mute false
+wait 1000
+stats
+audio mute Music|off
+audio mute Music2|off
+wait 1000
+stats
+quit

@@ -1,0 +1,90 @@
+// SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// milkdobs_compose: draws a take (docs/04 section 4). `image` is the outgoing deck, `image_b` the incoming one.
+// Every weight comes from core::evaluateBlend(), so the curves live in one place (core/TransitionCurves.cpp).
+// Draw:  one take frame, or LIVE alone with w_from = 0 and w_live = 1. Textures are bound as sRGB: linear light.
+// Final: the last pass after the look effects. `level` scales colour, `opacity` alpha (premultiplied).
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform texture2d image_b;
+uniform float w_from = 0.0;
+uniform float w_live = 1.0;
+uniform float bloom = 0.0;
+uniform float wipe = -1.0;      // below 0: no luma wipe
+uniform float zoom_from = 1.0;
+uniform float zoom_live = 1.0;
+uniform float rgb_split = 0.0;
+uniform float level = 1.0;
+uniform float opacity = 1.0;
+
+sampler_state def_sampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertInOut {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertInOut VSDefault(VertInOut vert_in)
+{
+	VertInOut vert_out;
+	vert_out.pos = mul(float4(vert_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = vert_in.uv;
+	return vert_out;
+}
+
+float3 SampleFrom(float2 uv)
+{
+	float2 p = (uv - 0.5) / zoom_from + 0.5;
+	float2 d = float2(rgb_split, 0.0);
+	return float3(image.Sample(def_sampler, p + d).r, image.Sample(def_sampler, p).g, image.Sample(def_sampler, p - d).b);
+}
+
+float3 SampleLive(float2 uv)
+{
+	float2 p = (uv - 0.5) / zoom_live + 0.5;
+	float2 d = float2(rgb_split, 0.0);
+	return float3(image_b.Sample(def_sampler, p + d).r, image_b.Sample(def_sampler, p).g, image_b.Sample(def_sampler, p - d).b);
+}
+
+float4 PSTake(VertInOut vert_in) : TARGET
+{
+	float3 a = SampleFrom(vert_in.uv);
+	float3 b = SampleLive(vert_in.uv);
+	float3 rgb = a * w_from + b * w_live + float3(bloom, bloom, bloom);
+	if (wipe >= 0.0) {
+		// core::lumaWipeMask with softness 0.15: bright parts of the outgoing picture go last.
+		float luma = dot(a, float3(0.2126, 0.7152, 0.0722));
+		float m = saturate((wipe * 1.15 - luma) / 0.15);
+		rgb = lerp(a, b, m);
+	}
+	return float4(saturate(rgb) * level * opacity, opacity);
+}
+
+float4 PSLive(VertInOut vert_in) : TARGET
+{
+	return float4(image_b.Sample(def_sampler, vert_in.uv).rgb * level * opacity, opacity);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(vert_in);
+		pixel_shader  = PSTake(vert_in);
+	}
+}
+
+technique Final
+{
+	pass
+	{
+		vertex_shader = VSDefault(vert_in);
+		pixel_shader  = PSLive(vert_in);
+	}
+}

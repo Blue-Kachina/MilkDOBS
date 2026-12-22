@@ -1,0 +1,12 @@
+# M4 exit (docs/10): T20 with auto mode. The Director makes about 500 takes by itself, one every 2 s, all blends. Run with
+# -Settings @{auto_mode='timed';interval_seconds=2;jitter_pct=0;blend_seconds=1;selection='shuffle'}
+wait_live 90000
+record start
+wait 18000
+obsstats storm-begin
+wait 1006000
+obsstats storm-end
+wait 1500
+record stop
+wait 2000
+quit

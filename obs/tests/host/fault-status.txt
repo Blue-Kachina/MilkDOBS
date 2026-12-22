@@ -1,0 +1,9 @@
+# T60/T61/T62 (lifecycle part): the source must report its status, OBS must keep working and close cleanly.
+wait 10000
+stats
+screenshot
+cmd cue_next
+cmd take
+wait 2000
+stats
+quit

@@ -1,0 +1,8 @@
+# T14 (docs/11): auto mode "beat", 8 bars, over the 128 BPM click track for 10 minutes. Run it with
+#   -Wav <make-click-track.py output> -Settings @{ auto_mode='beat'; interval_bars=8; jitter_pct=0; quantize='bar' }
+# Then: python -I summarize-t14.py <log>
+wait_live 90000
+wait 600000
+stats
+wait 1000
+quit

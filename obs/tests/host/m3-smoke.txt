@@ -1,0 +1,21 @@
+# M3 functional smoke (not a timing run): the source starts, shows LIVE frames, takes cues through the
+# ControlBus (blend, cut, back, a short storm), and OBS closes cleanly.
+wait_live 90000
+wait 2000
+stats
+screenshot
+cmd cue_next
+cmd take
+wait 3000
+stats
+cmd cue_random
+cmd cut
+wait 2000
+cmd back
+wait 2000
+storm 20 1500
+wait 3000
+stats
+screenshot
+wait 2000
+quit

@@ -1,0 +1,2115 @@
+# T11/T64 (docs/11) under AddressSanitizer: the input is attached and detached 1,000 times while its callback runs, then
+# deleted and re-created 25 times. Made short on purpose: a missing input is looked for once a second.
+wait_live 90000
+wait 1000
+stats
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+cmdat 1 set audio_source_uuid none
+wait 15
+cmdat 1 set audio_source_uuid 6d696c6b-646f-4273-8d75-736963000001
+wait 15
+stats
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+audio remove Music
+wait 200
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 1200
+stats
+collection M3b
+wait 1000
+collection M3
+wait_live 90000
+wait 1000
+stats
+churn 20 1000
+quit

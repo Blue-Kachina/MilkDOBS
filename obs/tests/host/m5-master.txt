@@ -1,0 +1,44 @@
+# The master commands through real OBS hotkeys (docs/11 T37, T38). Run with -SecondWav, so there are two strips.
+# Read the "test: master" lines: hold goes 1 -> 2 -> 0, never 1 -> 1; panic leaves hold=2.
+wait_live 90000
+wait 4000
+stats
+hotkey milkdobs.strip2.hold
+wait 500
+stats
+hotkey milkdobs.global.hold_all
+wait 500
+stats
+hotkey milkdobs.global.hold_all
+wait 500
+stats
+hotkey milkdobs.strip1.shuffle
+wait 1000
+stats
+hotkey milkdobs.global.shuffle_all
+wait 1000
+stats
+hotkey milkdobs.global.shuffle_all
+wait 1000
+stats
+hotkey milkdobs.global.blackout_all
+wait 500
+stats
+hotkey milkdobs.global.blackout_all
+wait 500
+stats
+hotkey milkdobs.global.next_all
+wait 4000
+cmd master_reach program
+hotkey milkdobs.global.next_all
+wait 4000
+stats
+hotkey milkdobs.global.panic
+wait 500
+stats
+cmd set_leader 6d696c6b-646f-4273-8d76-697a00000001
+cmd tempo_scale 0.5
+wait 1000
+stats
+wait 500
+quit

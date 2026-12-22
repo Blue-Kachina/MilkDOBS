@@ -1,0 +1,70 @@
+# M4 functional smoke (not a timing run): the Director drives the source. Looks, curves, quantized takes, back,
+# hold and blackout through the ControlBus, with a screenshot after each visible change.
+wait_live 90000
+wait 6000
+stats
+screenshot
+cmd set look_mirror quad
+wait 1000
+screenshot
+cmd set look_mirror off
+cmd set look_kaleido 6
+wait 1000
+screenshot
+cmd set look_kaleido 0
+cmd set look_trails 0.8
+cmd set look_glow 0.7
+wait 1500
+screenshot
+cmd set look_trails 0
+cmd set look_glow 0
+cmd set look_hue 120
+wait 1000
+screenshot
+cmd set look_hue 0
+# quantized takes, one for each curve; the screenshot lands inside a 4 s blend
+cmd set quantize bar
+cmd set blend_seconds 4
+cmd set blend_beats 8
+cmd set blend_curve luma_wipe
+wait 500
+cmd cue_next
+cmd take
+wait 4500
+screenshot
+wait 4000
+cmd set blend_curve zoom_through
+wait 500
+cmd cue_next
+cmd take
+wait 4500
+screenshot
+wait 4000
+cmd set blend_curve rgb_split
+wait 500
+cmd cue_next
+cmd take
+wait 4500
+screenshot
+wait 4000
+# the blackout fades over the blend time: 8 beats = 3.75 s
+cmd back
+wait 3000
+stats
+cmd blackout
+wait 4500
+screenshot
+cmd blackout
+wait 4500
+screenshot
+# auto: timed, every 3 s
+cmd set quantize beat
+cmd set take_style cut
+cmd set interval_seconds 3
+cmd set auto_mode timed
+wait 16000
+cmd hold
+wait 5000
+stats
+wait 1000
+quit

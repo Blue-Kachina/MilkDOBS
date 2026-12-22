@@ -1,0 +1,5 @@
+# T50, second half: run with -KeepCollection after t50-save.txt. Same LIVE preset, reach, crossfader, groups, leader, slots.
+wait_live 90000
+wait 2000
+stats
+quit

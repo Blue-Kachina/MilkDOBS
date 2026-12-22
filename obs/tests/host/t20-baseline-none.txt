@@ -1,0 +1,13 @@
+# T20 baseline: OBS alone (run-portable.ps1 -NoVisualizer). Same recording, same timeline, no MilkDOBS source.
+wait 8000
+record start
+wait 5000
+wait 13000
+obsstats storm-begin
+wait 1000000
+wait 3000
+obsstats storm-end
+wait 1500
+record stop
+wait 2000
+quit

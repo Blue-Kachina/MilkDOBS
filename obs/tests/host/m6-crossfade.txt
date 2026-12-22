@@ -1,0 +1,25 @@
+# D27: the crossfader multiplies the picture of a source on side A, and leaves its Fade alone. One source, a steady
+# bright preset folder, screenshots at 0, 0.5 and 1 then with no side.
+# Expected grey for the 0.8 preset: 204, 175 (0.71 in linear light, as Fade works), 0, 204.
+wait_live 90000
+dock show
+wait 500
+cmdat 1 group a
+dock set master.crossfade 0
+wait 1500
+screenshot
+wait 1500
+dock set master.crossfade 0.5
+wait 1500
+screenshot
+wait 1500
+dock set master.crossfade 1
+wait 1500
+screenshot
+dock shot crossfade-1
+wait 1500
+cmdat 1 group none
+wait 1500
+screenshot
+wait 1500
+quit

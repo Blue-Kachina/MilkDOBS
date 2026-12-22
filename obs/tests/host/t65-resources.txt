@@ -1,0 +1,16 @@
+# T65 (docs/11): 200 sources destroyed at every stage of start-up, with this process's resources before and after. The
+# first churn is a warm-up: what the driver, projectM and OBS cache once is not a leak. The two halves of the 200 must
+# not keep growing. OBS then closes in the middle of a 1 s blend.
+wait_live 90000
+wait 3000
+resources start
+churn 30 1000
+resources warm
+churn 100 1000
+resources half
+churn 100 1000
+resources full
+cmd cue_next
+cmd take
+wait 400
+quit

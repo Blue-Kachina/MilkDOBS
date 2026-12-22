@@ -1,0 +1,18 @@
+# T11 (docs/11), scene collections: switch away and back twice, then quit. Then run t50-reopen.txt with -KeepCollection:
+# that is the restart half. Expected: no strip while M3b is current, and afterwards the same source, bound to its input.
+wait_live 90000
+wait 3000
+stats
+collection M3b
+wait 3000
+stats
+collection M3
+wait_live 90000
+wait 3000
+stats
+collection M3b
+collection M3
+wait_live 90000
+wait 3000
+stats
+quit

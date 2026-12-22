@@ -1,0 +1,15 @@
+# T20 baseline: the same script with the MilkDOBS scene item hidden (run-portable.ps1 -HideVisualizer). Nothing is
+# shown, so wait_live is replaced by a fixed wait; the commands are still sent, so the work on the worker is similar.
+wait 8000
+record start
+wait 5000
+storm 5 2000 alternate
+wait 3000
+obsstats storm-begin
+storm 503 2000 alternate
+wait 3000
+obsstats storm-end
+wait 1500
+record stop
+wait 2000
+quit

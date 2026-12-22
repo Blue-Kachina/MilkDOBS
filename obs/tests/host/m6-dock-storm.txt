@@ -1,0 +1,14 @@
+# A short storm with the controller dock open: 25 takes, about 70 s (user, 21 Dec 2026: full T20 only for releases or render changes).
+wait_live 90000
+dock show
+wait 3000
+record start
+wait 2000
+obsstats storm-begin
+storm 25 2000 alternate
+wait 1500
+obsstats storm-end
+record stop
+wait 1500
+stats
+quit

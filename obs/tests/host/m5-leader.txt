@@ -1,0 +1,32 @@
+# The clock leader and tap (docs/08). Run with -SecondWav and quantize=beat. Strip 1 hears 128 BPM; strip 2 hears a tone.
+# Strip 2 follows: its takes must land on strip 1's beats, and later on the tapped ones (120 BPM), with error_frames=0.
+wait_live 90000
+wait 6000
+cmdat 2 set follow_leader true
+cmd set_leader 6d696c6b-646f-4273-8d76-697a00000001
+wait 1000
+cmdat 1 cue_next
+cmdat 1 take
+cmdat 2 cue_next
+cmdat 2 take
+wait 3000
+cmd set_leader tap
+hotkey milkdobs.global.tap
+wait 500
+hotkey milkdobs.global.tap
+wait 500
+hotkey milkdobs.global.tap
+wait 500
+hotkey milkdobs.global.tap
+wait 300
+cmdat 2 cue_next
+cmdat 2 take
+wait 3000
+cmdat 1 tap
+wait 400
+cmdat 1 tap
+wait 400
+cmdat 1 tap
+wait 300
+stats
+quit

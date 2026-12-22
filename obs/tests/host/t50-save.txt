@@ -1,0 +1,16 @@
+# T50, first half: change things, then close OBS, which saves the scene collection. Run with -SecondWav.
+wait_live 90000
+wait 2000
+cmdat 1 group a
+cmdat 2 group b
+cmd crossfade 0.25
+cmd master_reach program
+cmd set_leader 6d696c6b-646f-4273-8d76-697a00000002
+cmdat 1 set macro_1 0.7
+cmdat 1 set look_hue 90
+cmdat 2 set quantize 4bars
+cmdat 1 cue_next
+cmdat 1 take
+wait 3000
+stats
+quit

@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: 2026 The MilkDAWp contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported from MilkDAWp2 core/include/milkdawp/core/Version.h@9941b15
+
+#pragma once
+
+namespace milkdobs::core {
+
+/// The milkdawp_core semantic version. Tracks the top-level project version
+/// (see the top-level CMakeLists.txt project() call), not any shell's.
+struct Version {
+  int major;
+  int minor;
+  int patch;
+};
+
+[[nodiscard]] Version version() noexcept;
+
+/// "major.minor.patch", plus a pre-release suffix on a pre-release build
+/// ("1.0.0-beta.1"; MILKDOBS_VERSION_LABEL in the top-level CMakeLists.txt).
+[[nodiscard]] const char* versionString() noexcept;
+
+} // namespace milkdobs::core

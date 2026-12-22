@@ -1,0 +1,16 @@
+# T11 (docs/11): the audio input is renamed, deleted and re-created under the visualizer. Edit the path if needed.
+# Expected: a rename changes nothing (bound by UUID); a delete gives AudioSourceMissing and the picture goes on; a new
+# source with the saved name is found within a second and stays attached (one "audio from" line, not one a second).
+wait_live 90000
+wait 5000
+stats
+audio rename Music|Renamed
+wait 2500
+stats
+audio remove Renamed
+wait 3000
+stats
+audio create Music|D:/Dev/Hobby/MilkDOBS/hosts/m3-runs/click-128.wav
+wait 8000
+stats
+quit

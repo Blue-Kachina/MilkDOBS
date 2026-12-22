@@ -1,0 +1,13 @@
+# T42 in OBS, with send-osc.py started once LIVE shows. Repeats before and after the flood must match.
+wait_live 90000
+wait 1000
+stats
+wait 5000
+stats
+wait 4000
+stats
+wait 12000
+stats
+wait 3000
+stats
+quit

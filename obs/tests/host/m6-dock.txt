@@ -1,0 +1,61 @@
+# M6, first slice of the controller dock: every press goes to the dock's own button, never to the desktop.
+# Needs MILKDOBS_TEST_SHOTS (folder for the pictures) and a second source (-SecondWav). About 45 s.
+wait_live 90000
+dock show
+wait 2000
+dock shot 1-start
+dock press strip1.more
+dock press strip1.next
+wait 400
+dock shot 2-next
+wait 4000
+dock press strip2.hold
+wait 500
+dock shot 3-mixed-hold
+dock press master.hold
+wait 500
+dock shot 4-hold-all
+stats
+dock press master.hold
+dock set strip1.fade 0.5
+dock set strip1.macro1 0.75
+dock press master.quantize.beat
+wait 1000
+dock shot 5-fade-macro-quantize
+stats
+dock set strip1.fade 1
+cmdat 1 group a
+cmdat 2 group b
+dock set master.crossfade 1
+wait 1000
+dock shot 6-crossfade-b
+dock press strip2.more
+wait 300
+dock shot 6b-row2
+screenshot
+wait 1500
+dock set master.crossfade 0
+dock press master.tap
+wait 500
+dock shot 7-tap-no-leader
+dock press master.next
+wait 100
+wait 4000
+dock press master.blackout
+wait 2500
+dock shot 8-blackout
+dock press master.panic
+wait 500
+stats
+obsstats end
+# the rows go and come back with the scene collection
+collection M3b
+wait 2500
+dock shot 9-empty
+collection M3
+wait_live 90000
+wait 1000
+dock press strip1.more
+wait 300
+dock shot 10-back
+quit

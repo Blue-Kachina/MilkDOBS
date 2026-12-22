@@ -1,0 +1,5 @@
+# Start, show LIVE frames, close OBS through the test hook.
+wait_live 90000
+wait 20000
+stats
+quit

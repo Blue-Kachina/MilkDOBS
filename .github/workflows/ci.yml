@@ -1,0 +1,23 @@
+# Written in the M1 session; NOT YET RUN (no GitHub remote was used). See records/progress.md.
+# Builds the portable core and runs the CTest suite on every push and pull request.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows-core:
+    runs-on: windows-2022
+    strategy:
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build
+        run: cmake --build build --config ${{ matrix.config }}
+      - name: Test
+        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
+      # mdo-probe needs a GPU and the patched projectM DLL; it runs on the reference machine, not here.

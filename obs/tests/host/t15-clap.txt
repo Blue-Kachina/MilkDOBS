@@ -1,0 +1,12 @@
+# T15 (docs/11): the flash preset against a reference that flashes on each click (make-clap-reference in summarize-t15.py).
+# The first part runs with visual_offset_ms 0, the second with the two frames of readback latency taken out.
+wait_live 90000
+wait 8000
+record start
+wait 20000
+cmd set visual_offset_ms -33
+wait 25000
+screenshot
+record stop
+wait 1500
+quit

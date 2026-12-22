@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Shader maths ported from MilkDAWp2 engine/src/EffectsChain.cpp@9941b15 (GLSL there; docs/03).
+//
+// milkdobs_look: the look_* controls (docs/05 "Look"), drawn after the take. Everything here works on the encoded
+// (display) values, like the original, so a look carries over: textures are bound without sRGB decoding.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform texture2d second;
+uniform float2 size;
+uniform float hue = 0.0;        // radians
+uniform float saturation = 1.0;
+uniform float brightness = 1.0;
+uniform float zoom = 1.0;       // a scale, 2^look_zoom
+uniform float angle = 0.0;
+uniform float pixelate = 1.0;   // block size in pixels
+uniform float rgb_split = 0.0;
+uniform float mirror = 0.0;     // core::MirrorMode
+uniform float segments = 0.0;
+uniform float2 step_uv;
+uniform float amount = 0.0;
+
+sampler_state mirror_sampler {
+	Filter   = Linear;
+	AddressU = Mirror;
+	AddressV = Mirror;
+};
+sampler_state clamp_sampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertInOut {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertInOut VSDefault(VertInOut vert_in)
+{
+	VertInOut vert_out;
+	vert_out.pos = mul(float4(vert_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = vert_in.uv;
+	return vert_out;
+}
+
+// Colour and geometry in one pass. The original works with y up; the picture here has y down, hence the two flips.
+float4 PSMain(VertInOut vert_in) : TARGET
+{
+	float2 uv = vert_in.uv;
+	if (pixelate > 1.0)
+		uv = (floor(uv * size / pixelate) + 0.5) * pixelate / size;
+	float aspect = size.x / size.y;
+	float2 p = float2((uv.x - 0.5) * aspect, 0.5 - uv.y);
+	if (mirror == 1.0 || mirror == 3.0)
+		p.x = -abs(p.x);
+	if (mirror == 2.0 || mirror == 3.0)
+		p.y = abs(p.y);
+	if (segments > 0.0) {
+		float seg = 6.28318530718 / segments;
+		float r = length(p);
+		float a = r > 0.000001 ? atan2(p.y, p.x) : 0.0;
+		a = a - seg * floor(a / seg);
+		if (a > seg * 0.5)
+			a = seg - a;
+		p = r * float2(cos(a), sin(a));
+	}
+	float s = sin(angle);
+	float c = cos(angle);
+	p = float2(c * p.x - s * p.y, s * p.x + c * p.y) / zoom;
+	uv = float2(p.x / aspect + 0.5, 0.5 - p.y);
+	float2 d = float2(rgb_split, 0.0);
+	float3 col = float3(image.Sample(mirror_sampler, uv + d).r, image.Sample(mirror_sampler, uv).g,
+	                    image.Sample(mirror_sampler, uv - d).b);
+	col *= brightness;
+	float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
+	col = lerp(float3(luma, luma, luma), col, saturation);
+	float3 k = float3(0.57735026919, 0.57735026919, 0.57735026919);
+	float ch = cos(hue);
+	float sh = sin(hue);
+	col = col * ch + cross(k, col) * sh + k * dot(k, col) * (1.0 - ch);
+	return float4(saturate(col), 1.0);
+}
+
+// One direction of a separable Gaussian: 9 taps `step_uv` apart (sigma 2 taps).
+float4 PSBlur(VertInOut vert_in) : TARGET
+{
+	float2 uv = vert_in.uv;
+	float3 sum = image.Sample(clamp_sampler, uv).rgb * 0.2042;
+	sum += (image.Sample(clamp_sampler, uv + step_uv).rgb + image.Sample(clamp_sampler, uv - step_uv).rgb) * 0.1802;
+	sum += (image.Sample(clamp_sampler, uv + step_uv * 2.0).rgb + image.Sample(clamp_sampler, uv - step_uv * 2.0).rgb) * 0.1238;
+	sum += (image.Sample(clamp_sampler, uv + step_uv * 3.0).rgb + image.Sample(clamp_sampler, uv - step_uv * 3.0).rgb) * 0.0663;
+	sum += (image.Sample(clamp_sampler, uv + step_uv * 4.0).rgb + image.Sample(clamp_sampler, uv - step_uv * 4.0).rgb) * 0.0276;
+	return float4(sum, 1.0);
+}
+
+// Glow's input: the bright parts only, averaged down to quarter size. `step_uv` is one source texel.
+float4 PSBright(VertInOut vert_in) : TARGET
+{
+	float2 uv = vert_in.uv;
+	float3 c = (image.Sample(clamp_sampler, uv + float2(-step_uv.x, -step_uv.y)).rgb +
+	            image.Sample(clamp_sampler, uv + float2(step_uv.x, -step_uv.y)).rgb +
+	            image.Sample(clamp_sampler, uv + float2(-step_uv.x, step_uv.y)).rgb +
+	            image.Sample(clamp_sampler, uv + float2(step_uv.x, step_uv.y)).rgb) * 0.25;
+	float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+	return float4(c * smoothstep(0.4, 0.9, luma), 1.0);
+}
+
+float4 PSGlow(VertInOut vert_in) : TARGET
+{
+	return float4(saturate(image.Sample(clamp_sampler, vert_in.uv).rgb + second.Sample(clamp_sampler, vert_in.uv).rgb * amount), 1.0);
+}
+
+float4 PSTrails(VertInOut vert_in) : TARGET
+{
+	return float4(max(image.Sample(clamp_sampler, vert_in.uv).rgb, second.Sample(clamp_sampler, vert_in.uv).rgb * amount), 1.0);
+}
+
+technique Main   { pass { vertex_shader = VSDefault(vert_in); pixel_shader = PSMain(vert_in); } }
+technique Blur   { pass { vertex_shader = VSDefault(vert_in); pixel_shader = PSBlur(vert_in); } }
+technique Bright { pass { vertex_shader = VSDefault(vert_in); pixel_shader = PSBright(vert_in); } }
+technique Glow   { pass { vertex_shader = VSDefault(vert_in); pixel_shader = PSGlow(vert_in); } }
+technique Trails { pass { vertex_shader = VSDefault(vert_in); pixel_shader = PSTrails(vert_in); } }

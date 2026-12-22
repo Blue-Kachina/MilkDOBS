@@ -1,0 +1,20 @@
+# Functional check of the T20 harness only (10 takes); its numbers are not data.
+# T20 in OBS (docs/11): one source, 1080p60 readback, 500 takes (alternating 1 s blends and cuts) at 2 s intervals
+# through random presets (MILKDOBS_TEST_SEED fixes the choice; every cue and take is logged = the saved preset list).
+# A recording runs so the video output has an encoder to lag behind. obsstats lines give the OBS Stats numbers.
+wait_live 90000
+record start
+wait 5000
+# warm-up (not counted): five takes, so both decks, the compile path and the encoder are in steady state
+storm 5 2000 alternate
+wait 3000
+obsstats storm-begin
+storm 10 2000 alternate
+wait 3000
+obsstats storm-end
+stats
+screenshot
+wait 1500
+record stop
+wait 2000
+quit

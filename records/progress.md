@@ -1,0 +1,723 @@
+# Implementation progress
+
+[Start](../README.md) / [Milestones](../docs/10-delivery.md) / [Trial form](trial-template.md)
+
+**Next action (after session 7, 21 Dec 2026):** go on with M6: LIVE thumbnails (`obs_display`), then the cue preview, then selection and the keyboard map. The controller dock's first slice works in OBS (session 7). Keep test runs short; full T20 storms only for a release or a change to the rendering code (D30).
+1. **User decisions needed:**
+   - Is "Ignore master" wanted?
+   - Confirm the hotkey `_off` names (D17). They become contracts when shipped.
+   - Windows 11 slows a hidden or minimised OBS (finding 5b). Leave it to OBS, warn in the operator guide, or have the plugin ask Windows not to?
+2. **M4 exit:** run T25, find out whether capture timestamps include the source's sync offset (the open half of T15), and check the look effects by eye.
+3. **M5:** T21 with 3 sources, the websocket vendor API, OSC feedback, the leader's beat in the master snapshot, the stored half of T34.
+4. Leftovers: run the Windows CI job once the user pushes; explain the `video_render` p99 of 3.7 ms (a figure for the last 68 s only); the ~20-tick GPU stall at ticks 40823-40838 in `records/traces/m2-overnight-mitigated/deck-2s-slack1`.
+
+| Gate | Status | Proof |
+|---|---|---|
+| Specification kit | WRITTEN | This folder. |
+| M0 | **DONE, with one leftover** | Pins recorded, overlay copied, `mdo-probe` PASS, CTest set up, stock template loads in portable 33.0.3 and 33.1.0-beta1 (session 2), clean second builds resolve the same inputs, D10 decided (GPL-3.0-or-later), licence text added (session 4), D9a checked: there is no upstream 4.2 tag (session 4). **Leftover:** the Windows CI job is written but has never run. |
+| M1 | **DONE (portable part)** | T01–T05 pass: 232 of 232 in Debug and in a from-scratch Release build. See the session entry. |
+| M2 | **ACCEPTED BY WAIVER (D30), not by its test** | At the spec's 2 s pace (session 4), deck mode has 79 non-heavy repeats in 492 switches (72 with GPU timestamps off). With opt-in delivery slack 1 it has **20**; one run, still not 0. Baseline shows the stall (400 non-heavy repeats, 245 of them during a load). T22 PASS, T23 PASS (session 3). The user waived the remaining storm on 21 Dec 2026, because the same test passes in OBS. |
+| M3 | **EXIT CHECKS MET, with two shortened** | T20 in OBS passes with slack 1, now the default (session 6, finding 6e). T10, T11 (collection, restart) and T65 work in OBS (session 7); T60-T62 (session 4). Shortened: T64 ran 25 deletions and about 470 attaches under ASan instead of 1,000 deletions; the Stats figures come from OBS's counters in the log, not from screenshots. |
+| M4 | **IMPLEMENTED, NOT QUALIFIED** | T12 and T14 PASS (session 5). T15: timing met (96 of 96 flashes within 0 to +1 frame); its sync-offset half is open. T20 with auto mode not met (10 unexplained). T25 not run. |
+| M5 | **PARTLY IMPLEMENTED** | Bus commands, leader, tap, global hotkeys and OSC input are in (session 5). T37 and T38 pass; T42 passes; T40 lacks the websocket; T50 functional with 2 sources. T21, T41, T51 and T52 not run. No websocket, no OSC feedback; the crossfader now changes the picture (session 7). |
+| M6 | **STARTED** | First slice of the controller dock (session 7). No thumbnails, cue preview, selection, links, keyboard map or library dock yet. T30-T36, T53 and the recorded manual VJ session not run. |
+| M7 | NOT STARTED | T21 (zero-copy), T24, T35 — first public beta |
+| M8 | NOT STARTED | Linux T10–T25, T72 |
+| M9 | NOT STARTED | macOS CI build; labelled untested on hardware |
+| M10 | NOT STARTED | T70–T72, T80, installer dry run, support matrix |
+
+**"Implemented" is not "qualified".** No milestone after M1 has met its exit. The OBS adapter has run only in a portable OBS. The smoothness figures that exist (sessions 3 to 5) are failures against T20, not passes.
+
+### Baseline · 20 December 2026
+
+The kit was written from three sources:
+- reading MilkDAWp2 (commit `9941b15` plus uncommitted UI work);
+- reading the projectM source at the pinned overlay commit (the vcpkg buildtree);
+- checking the OBS APIs against master headers and docs.
+
+Nothing had been built or measured at that point. The open items are in the [register](../docs/13-evidence.md).
+
+---
+
+## Session 1 · 20 December 2026 · M0 (partly) and M1
+
+**Intended outcome:** port the JUCE-free core, add the AudioRing timestamp index, the ControlBus, the settings schema and the Director's scheduling logic, and prove T01–T05. Do the parts of M0 that need no download.
+
+### Pins (what was actually in use)
+
+| Item | Value | How known |
+|---|---|---|
+| MilkDAWp2 reference | `9941b15ffc93bcaab75839d5eeeeb6eb13bdd71a` ("Prepping for v1.0.1", 9 Oct 2026). `core/`, `engine/`, `fixtures/`, `cmake/` and the config files were **clean** (the uncommitted work is in `app/`, `docs/`, `plugin/`). Nothing was written in that repo. | `git status` ran |
+| Compiler | MSVC 19.38.33145 (toolset 14.38.33130), VS 2022 Build Tools | `cl` ran |
+| CMake / Ninja | 4.0.3 / 1.13.2 | ran |
+| Catch2 | v3.9.1; the pin `dfc2dff8…` is the annotated tag object, which peels to commit `644821ce28cb25d7992a4d0375b1d83214392592` (2025-08-09). The clean second build resolved the same commit. | `git rev-parse` ran in both build trees |
+| projectM (source) | upstream `1e7ef7803b69024d1e0656705670adda2ffac817` plus `0001-set-preset-variable.patch` | copied overlay `vcpkg-overlays/projectm/` (hashes equal to the source) |
+| projectM (binary used for the probe) | `C:\vcpkg\packages\projectm_x64-windows-dynamic\bin\projectM-4.dll`, SHA-256 `DD4DF3A5C38CCEDCEE478F5232EDF33E759B7AB332F598AAC6870960F0E3B565`, version 4.2.0, built 5 Oct 2026 | `mdo-probe` ran |
+| vcpkg | 2026-07-27-98d7cb0c (the existing `C:\vcpkg`; not used to build anything yet) | ran |
+| OBS SDK / buildspec / Qt | **not pinned** (obs-plugintemplate not fetched) | — |
+| OBS on the machine | 33.1.0 installed in `C:\Program Files\obs-studio`. **Not touched.** | file version read |
+| GPU | NVIDIA GeForce RTX 4070 Ti SUPER, driver 616.92, plus Intel UHD 770 | `nvidia-smi`, `mdo-probe` |
+| OS | Windows 11 Home 10.0.26300 | environment |
+
+### What was done
+
+**Ported (T01):** the whole `milkdawp_core` library and its tests, except the three dropped modules below, from MilkDAWp2 `core/` into `core/`. Namespace `milkdawp` → `milkdobs`; SPDX headers carry `Ported from MilkDAWp2 <path>@9941b15`. Dropped as the porting map says: `HostTransport`, `LayerGate`, `DisplayLayout` and their tests. `ParameterModel`, `StateSchema`, `OscAddress` came across **unchanged** for now; adapting them is later work (the OSC prefix is still `/milkdawp/`).
+
+**New code:**
+
+| File | What |
+|---|---|
+| `core/src/AudioRing.cpp`, `.h` | Timestamp index: `writeStamped`, `frameAtTime`, `timeAtFrame`, counters. Additive only; every original test passes untouched. |
+| `core/src/Boundary.cpp`, `.h` | `Quantize`, `ClockView`, `boundaryAtOrAfter`, `planCue`, `slipOnce`, `decideTake`. Pure functions over nanoseconds. |
+| `core/src/ControlBus.cpp`, `.h` | Commands, targets, boundary tokens, ordered events, `StripSnapshot`. No OBS types. |
+| `core/src/SettingsSchema.cpp`, `.h` | Key table, validation, v0→v1 migration, a strict JSON reader/writer for flat objects. |
+| `tools/mdo-probe/main.cpp` | The M0 probe. |
+| `core/tests/*` (4 new files) | 52 new tests. |
+| `.github/workflows/ci.yml` | **Written, never run.** |
+
+**Changed in the docs:** decision log D11, D12 and the D10 note ([01](../docs/01-product.md)); the look and state keys ([05](../docs/05-obs-source.md)); the measured symbol list ([09](../docs/09-render-build.md)).
+
+### Commands run and results
+
+| Command (all in `D:\Dev\Hobby\MilkDOBS`, through `vcvars64.bat`) | Result |
+|---|---|
+| `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug` then `cmake --build build` | OK, warnings-as-errors (`/W4 /WX /permissive-`) |
+| `ctest --test-dir build` | **232 of 232 passed** (24.7 s; the 100,000-document fuzz dominates) |
+| Fresh `cmake -S . -B build-clean -G Ninja -DCMAKE_BUILD_TYPE=Release`, build, `ctest` | **232 of 232 passed** (3.3 s). Catch2 resolved to the same commit. This is M0's "clean second build". |
+| `milkdobs_core_tests.exe "[threads]"` × 30, in both configurations | 0 failures |
+| `mdo-probe --projectm <DLL>`, the 5 Oct vcpkg package | `PASS`: see below |
+| `mdo-probe --projectm <DLL>`, MilkDAWp2's `build-release-win` DLL (4 Oct) | `FAIL`, as it should: `projectm_set_preset_variable` is missing. That DLL predates the patch. This is T61's path, seen on a real file. |
+| `mdo-probe --projectm D:\nope\projectM-4.dll` | `FAIL`, "could not be loaded" (T60's path) |
+| `dumpbin /dependents` on the 5 Oct DLL | `KERNEL32`, `MSVCP140`, `VCRUNTIME140(_1)` and `api-ms-win-crt-*` only. |
+
+### `mdo-probe` output (the patched DLL)
+
+```text
+projectm_loaded: yes            projectm_symbols: 26 of 26      projectm_version: 4.2.0
+wgl_create_context_attribs: yes   WGL_NV_DX_interop2: yes   WGL_NV_DX_interop: yes
+root_context: created   deck_context_a: created, shared   deck_context_b: created, shared
+GL_RENDERER: NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2   GL_VERSION: 3.3.0 NVIDIA 616.92
+share_group_visible_on_deck_threads: 2 of 2
+dxgi_adapter_0: NVIDIA GeForce RTX 4070 Ti SUPER | luid 00000000:000112fd | MATCHES GL_RENDERER
+dxgi_adapter_1: Intel(R) UHD Graphics 770 | luid 00000000:00012a04
+dxgi_adapter_2: Microsoft Basic Render Driver | software
+result: PASS
+```
+
+What this proves, and what it does not: a GL 3.3 core share group of three contexts works on this machine, a texture made in the root is visible from two other threads, and interop2 is exposed. **It does not show that OBS uses the same adapter**; that comparison (the `gs_get_device_obj` LUID) can only be made inside OBS, at M3.
+
+### Checks by test ID
+
+| ID | State | Evidence |
+|---|---|---|
+| T01 | **Pass** with one deviation | 180 ported tests pass. One assertion changed: `VersionTests` expected `major == 1` (MilkDAWp2's own version); MilkDOBS is 0.1.0, so it expects 0. No behaviour was touched. |
+| T02 | **Pass** | 11 tests: random packets of 1–4096 frames across 1,000 ring cycles (about 100,000 exact-mapping checks), gaps, backward resets, unstamped writes, eviction, a lapped index, and a writer/reader contention test. |
+| T03 | **Pass** | 17 tests: every target type, argument validation, shared boundary tokens (link, `take_all`, leader clock), idempotent repeats, per-origin windows, event order, re-entrancy refused, snapshot tearing, and 4 concurrent producers × 2,500 commands. |
+| T04 | **Pass** | 12 tests: defaults, v0→v1, newer versions, every rule, hostile typed values on every key, and **100,000 mutated JSON documents** (parsed >20,000, with issues >5,000, clean >1,000). No crash; every result reloads unchanged. |
+| T05 | **Pass** (pure logic) | 6 tests with a fake clock (plus 6 boundary-maths tests): lead ≥ estimate + 2 frames for 4 quantizes × 6 estimates, too-slow presets skip boundaries, a slip is exactly one boundary, a tempo change re-plans. The threaded Director itself is not ported yet. |
+| T13 | **Partly** | The boundary maths is tested (beat, bar, 2/4/8 bars, drop, no clock). "TAKE ALL across 4 strips resolves to one Vb" is covered at the bus level (T03). Not claimed as passed: the OBS side. |
+
+### Failures found and what was done about them
+
+1. **A real race in my ControlBus, found only in Release.** The dedupe window was shared across origins. Four busy producers evicted each other's sequence numbers, so a prompt retry was applied twice. It passed in Debug and failed in a from-scratch Release build. Fixed by remembering a window per origin (D12), with a regression test (a flood on one origin must not evict another's). The test has not been run against the old code; the failure scenario is reproduced by construction. 30 repeats of the threaded tests in both configurations then showed no failures.
+2. **A wrong boundary quantize in my first ControlBus.** A follower's take used the leader's quantize, not its own. Caught by T03's leader test; fixed.
+3. **`mdo-probe` required a non-export** (`projectm_texture_load_data` is a struct). The list was wrong, not the DLL. Fixed; recorded in [09](../docs/09-render-build.md).
+4. **Mixed line endings** (84 ported files with one CR from my provenance line). Normalised to LF per `.editorconfig`; suite re-run.
+5. Smaller: MSVC reads `\uXXXX` inside raw string literals, so a few test strings were rewritten; my own tests had two wrong expectations (the half-open frame edge, and a time from before a clock reset), corrected to match the documented definitions. No test was weakened to pass.
+
+### Not run, or not possible yet (pending, not claimed)
+
+- **obs-plugintemplate build and the portable OBS 33.0.3 and 33.1.0-beta1 loads** (M0 exit): not started. They need large downloads (OBS zips, the template's deps and Qt), which were left for a session that can afford them.
+- **Windows CI job:** `.github/workflows/ci.yml` is written; no push, no run.
+- **ASan, UBSan and TSan:** not attempted. The CMake options exist (`MILKDOBS_SANITIZE_*`) but were never turned on, and MSVC offers only ASan. The contention tests ran under the plain MSVC debug and release runtimes. T11/T64-style use-after-free checks and TSan need the Linux CI image.
+- **Linux and macOS builds:** not tried.
+- **Licence decision D10:** not asked. Files carry `AGPL-3.0-or-later` until the user chooses.
+- **D9a** (an upstream projectM 4.2 tag?): no network check made.
+- **Per-quantize "now" semantics, `Drop` prediction, `follow` offsets, Director auto modes and `PresetCompileTimeCache`:** not ported. `PresetCompileTimeCache` is only a number-in, number-out map and is trivial to bring across when the Director is.
+
+### First issue for next time
+
+Reproduce the portable gate: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && ctest --test-dir build` (from a `vcvars64` shell). Then start the M0 host gate with the OBS downloads, or M2 if the user prefers to prove smoothness first (M2 needs only the patched DLL and the GL contexts `mdo-probe` already proved).
+
+---
+
+## Session 2 · 20 December 2026 · M0 host gates and the licence
+
+**Intended outcome:** apply the licence decision, and finish M0 by loading the unmodified obs-plugintemplate module in portable OBS 33.0.3 and 33.1.0-beta1.
+
+**Decision:** the user chose GPL-3.0-or-later (D10). 94 source headers changed from `AGPL-3.0-or-later`; none remain. The Release build was rebuilt and re-run afterwards: 232 of 232 tests still pass (Release, `build-clean`). The Debug tree was not rebuilt.
+
+**Inputs reused from the sister repo** (`D:\Dev\Hobby\StreamBridge-Implementation-Kit`, with the user's permission; **read only**, nothing was written there, and nothing was installed into its host trees). The files are dated 19 Dec, not the 20th the user expected; they match what the sister repo's own notes describe:
+
+| Input | SHA-256 | Check |
+|---|---|---|
+| `OBS-Studio-33.0.3-Windows-x64.zip` | `18a68c325adbda6f6082d5281021a8d1e35a6432842800618e8690b71925c107` | equals the digest in the sister repo's `docs/11-evidence.md` |
+| `OBS-Studio-33.1.0-beta1-Windows-x64.zip` | `f06470ee69742eac4f88a5f47f11c2a285d8bc143da7169bd213cc311f5984ea` | equals the same record |
+| `31.1.1.zip` (OBS sources) | `2c8427c10b55ac6d68008df2e9a3e82f4647aaad18f105e30d4713c2de678ccf` | equals `buildspec.json` |
+| `windows-deps-2025-07-11-x64.zip` | `c8c642c1070dc31ce9a0f1e4cef5bb992f4bff4882255788b5da12129e85caa7` | equals `buildspec.json` |
+| `windows-deps-qt6-2025-07-11-x64.zip` | `0e76bf0555dd5382838850b748d3dcfab44a1e1058441309ab54e1a65b156d0a` | equals `buildspec.json` |
+
+These digests were compared with the sister repo's records and the template's buildspec, **not** with an upstream download made today. The host zips were extracted into my own `hosts/obs-33.0.3` and `hosts/obs-33.1.0-beta1` (git-ignored), each with `portable_mode.txt`. `obs64.exe` reports 33.0.3 and 33.1.0.
+
+**Template:** the stock obs-plugintemplate files (name `plugintemplate-for-obs`, version 1.0.0) were copied from the sister repo's `out/m0/obs-template-stock` into `hosts/template-stock/`. They were not compared with an upstream commit. The only local addition is `CMakeUserPresets.json`, which overrides the Windows SDK (the preset wants 10.0.22621, which is not installed; 10.0.26100.0 is used). Pins: OBS sources 31.1.1, obs-deps 2025-07-11, Qt6 2025-07-11; toolset MSVC 19.38.33145 from VS 2022 Build Tools; generator "Visual Studio 17 2022".
+
+| Command | Result |
+|---|---|
+| `cmake --preset windows-x64-local` (after removing a failed first cache) | OK, 55 s |
+| `cmake --build --preset windows-x64-local` | OK, `plugintemplate-for-obs.dll` (12,288 bytes) |
+| Second configure into a fresh directory, then build | same three dependencies resolved ("done"); **the DLLs are not byte-identical** (`B9C3247B…` vs `7E76742E…`; no deterministic-build flag was set) |
+| `obs64.exe --portable --disable-shutdown-check --disable-missing-files-check`, 25 s, from a script (no keystrokes or mouse input), 33.0.3 | log: `[plugintemplate-for-obs] plugin loaded successfully (version 1.0.0)`, `Portable mode: true`, `OBS 33.0.3`, `Adapter 0: NVIDIA GeForce RTX 4070 Ti SUPER` |
+| same, 33.1.0-beta1 | same line; also D3D11 loaded (feature level b000), OBS-VST3 filter and ASIO plugin loaded |
+
+Logs are kept in `records/m0-host-33.0.3.log` and `records/m0-host-33.1.0-beta1.log` (git-ignored). OBS's own adapter is the same GPU that `mdo-probe` found for GL, by name. **The LUID has not been compared.**
+
+Side effects and caveats:
+- A first-run portable tree had no `config/obs-studio`, so OBS printed crash-sentinel and scene-file errors and **its window did not respond to a close request; both instances were killed**. They were my own portable processes. No OBS process was left running, and the installed 33.1.0 was neither started nor changed.
+- "Failed to load 'en-US' text for module" appears for the template and for two stock modules; it is a locale-path message, not a load failure.
+- Only the stock template was loaded. No MilkDOBS code has run in OBS.
+
+**Exit check for M0:** pins recorded, template loads in both hosts, probe output saved (session 1), clean second build resolves the same inputs: met. Leftovers are listed in the table above.
+---
+
+## Session 3 · 20 December 2026 · M2: engine and mdo-bench (implemented, not qualified)
+
+**Intended outcome:** `milkdobs_engine`, `tools/mdo-bench`, the 500-switch storm in both modes, T22, T23.
+
+**Added:** `core/FrameMailbox.h` (wait-free triple buffer, 4 tests incl. a 300,000-frame contention test, 20 repeats clean; ctest now 236 of 236 in Release); `engine/` (GlApi, GlContext with share group, ProjectM loader and instance, FrameTarget and FramePublisher with a PBO ring and fences, Deck thread); `tools/mdo-bench` (+ `explain-repeats.ps1`, `run-m2.ps1`). Not done: the loader-thread texture cache (CUE decodes textures itself through projectM's search path, which docs/04 allows); resize-beside-old; the Debug tree was not rebuilt.
+
+**Environment:** RTX 4070 Ti SUPER, driver 32.0.16.1692, i7-14700K, Windows 11 26300, MSVC 19.38 Release. projectM 4.2.0 (vcpkg package DLL, the patched one). Pack: Cream of the Crop, 9,795 presets, seed 1. 1920x1080 at 60, WAV `four_on_the_floor`. **NVIDIA Overlay was running. The user confirmed afterwards (20 Dec) that the overlay is enabled and Instant Replay is off**, so the known stutter cause is excluded; the overlay itself was not ruled out as a factor.
+
+**Commands run:** `run-m2.ps1` (baseline 500 switches 600 ms apart, deck 500, T22 with 200 compiles), then T23 separately. Traces: `records/traces/m2-2026-12-20/` (git-ignored).
+
+| Measure | Baseline (load on render thread) | Deck mode (LIVE+CUE) |
+|---|---|---|
+| Repeats in 18,034 ticks | **2,169** (1,592 during a load; longest run 31 ticks = 517 ms) | **87** (0 during a load; longest run 14) |
+| of which explained by a preset costing >= 0.9 frame to render | 48 | 30 |
+| unexplained | 529 | **57** |
+| Preset load (projectM call) p50 / p99 | 68 / 198 ms | 53 / 92 ms |
+| CUE ready (load + warm-up + GPU done) p50 / p99 | n/a | 64 / 148 ms |
+| Take until 3 fresh frames published p50 / p99 / max | n/a | 48 / 257 / 376 ms (ideal 50) |
+| Frame age at display | p50 2 ticks | p50 2, p99 3 ticks |
+
+**T20-bench: NOT MET.** The contrast is real (96% fewer repeats, none during loads), but the criterion is 0. Per the M2 exit rule I stopped to measure. T22 and T23 do not depend on it.
+
+**T22: PASS** (heavy preset, 21.4 ms median alone on the scratch deck): LIVE frame p99 10.7 ms while CUE compiled 197 presets in 11.8 s, budget 12.5 ms; 0 repeats while compiling. Caveat: the "alone" phase ran worse (p99 22 ms, 85 repeats), so the preset was GPU-bound by itself and the phases are not like for like; the compile governor was not needed on this evidence, but I would re-run T22 with a lighter LIVE preset.
+
+**T23: PASS** with `mdw-border.milk`: 8 threads x 1,000 iterations, 8,000 creations and loads started together, 0 hash mismatches and 0 errors (reference hash reproducible x3, 331 s). `mdw-wave` and `mdw-feedback` are not reproducible even single-threaded, so they cannot be used for hashes. The pre-initialise fallback was not needed.
+
+**Findings (measured, with causes still open):**
+1. **READY must mean the GPU ran the warm-up.** NVIDIA compiles lazily on a worker; the first visible frames were held up by hundreds of ms. Fixed: PREPARING now waits on the last warm-up fence (p50 6.6 ms, p99 75 ms on CUE).
+2. **A bounded fence wait on the deck thread caused jitter** (frame GPU time is about 4 ms; a 4 ms cap made the age flip between 1 and 2 ticks and produced repeats). Default is now no wait: constant 2-tick age. `glClientWaitSync` with a timeout also slept its whole timeout.
+3. **Open:** some takes stall 250-376 ms: the incoming deck's fences stay unsignalled while the outgoing deck still renders; the same preset alone is fine. Cause not found. The harness now switches only after the new deck has published fresh frames, as the compositor would.
+3a. **Diagnostic (20 Dec, `--park-early`, 150 switches, seed 7, 3 runs):** stopping the outgoing deck at the very start of the take did not remove the slow takes. Take-ready max was 219 ms (normal), 144 ms (park early), 106 ms (normal again); p99 111, 143, 87 ms. So the "outgoing deck's GPU backlog" idea is **not supported**. Unexplained repeats in the two normal runs differed (5 vs 21) on the same seed, so the tail is partly run-to-run noise. Next: per-frame GPU timestamps.
+3b. **Cause of the slow takes found (20 Dec, overlay off, GPU timestamps added).** Heavy presets need 27-30 ms of GPU per frame, more than the 16.7 ms tick, and the deck kept submitting at 60 Hz, so unfinished GPU work piled up (about 10 ms more per tick) and the other deck's frames queued behind it. Park-early did not help because the backlog was already queued. The overlay being off changed nothing (take-ready max 231 and 186 ms in two runs). **Fix:** a deck now skips a tick instead of queuing a third unfinished frame (`maxFramesInFlight = 2`). Seed 7, 150 switches, twice: take-ready max 217-230 -> 111 and 108 ms; longest repeat run 14 -> 2 ticks; frame age max 16-41 -> 5-6 ticks. Full 500-switch run (seed 1, `deck-limit/`): take-ready p99 86 ms, max 147 ms, longest run 2, age max 6.
+3c. **Regression to explain:** that same 500-switch run had **307 repeats, 275 of them unexplained single-tick repeats** (the earlier no-limit run had 87 and 57). Most sit within ~0-400 ms of a CUE load or take, mostly on the visible deck's unpublished frames, which points to GPU time-slicing when both decks render. The limit only throttled 45 ticks, so it may not be the cause; the per-frame GPU timestamp queries and the extra poll before each render were added in the same step and are other suspects. **An A/B (limit on/off, same seed) was started but stopped by the user to free the machine; one run finished** (limit on, seed 1, 150 switches: 66 repeats, 32 unexplained, take-ready max 153 ms) **and is not a comparison.** Do not treat the 307 figure as final or the limit as proven.
+
+3d. **Quiet-machine A/B (20 Dec 2026, user off the machine, overlay off, seed 1, 150 switches @ 600 ms, order on/off/on/off, traces in `records/traces/ab-limit-*`):**
+
+| run | repeats | explained by slow render | unexplained | longest run | take-ready max | frame age max |
+|---|---|---|---|---|---|---|
+| limit on A | 57 | 34 | 23 | 1 | 123 ms | 5 |
+| limit off A | 29 | 23 | 6 | 1 | 226 ms | 5 |
+| limit on B | 56 | 38 | 18 | 2 | 179 ms | 5 |
+| limit off B | 64 | 34 | 29 | 7 | 369 ms | 11 |
+
+Reading: the limit does not reduce the repeat **count** (on 57/56, off 29/64; the spread between identical runs is as large as the difference). What it does is bound the **tail**: with it, the longest run is at most 2 ticks, take-ready max at most 179 ms and frame age max 5; without it one run reached a 7-tick run, 369 ms and age 11. 0 repeats while the LIVE deck was loading in all four. The earlier 307-repeat figure is **not reproduced** (about 0.4 repeats per switch here); it was probably a noisy run, but that is not proven. Most repeats (about 60-80%) are frames whose own render took 0.9 x the tick or more, i.e. heavy presets on this GPU, which delivery cannot fix. **T20-bench (0 repeats in deck mode) is still not met**, so M2 stays not qualified. Open: decide whether T20 should count only repeats that are not caused by a preset too heavy for the tick (needs the user's call, because it changes the pass criterion), and trace the 6-29 unexplained ones. The GPU timestamps were not tested separately.
+
+3e. **Cause found and fixed (20 Dec 2026): a race between publish and read.** The deck published its newest frame at the *start* of each iteration, which is the instant the harness (and OBS) read the mailbox. When the deck won the race the reader got a frame one tick fresher (age 1) and the next tick had nothing new, so a repeat alternated with age 1. Fix in `engine/src/Deck.cpp`: no poll at the start of an iteration; frames are published at the end of `renderFrame`; a throttled tick still polls, otherwise in-flight frames never retire (the first attempt without that poll deadlocked: 3,000+ throttled ticks, repeat runs of 190+. A build that failed silently made one batch of runs stale; those traces were deleted).
+   Result, four interleaved 150-switch runs (`records/traces/ab4-*`): unexplained repeats **1-6** per run (was 18-29); limit on: 31/39 repeats, take-ready max 153/160 ms; limit off: 38/25 repeats, take-ready max 370/384 ms. The limit stays: it bounds the tail and does not hurt the count.
+   **Full storm** (`records/traces/m2-2026-12-20/deck-final`, 500 switches, 1080p60, seed 1, limit on, machine untouched): 18,037 ticks, **65 repeats** (was 307 and 87), 0 while the LIVE deck was loading, longest run 2, take-ready p99 97 ms and max 125 ms, frame age p99 3 and max 8, `cue_not_ready` slips 0. 33 repeats are frames whose own render took >= 15 ms; **32 are unexplained**, and 28 of those fall within 0.5 s of a CUE load (shader compile on the other context costing the visible deck a frame), 4 do not.
+   **Decision by the user (20 Dec 2026): T20 does not count repeats caused by a preset too heavy for the tick;** it reports them separately. Under that rule T20-bench is still **not met** (32 left), so M2 stays IMPLEMENTED, NOT QUALIFIED. Options: a 2-deep delivery FIFO (+16.7 ms latency, would absorb a single late frame), or documenting the residual. Not decided.
+4. **Open:** 57 repeats not explained by slow renders or loads.
+5. **Presets that cost nearly a whole frame** (e.g. 15-21 ms at 1080p) repeat however switching is done; AdaptiveQuality (M4) is the answer, not decks.
+6. Warm-up frames run ahead of video time, so animation crawls for about 3 ticks after a take (cosmetic, to fix).
+
+**Not qualified.** Implemented and measured only; the M2 exit needs finding 3 and 4 resolved or explained and the 500-switch storm re-run.
+
+---
+
+## Session 4 · 20–21 December 2026 (overnight) · M2 storms at 2 s, delivery slack, M3 first slice, M4 core
+
+**Intended outcome:** the user asked for an unattended overnight run with decisions made on their behalf. Several workers ran in parallel, each in its own folders and build directory, with one coordinator. The work:
+- run the M2 storms at the spec's 2 s pace, with the GPU timestamps isolated;
+- try a delivery-slack mitigation;
+- build the first M3 OBS slice and run T20 in OBS;
+- build the portable half of M4;
+- clear the M0 leftovers.
+
+**Scheduling note:** the M2 exit says to stop before M3 while deck mode still repeats. The user's overnight instruction was to get as much done as possible, so M3 and the M4 core were built anyway. The dock UI was **not** started (CLAUDE.md). Treat M3 as a measuring rig until M2 and M3 pass.
+
+**Pins in use:** the same as session 3 unless noted.
+- MSVC 19.38, Ninja, `/W4 /WX`.
+- projectM 4.2.0 + patch 0001 (the vcpkg package DLL).
+- Portable OBS **33.0.3** at `hosts/obs-33.0.3-m3` (new, git-ignored). The module builds against the M0 SDK tree `hosts/template-stock/.deps` (**31.1.1 headers**), so the SDK and the runtime differ.
+- RTX 4070 Ti SUPER, driver 616.92, 1080p60.
+- **NVIDIA Overlay and `nvsphelper64` were running** during every timing run. They were not changed (the user's setup). Instant Replay is off per the user (session 3).
+- Build trees: `build-clean` (Release), `build` (Debug), `build-c` (Release, M4 core), `build-obs` (Release, `MILKDOBS_BUILD_OBS=ON`).
+
+### Changed files (by stream)
+
+| Stream | Files |
+|---|---|
+| A: GPU-timestamp switch, multi-source bench, overnight script | `engine/include/milkdobs/engine/{Deck,FramePublisher}.h`, `engine/src/{Deck,FramePublisher}.cpp`, `engine/CMakeLists.txt`, `engine/tests/{CMakeLists.txt,FramePublisherTests.cpp}` (new), `tools/mdo-bench/{Common.h,Common.cpp,main.cpp,Storm.cpp}`, `tools/mdo-bench/run-overnight.ps1` (new) |
+| A2: delivery slack | `core/include/milkdobs/core/FrameMailbox.h`, `core/tests/FrameMailboxTests.cpp`, the engine `FramePublisher`/`Deck` files and tests above, `tools/mdo-bench/*` and `run-overnight.ps1` (adds the `deck-2s-slack1` run) |
+| B: M3 OBS adapter and T20-in-OBS harness | root `CMakeLists.txt` (additive: `option(MILKDOBS_BUILD_OBS OFF)` + `add_subdirectory(obs)`); `obs/CMakeLists.txt`; `obs/src/{Module.cpp, Runtime.*, VisualizerSource.*, AudioTap.*, ObsSettings.*, StatusImage.*, TestHook.*, logic/AdapterLogic.*}`; `obs/tests/AdapterLogicTests.cpp`; `obs/tests/host/{run-portable.ps1, list-windows.ps1, summarize-t20.py, m3-smoke.txt, quit-only.txt, baseline-quit.txt, fault-status.txt, m3-lifecycle.txt, t20-storm.txt, t20-storm-hidden.txt, t20-baseline-none.txt, t20-smoke.txt}`; `obs/data/effects/milkdobs_compose.effect`; `obs/data/locale/en-US.ini` |
+| C: M4 portable core | `core/include/milkdobs/core/{StripDirector,PresetCompileTimeCache,TransitionCurves,HotkeyMap,MusicVariables}.h`, `core/src/{StripDirector,TransitionCurves,HotkeyMap,MusicVariables}.cpp`, `core/CMakeLists.txt`, `core/tests/CMakeLists.txt`, `core/tests/{StripDirector,TransitionCurves,HotkeyMap,MusicVariables,PresetCompileTimeCache}Tests.cpp`, `docs/05-obs-source.md` (hotkey pair names) |
+| D: M0 leftovers | `LICENSES/GPL-3.0-or-later.txt` (new) |
+| Coordinator (this entry) | `records/progress.md`, `docs/01-product.md` (D9, D10 notes; D14–D21), `docs/04-smooth-playback.md` (budget row), `docs/08-audio-timing.md` (capture timestamps), `docs/11-verification.md` (T20 notes), `docs/13-evidence.md` (D9a answered) |
+
+### Commands RUN and results
+
+| Command | Result |
+|---|---|
+| `cmake --build` (through `vcvars64`) in `build-clean`, `build`, `build-c` and `build-obs`, rebuilt by a final verification pass | All built, with no warnings or errors. Binary timestamps were checked against the sources. |
+| `ctest -j4` in each tree | `build-clean` **321/321**; `build` (Debug) **321/321**; `build-c` **321/321**; `build-obs` **332/332** (321 + 11 adapter tests). |
+| `ctest -L engine --repeat until-fail:20`; `milkdobs_core_tests "[slack]"` ×20; `"[contention]"` (Director) ×30 | All clean. |
+| Mutation check: removed one `if (timestamps_)` guard and rebuilt | The "timestamps off" engine test **failed**, as it should. The file was then restored. |
+| `pwsh -File tools\mdo-bench\run-overnight.ps1 -Name night2` (quiet machine: idle check passed, GPU 5.0 %, CPU 3.8 %) | All 4 runs ok, `failed_runs=0`. Traces: `records/traces/m2-overnight-night2/`. |
+| `pwsh -File run-overnight.ps1 -Only deck-2s-slack1 -Name mitigated` (idle check passed, GPU 4.1 %, CPU 4.6 %; 1,004 s) | ok. Traces: `records/traces/m2-overnight-mitigated/deck-2s-slack1`. |
+| `obs/tests/host/run-portable.ps1` with `m3-smoke.txt`, `quit-only.txt`, `baseline-quit.txt -NoVisualizer`, `fault-status.txt` (T60/T61/T62 via `-ExtraEnv`), `m3-lifecycle.txt` | All ended with a clean exit (code 0) after the fixes listed under Failures. Logs: `hosts/m3-runs/`. |
+| `run-portable.ps1 ... t20-storm.txt` ×3, `t20-storm-hidden.txt -HideVisualizer`, `t20-baseline-none.txt -NoVisualizer`, all with `MILKDOBS_TEST_SEED=20261221`; then `python -I summarize-t20.py` | Figures below. Logs: `hosts/m3-runs/t20/` (the main run is `obs-20261221-015429.log`). |
+| `milkdobs_obs_tests.exe` | 11 cases, 880 assertions, pass. |
+| `dumpbin /dependents milkdobs.dll` | No projectM import. projectM is loaded at run time. |
+| GitHub tags and releases of projectM (D9a); the gnu.org GPL-3.0 text download | No 4.2 tag exists (latest release v4.1.8). The licence text's hash matches the published GPL-3.0 text. |
+
+**Planned, NOT run:**
+- T10 and T11 in OBS.
+- OBS Stats-window screenshots.
+- Hotkeys triggered through obs-websocket.
+- The T65 handle/GDI/VRAM measurement.
+- A repeat of any storm (every figure below is **one run**).
+- The slack-0 control on the same night as slack 1.
+- `--delivery-slack 2`.
+- T21 in OBS.
+- T12, T14, T15 and T25 on the host.
+
+### Finding 4a · M2 storms at the spec's 2 s pace (quiet machine, seed 1, 500 requested, 492 succeeded: the same 8 presets fail every run)
+
+**Pace is now the spec's.** Every session 3 storm switched every **600 ms**. T20 says **2 s** ([11](../docs/11-verification.md)). The 600 ms runs packed about 3.3 times more loads into the same time. Their numbers are diagnostics and are not comparable with T20. The 2 s runs cover about 3.3 times as many ticks per switch (60,038 ticks in the slack-1 run). From now on, T20 figures come only from 2 s runs (D14).
+
+| Run | Repeats total | heavy (CPU render ≥ 0.9 × interval) | **non-heavy** | of which within 500 ms of a load | during LIVE load | longest run | take-ready p99 / max | frame age p99 | LIVE frame p99 |
+|---|---|---|---|---|---|---|---|---|---|
+| deck-2s | 121 | 42 | **79** | 62 | 0 | 3 | 112.5 / 138 ms | 2 | 11.17 ms |
+| deck-2s-nots (GPU timestamps off) | 118 | 46 | **72** | 51 | 0 | 3 | 131.4 / 141 ms | 2 | 10.76 ms |
+| multi3-2s (3 sources, aligned switches, 892 switches) | 527 | 286 | **241** (78 / 74 / 89 per source) | 122 (any source's load) | 0 | 2 | 107.6 / 152.2 ms | 3 | 16.04 ms |
+| baseline-2s (load on the render thread, 147 switches) | 432 | 32 | 400 | — | **245** | 5 | n/a | 4 | 12.67 ms |
+
+**Reading:**
+- **T20-bench is NOT MET.** The criterion is 0 non-heavy repeats.
+- The 2 s storm has **more** non-heavy repeats (79) than session 3's 600 ms storm (32). It also covers about 3.3 times as many ticks, so per tick it is about the same or a little lower. The 600 ms pace was harsher in load density, but that did not make it the stricter test of the repeat count.
+- **GPU timestamps off made no measurable difference** (72 vs 79 is within the noise of one run each). They stay on by default (D15).
+- Most non-heavy repeats cluster near a deck load (62 of 79).
+- Baseline proves the test is sensitive. Deck mode has about 5 times fewer repeats per switch than baseline.
+- **multi3:**
+  - 34 ticks had repeats on 2 or more sources at once.
+  - The LIVE frame p99 (16.04 ms) is above the 0.75 × interval budget (12.5 ms). That budget belongs to T22, single source, so this is informational.
+  - A smoke run (not on a quiet machine) showed preset-load p50 of about 129 ms with three simultaneous loads, against about 53 ms for one. That figure is **unverified**.
+
+### Finding 4b · Delivery slack (opt-in, default 0): implemented, one run
+
+**What it is:** a `FrameMailbox(slackFrames)` property, 0..2 (D16). Slack 0 is the unchanged wait-free triple buffer. Slack 1 or 2 is an in-order single-producer/single-consumer queue built on one compare-exchanged 64-bit state word:
+- the reader keeps `slack` newer frames in reserve;
+- beyond slack+1 queued frames it skips the oldest, so latency is bounded;
+- the writer drops the oldest frame when the queue is full and never waits.
+
+**Tests:** 8 core tests plus 2 GL tests were added, including a 200k-frame contention test and a lock-step reproducer on two threads.
+
+**A bug found by a smoke trace and fixed:** re-checking the fences after each 8 MB copy made publishes alternate 2,0,2,0 (the same family as finding 3e). All fences are now snapshotted before any copy.
+
+**Storm** (`deck-2s-slack1`, quiet machine, seed 1, 492 switches, 60,038 ticks):
+
+| repeats total | heavy | **non-heavy** | non-heavy within 500 ms of a load | longest run | take-ready p99 / max | frame age p50 / p99 | LIVE frame p99 |
+|---|---|---|---|---|---|---|---|
+| 56 | 36 | **20** | 10 | 3 | 124.0 / 133.3 ms | 3 / 3 | 10.86 ms |
+
+**Reading:**
+- **T20-bench is still NOT MET** (20 is not 0).
+- Non-heavy repeats fell from 72-79 to 20, and total repeats from 118-121 to 56. The drop is much larger than the spread between the two night2 runs, **but it is one run**.
+- Frame age rises by exactly 1 tick (+16.7 ms), as designed.
+
+**What the 20 residual repeats correlate with:**
+- All 56 repeats happened after the take cycle's one reserve frame was already spent.
+- Every one of the 20 non-heavy repeats follows a video time that the visible deck **never rendered**: a tick that was throttled by the in-flight limit or skipped (335 throttled ticks in the run). That is frame loss at the deck, not late delivery.
+- 5 of the 20 follow frames with a GPU span of 17-18 ms. The heavy classifier looks only at CPU `render_ms`, so it counts them as non-heavy (a criterion question for the user).
+- 10 of the 20 are one burst (ticks 40823-40838). The visible deck published nothing for about 20 ticks, about 80 ticks after a take. This is a **GPU stall of unknown cause**.
+
+The reserve refills only at a take or on a double publish. Rendering missed video times to refill it would break 04 §5 (no catch-up), so that was not done.
+
+### Finding 4c · M3 first OBS slice (portable OBS 33.0.3, Path R readback): implemented, T20 in OBS NOT MET
+
+**What works** (functional runs; the machine was **not** quiet for the smoke runs):
+- the module loads and unloads;
+- source `milkdobs_visualizer` v1 (so `milkdobs_visualizer_v1`) is registered;
+- projectM loads at run time from `obs-plugins/64bit/milkdobs/projectM-4.dll`;
+- 9,795 presets are scanned;
+- the first LIVE frame arrives about 0.7 s after the source is created;
+- takes and Back go through ControlBus commands;
+- the status card covers NoProjectM, GLUnavailable, AudioSourceMissing and PresetFailed;
+- the process exits cleanly through the plugin's own test hook (no input injection, no `obs64` left running).
+
+Smoke run: 23 takes, `cue_failed` 0, 3 repeats in 2,686 ticks, `video_render` p50 0.68 ms, p99 1.73 ms. A screenshot shows a rendered frame.
+
+**Fault and lifecycle checks** (one functional run each; not qualified):
+
+| Check | Result |
+|---|---|
+| T60 (a missing DLL) | Status `NoProjectM` ("error 126"), the card is drawn, commands are ignored, clean exit. |
+| T61 (the stock MilkDAWp2 projectM) | Status `NoProjectM` naming `projectm_set_preset_variable`; the card was checked in a screenshot. |
+| T62 (`MILKDOBS_TEST_FAIL_GL=1`) | Status `GLUnavailable`, retried at 1 s and 5 s (the 30 s retry was not reached in the run). |
+| T65 lifecycle part | 200 sources created and released at random points during start-up (0-1,500 ms), then quit during a blend: clean exit. Process threads were 81 before and 71 after. **No handle, GDI object or VRAM measurement was made.** |
+
+**T20 in OBS** (1080p60, NVENC H.264 recording at 6,000 kbps; seed 20261221; 5 warm-up takes, then a window of 1,009 s / 60,540 frames holding 501 takes, 250 blends and 251 cuts, 2 s apart; 503 cues because 2 presets failed; delivery slack 0, the adapter's only setting). CPU was idle before the runs. The overlay was running.
+
+| Run | OBS missed frames (rendering lag) | OBS skipped frames (encoding lag) | Source repeats |
+|---|---|---|---|
+| Source visible (main) | 0 of 60,540 | 0 of 60,540 | **186** |
+| Source hidden, same storm | 0 of 60,540 | 0 of 60,540 | 0 (the decks are parked) |
+| No source | 20 of 60,181 | 20 of 60,181 | — |
+
+**Reading:**
+- The OBS Stats clause holds in this run.
+- **The repeats clause fails:** 186 repeats in 501 takes. 54 have a deck frame of 0.9 × interval or more in the 3 ticks before them. That is a **heuristic**, not the exact T20 rule.
+- **132 are not attributed** to a heavy frame:
+  - 9 while CUE compiles;
+  - **75 during a blend**;
+  - 48 with LIVE alone.
+- They follow 100 of the 501 takes, with at most 26 after one take.
+- Compile contention is therefore not the main cause. The blend, with two decks rendering and two textures uploaded, is the leading suspect.
+- This is far worse than `mdo-bench` at the same pace (79 non-heavy, slack 0).
+
+**Other figures from the OBS run:**
+- Deck frame time, both roles mixed: A p50 1.49 ms, p99 7.58 ms, max 28.7 ms; B p50 1.46 ms, p99 7.77 ms, max 27.5 ms. Per-role frame times are not recorded yet, so this is not the strict "LIVE deck" figure.
+- `video_render` p99 is 1.77 ms, max 2.16 ms, **above the 1.0 ms readback budget** in 04.
+- `takes_without_3_fresh` = 0.
+- **M3 exit: NOT MET.** T10 and T11 were not run, and T20 fails.
+
+### Finding 4d · M4 portable core: implemented, not qualified
+
+The new code:
+- `StripDirector`: cue, arm, boundary token, a slip of exactly one step, auto modes Timed, Beat, Hybrid and Energy, panic, hold and blackout. It consumes ControlBus `AppliedCommand`s, and no new verbs were needed.
+- `TransitionCurves`: 5 curves, each exact at both ends.
+- `HotkeyMap`: the names and their translation into ControlBus commands.
+- `MusicVariables`: computed from video time. Both decks get identical values for the same frame time.
+- `PresetCompileTimeCache`: ported, and moved to core.
+
+All tests pass in Release and Debug. The `[contention]` test passed ×30.
+
+Portable T14 analogue (128 BPM, 8 bars, 10 simulated minutes): timing error 0 frames on every take, every boundary on a downbeat. Two Director bugs were found and fixed with tests:
+- a timed auto take fired before its target time;
+- the cue request was up to one frame late, which pushed every auto take a whole bar late.
+
+**Host half not started:** the decks are not driven by the Director, the compositor effect has only a crossfade, and the hotkeys are not registered from `HotkeyMap`. T12, T14, T15 and T25 not run.
+
+### Finding 4e · Facts that replace assumptions
+
+1. **OBS audio capture callbacks get the packet's raw timestamp, before libobs applies the source's timing adjustment** (read in 31.1.1 `obs-source.c`).
+   - Fed straight into the AudioRing, audio was "late" on 3,988 frames per smoke run, and a 160 s run hit the 10 s clamp.
+   - `AudioTap` now re-bases any stamp that is more than 2 s from `os_gettime_ns` and keeps that offset, mirroring `timing_adjust`. After the fix: `audio_late` 29-31 per run, lag p50 0.47 ms, p99 34 ms.
+   - [08](../docs/08-audio-timing.md) is updated (D19).
+2. **Portable OBS 31+ first-run config.** The Auto-Configuration Wizard (modal) opens unless `user.ini` has `FirstRun=true` and `global.ini` has `LastVersion`. The wizard swallowed close requests. This is the cause of session 2's "window did not respond to a close request".
+3. **OBS's log filter collapses similar repeated lines.** It hid 150 of 181 repeat lines in two T20 runs. Trials need `--unfiltered_log` ([11](../docs/11-verification.md)).
+4. **A relative recording path in a portable profile** raises a modal "bad output path" box that blocks quit. `run-portable.ps1` now makes paths absolute.
+5. **`run-overnight.ps1` needs PowerShell 7 (`pwsh`).** Windows PowerShell 5 has no `Get-FileHash` there. The first attempt (`night1`) stopped at the environment step; no benchmark ran, and an empty `m2-overnight-night1` folder is left.
+6. **D9a:** upstream has no 4.2 tag (the latest release is v4.1.8). The vcpkg 4.2.0 build stays a pre-release pinned to master `1e7ef78`.
+7. "Number of memory leaks: 1" at OBS shutdown also appears with no MilkDOBS source, so it is not ours.
+
+### Finding 4f · Most "unexplained" repeats are GPU-heavy presets (21 Dec 2026, offline analysis, no new benchmark run)
+
+- **Cause of the gap:** both the bench and the OBS source decide "heavy" from `render_ms`, the CPU wall time of one deck iteration. A preset that costs the GPU 15-30 ms per frame has a small CPU time, so the deck throttles (`maxFramesInFlight = 2`) and the visible source repeats, and none of that was counted as heavy.
+- **Check on the bench trace `m2-overnight-night2/deck-2s`** (121 repeats; the visible deck's frames in the 6 ticks before each repeat, from `frames-deck-*.csv`): 42 follow a CPU-heavy frame, **45 more follow a frame with `gpu_ms` >= 0.9 x interval**, 4 follow throttled ticks, **30 remain unexplained** (was 79). Some of the 30 are runs of repeats two ticks apart with `published=0` and no GPU time, i.e. a deck that is rendering but not yet publishing right after a take. That is a different mechanism and is still open.
+- **OBS run (4c):** the 54 "heavy" and 132 "other" split used CPU time only, so its 132 is an upper bound. I added `gpuheavy=0|1` to each repeat line in `obs/src/VisualizerSource.cpp` (GPU span >= 0.9 x interval, or a skipped tick, within 3 ticks before the repeat) and a matching line in `obs/tests/host/summarize-t20.py`. `build-obs` rebuilt and staged into the portable OBS (RAN).
+- **Re-run in OBS (RAN, 21 Dec 07:18, same seed 20261221, same script, user off the machine; the NVIDIA Overlay processes were running):** log `hosts/m3-runs/t20b/obs-20261221-071852.log`, console `hosts/m3-runs/t20b-console.txt`, exit 0, no `obs64` left. OBS Stats: missed 0 of 60,541, skipped 0 of 60,540. Repeats: **187 in 501 takes** (the first run had 186, so the count reproduces). 44 follow a CPU-heavy frame; of the other 143, **38 follow a GPU-heavy frame or skipped tick and 105 remain unexplained** (by phase, heavy/other: CUE compiling 6/17, blend 14/57, LIVE alone 24/69). 107 of 501 takes have a repeat after them, worst 20 after one take.
+- **Reading:** the GPU classification explains 45 of 79 in the bench but only 38 of 143 in OBS. So GPU-heavy presets are part of the story, **not the main cause in OBS**, and I was wrong to present it as the main one. The 105 are OBS-specific or not yet understood. Some come as short runs 50 ms apart (every third tick) just after a cut. Not yet tested: per-role (LIVE/CUE) frame traces around each repeat, whether the compositor-side texture upload or the audio path stalls the source (`audio_late` p99 about 41 ms in 4c), and whether OBS's own graphics thread hitches independently of the decks.
+- **Decision for the user:** whether "took 0.9 x the interval or more to render" in T20 includes GPU time. The text of 04 and finding 3b both treat a 27-30 ms GPU frame as too heavy for the tick, so I read it that way, but the criterion changed once already (D13) and I have not edited docs/11 for this.
+
+### Finding 4g · The remaining OBS repeats are a publish phase slip (21 Dec 2026, traced run + fix)
+
+**Traced run** (RAN 07:58, same seed, user off the machine; `hosts/m3-runs/t20c/obs-20261221-075817.log`, per-repeat `rdetail`/`rframe` lines, added in `obs/src/VisualizerSource.cpp`): OBS Stats 0 missed / 0 skipped of 60,540. 168 repeats; 49 CPU-heavy, 42 GPU-heavy, **77 unexplained**. For those 77:
+- **OBS is not hitching:** tick gap max 24.7 ms, 0 gaps over 1.5 intervals (every tick on time), median gap 16.67 ms.
+- **The deck is healthy:** state Rendering, stale frame age 2 ticks (68 of 77; the normal age), CPU render about 1.5 ms (p90 3.7), GPU 3 ms (p90 6.5 ms), no throttling or skipped ticks in the 8 frames before.
+- **The pattern in the frame dump:** normally each deck iteration publishes the frame submitted in the previous iteration (`s2p` about 16.7 ms). Before these repeats, one iteration ran long (render about 2.7-3.4 ms against 1-1.5), its `poll` found its OWN frame already signalled, and published it at once (`s2p` about 2 ms). The next iteration then had nothing new to publish (`pub=0`), so the next OBS tick showed the same frame again. The pipeline slips from age 2 to age 1 and back; the slip costs one repeat. This is the same family as the start-of-iteration race of finding 3e, from the other side.
+- **Why the bench saw it less than OBS:** the bench consumer is a bare thread, with less per-iteration CPU jitter than OBS's compositing and encoding on the same GPU. That reasoning is not proven.
+
+**Fix (implemented, unit-tested, NOT yet measured):** `FramePublisher::poll(waitNs, holdNewest)`: with `holdNewest` the frame submitted by this iteration cannot be published until a later poll; the deck's render iteration passes it, the parked and throttled polls do not (they have no new submit). Every frame is then published one iteration after its own, whatever the iteration length: deterministic age 2, no added latency in steady state (it was already 2). New test "FramePublisher with holdNewest never publishes the frame just submitted". ctest: build-clean Release 322/322, build-obs 333/333. Staged into the portable OBS. The 40 repeats in 168 that the GPU test now explains are unaffected.
+
+### Failures and how they were handled
+
+| Failure | Handling |
+|---|---|
+| Quit did nothing | Caused by the wizard (fact 2). Fixed in `run-portable.ps1`. |
+| Smoke run hung | Caused by the relative-path modal box (fact 4). Fixed. |
+| Repeat lines collapsed in two T20 logs | Fixed with `--unfiltered_log`. The two logs are kept, renamed. |
+| `night1` aborted under PowerShell 5 | Re-run as `night2` under `pwsh`. The script was not changed. |
+| The idle check refused falsely because `mspdbsrv` and `vctip` linger after builds | Removed them from the busy-process list. |
+| Build errors C2663 and C4457 | Fixed. |
+| A missing PDB in the staging step | Fixed. |
+| Several mistakes in newly written tests (handshake counter, cue indexing, hold duration) | Fixed in the tests, never in the code under test. |
+| Two real Director bugs | Fixed in code, with tests. |
+
+No test was skipped, no validation was disabled and no fixture was edited. The engine GL tests report Catch2 SKIPPED only where there is no GL 3.3 context. This machine has one, so they ran.
+
+### Review findings (read-only review; no rule violation found; borderline items, all open)
+
+1. **`VisualizerSource.cpp` ~268-288:** each source create compiles `milkdobs_compose.effect` inside `obs_enter_graphics`, which stalls OBS's graphics thread. T65 churn repeats this compile. Move it to module level.
+2. **`video_render` creates textures** on first use and on a resize, and the status texture lazily. This is never per frame, but 05 says `video_render` does not allocate. Create them when decks are built or resized.
+3. **`Deck.cpp` ~156-167:** the LIVE thread takes `commandMutex_` every iteration. Nobody contends it today. Use an atomic "has commands" flag.
+4. **Hotkey names are written directly in `VisualizerSource.cpp`** instead of coming from `core::HotkeyMap`. Also, 05's key `preset_current` is `preset_current_info` in the code.
+5. **Engine GL windows are created on threads that never pump messages.** A broadcast `SendMessage` from another app could hang there (raised by stream B).
+
+### Status at the end of the session
+
+- **M2: IMPLEMENTED, NOT QUALIFIED.** T20-bench is not met at 2 s: 79 or 72 non-heavy repeats, 20 with slack 1. T22 and T23 PASS (session 3).
+- **M3: IMPLEMENTED (first slice), NOT QUALIFIED.** T20 in OBS is not met (186 repeats). T10 and T11 not run. T60-T62 and the T65 lifecycle part are functional only.
+- **M4: portable core IMPLEMENTED and unit-tested; host half NOT STARTED.**
+
+### First issue for next time
+
+Explain the 132 non-heavy repeats in OBS, 75 of them during blends (see "Next action"). Reproduce with the `run-portable.ps1 ... t20-storm.txt` command given there.
+
+---
+
+## Design note · 21 December 2026 · Controller dock and its commands (design only, no code)
+
+- **Decided by the user:** the side rack, mockup B, is the controller dock (D23; it replaces D22 from earlier the same day). The label is HOLD. Every command the mockup shows must be in the spec.
+- **Changed files:** docs 01 (D22, D23), 05 (shuffle hotkey), 06 (layout, strip contents, master section, scale), 07 (verbs, targets, toggle rule, snapshots, hotkeys, websocket, OSC), 10 (M5 and M6 tasks), 11 (T37, T38), 12 (one line). Mockups: https://claude.ai/artifact/9AjiBGDXLhK6C4LckkxPdG (private to the user).
+- **Found by reading the code, not by a test:** `StripDirector` flips `hold` and `blackout` on its own when it gets `toggle`. "Hold all" on a mixed set would therefore swap the strips instead of holding them all. The rule is now in 07; the code still has the old behaviour. Write T38's failing test first.
+- **Not started:** the dock itself. The new commands were added in session 5.
+- **Open:** whether to keep "Ignore master" (proposed); where the controls listed under "Still to be placed" in 06 go.
+- **Decided later the same day:** the crossfader multiplies each strip's Fade and never writes it (D27; docs 01, 06, 07, 11, 12). Docs only: the picture does not use it yet, and nothing was built or run.
+
+---
+
+## Session 5 · 21 December 2026 (afternoon, unattended) · M4 host half, two causes of stutter, M5 commands and OSC
+
+**Intended outcome:** find the cause of the remaining OBS repeats, put the Director into the OBS source, run T10-T15 as far as possible, then implement the commands the controller design added (D23).
+
+**Pins:** unchanged (MilkDAWp2 `9941b15`, portable OBS 33.0.3, SDK 31.1.1, projectM 4.2.0 from the pinned overlay, MSVC 19.38). Nothing was written in MilkDAWp2; its `fixtures/` were copied here unchanged.
+
+### Finding 5a · The remaining OBS repeats were a read/publish race
+
+- **Session 4's `holdNewest` fix made things worse when measured** (storm `t20d`): 264 repeats, 152 unexplained, against 168 and 77 before it. Finding 4g described one half of the problem only.
+- **Cause:** a deck publishes about 1 ms after each tick. `video_render` read the mailbox 0-1 ms after the same tick. A late read got a frame one tick early, and the next tick repeated it.
+- **Fix (D24):** read both mailboxes in `video_tick`, before the decks are woken. The bench consumer does the same.
+
+| Storm, 501 takes at 2 s, seed 20261221 | Repeats | CPU-heavy | GPU-heavy | Unexplained |
+|---|---|---|---|---|
+| `t20c` (before `holdNewest`) | 168 | 49 | 42 | 77 |
+| `t20d` (`holdNewest`) | 264 | 55 | 57 | 152 |
+| `t20e` (D24) | 132 | 62 | 42 | **28** |
+| `t20h-slack0` (D24, clean control) | 93 | 47 | 30 | **16** |
+| `t20g-slack1` (D24 + delivery slack 1, clean) | 80 | 47 | 27 | **6** |
+| `t20f-auto` (D24, timed auto mode, 498 blends, clean) | 62 | 2 | 50 | **10** |
+
+- **T20 is still not met (it wants 0), with or without slack.** The three clean runs had 0 lagged and 0 skipped OBS frames. `t20e` also had 6 lagged and 6 skipped OBS frames of 60,540; `t20d` had 1 and 1.
+- **A disk search of mine overlapped the first 103 s of `t20e`.** That window has 54 of the 62 CPU-heavy repeats and 3 of the unexplained ones; the other 25 came after it.
+- **Slack 1 against its control** (same build, seed and settings, run back to back, one run each): unexplained repeats 16 → 6. All 8 of the control's repeats whose frame came one tick late (pattern published, missed, missed, published) are gone. The other pattern, a deck that stopped publishing just before the tick, stayed (6 → 5). CPU- and GPU-heavy repeats hardly changed (47 and 47; 30 and 27). So slack absorbs late delivery only, and costs up to one frame of latency.
+- **One run each is not statistics.** The slack-0 runs alone range from 16 to 28. The user came back to the computer at about 18:35, during the last 4 minutes of the control. `t20f-auto` makes blends only, so it is not comparable take for take.
+- **`video_render` p99 is not settled:** 3.69 ms (`t20e`), 3.63 ms (`t20h`), 1.74 ms (`t20g`), 1.80 ms (`t20d`). The counter covers only the last 4,096 ticks (68 s) of a run, so these figures say little about the whole storm.
+
+### Finding 5b · Windows 11 slows down a hidden OBS
+
+OBS paces its graphics thread with `Sleep()` after `timeBeginPeriod(1)`. Windows 11 ignores that request for a process whose windows nobody can see. In a 4,100-tick smoke run 511 ticks were more than 1.5 intervals apart, with 205 repeats; with the request honoured, none were late and there were 3 repeats. `run-portable.ps1` now sets the policy for its own OBS process only (`-DefaultTimerPolicy` turns that off). **This also reaches real users whose OBS is minimised.** The plugin does not touch the host's policy.
+
+### Finding 5c · The "beat clock dropout" was an error in the T15 script (closed)
+
+- **First reading (wrong):** 17 of 96 beats had no flash, so the beat clock drops out.
+- **Offline check:** the same click track through the same `StripAnalysis` keeps its beat without a break: 75 s from the `.wav`, 68 s from the `.mkv`'s audio (packets of 10, 21 and 85 ms) and 44 s from the audio OBS recorded. It finds 88 onsets in 55 s, exactly what the live run logged.
+- **Cause:** the flashes are on screen in the recording. projectM tints the flash with a slowly drifting colour, so its mean brightness moved between about 103 and 129 of 255, and `summarize-t15.py` used a fixed threshold of 110.
+- **Fix:** the threshold is now half of the recording's own brightest level, beats without a flash are listed, and `summarize-t15.py selftest` covers it. A 60 s unit test checks that a steady click never loses its beat, at three packet sizes. No product code changed.
+- **Noticed, not investigated:** the decks logged 596 late audio pulls in 55 s with the `.mkv` source (p50 15.7 ms), against 76 in T14's 10 minutes with a `.wav`. It does not touch the beat clock, but presets may hear such a source up to two frames late.
+
+### What was built
+
+- **M4, host half:** `StripAnalysis` (beat clock on OBS video time), the Director stepping once per video frame, quantized takes, auto modes, burn continuity, transition curves and look effects as `.effect` files, all source hotkeys from `HotkeyMap`, music variables on both decks. Effects compile once, at module load (session 4, review items 1, 3 and 4).
+- **M5, commands (D23, D25):** `shuffle`, `master_reach`, `crossfade`, `group`, `tempo_scale`, the `Master` target, one decision per toggle. 65 global and per-strip OBS hotkeys, saved with the scene collection, as are strip positions, reach, crossfader, groups and leader (T50 below).
+- **M5, clock leader (D26):** a strip or tap tempo leads; `follow_leader` works in takes and auto mode.
+- **M5, OSC in:** `core/OscInput` and a listener on 127.0.0.1, off unless `plugin_config/milkdobs/controller.json` has `{"osc_enabled": true, "osc_port": 9010}`. At most 500 messages a second reach the bus.
+- **Fix:** an audio input found by its saved name was attached again every second. Now it is attached once (T11).
+- `PlannerConfig::unknownEstimateMs` is now 500 ms, as 04 says (it was 250). Changed after the last host run: unit-tested only, not staged.
+- Test hooks: `MILKDOBS_TEST_SLACK`, `-KeepCollection`, `cmdat`, `audio`, `hotkey`, `set`; no key presses, OBS's own hotkey callback is called.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `ctest` build-obs | 365/365; clean tree 350/350 |
+| T12 (7 fixtures, exact MilkDAWp2 figures) | PASS |
+| T10 in OBS | Works: each source followed its own input; changes within 1 s; `mix:1` and None. The mute flag and spectrum peak were **not** tested. |
+| T11 in OBS | Rename, delete (AudioSourceMissing) and re-create work. Scene-collection switch, restart and ASan **not** tested. |
+| T14 in OBS (10 min, 128 BPM, 8 bars) | **PASS:** 38 of 38 takes at 0 frames, 0 slips; 3 repeats in 36,111 ticks |
+| T15 in OBS (45 s, against a reference flash in the same recording) | **Timing met:** 96 of 96 flashes, 0 to +1 frame off at `visual_offset_ms` 0. At -33 ms they come 2 frames earlier (-1 to -2), so the setting works and has the right sign. One run. The source's sync offset was **not** tested. |
+| T20 with auto mode in OBS | Not met: 10 unexplained repeats (finding 5a). All 508 takes at 0 frames of error. |
+| T50 in OBS (2 sources, not the 3 it asks for) | LIVE presets, reach, crossfader, groups, leader and strip positions came back. The saved positions were swapped by hand first, to prove they are read. Mode, look and fade were not compared; saved hotkey bindings not tested. |
+| T37 | PASS on the bus. In OBS the reach was set but both sources were on Program, so the difference was not visible. |
+| T38 | PASS on the bus and in OBS through real hotkeys (hold 1 → 2 → 0) |
+| T40 | OSC, hotkeys and bus give the same events (unit test). Websocket missing. |
+| T42 in OBS | 2,000 junk packets, then 100,000 messages in 10 s: no crash, 0 repeats on both sources, still answers afterwards |
+| Leader and tap in OBS | Two sources fired on one shared boundary; the follower then followed the tapped tempo; 0 frames of error |
+
+Logs are in `hosts/m3-runs/` (`t20d`, `t20e`, `t20f-auto`, `t20g-slack1`, `t20h-slack0`, `t50`, `t14`, `t15`, `m4-smoke`, `m5-master`, `m5-leader`, `m5-osc`, `t10-two-sources`, `t11-audio-source`).
+
+**Commands:** `run-portable.ps1 … -Script <name>.txt` with the settings given at the top of each script; `summarize-t20.py`, `summarize-t14.py`, `summarize-t15.py`; `ctest --test-dir build-obs -j 8` with `MILKDOBS_TEST_PROJECTM_DLL` set, otherwise the picture-continuity test reports SKIPPED.
+
+### Failures and how they were handled
+
+| Failure | Handling |
+|---|---|
+| `holdNewest` alone made T20 worse | Found the other half of the race (5a) |
+| Smoke runs stuttered | Not MilkDOBS: finding 5b |
+| T15 seemed to show the beat clock dropping out | The script's brightness threshold was wrong (5c). Re-measured on the same recording. |
+| The clean tree reported the picture-continuity test as failed | It was skipped (no `MILKDOBS_TEST_PROJECTM_DLL`). `LABELS "engine;gpu"` split at the semicolon and lost Catch2's skip code. Labels now come from the test tags. The test passes in both trees with the variable set. |
+| Tap clock design projected the phase back to the first tap, so beat 1 would have drifted | Anchored inside the averaging window before the first run; a 40-tap test covers it |
+
+### Known gaps
+
+- **Host tests are on hold:** the user is at the computer and wants nothing that takes focus until they say so. Builds and `ctest` open no visible window.
+- T25 (colour) and T21 (3 sources) not run. T20 not met, so **M2, M3 and M4 are not qualified** and the dock has not been started (CLAUDE.md).
+- No websocket: `obs-websocket-api.h` is not on this machine, and downloading it needs the user's yes.
+- Crossfader and groups are stored but change no picture. The rule was decided after this session (D27); the code is still to do.
+- OBS reports 1 memory leak at exit in every run, also in 2 runs with no MilkDOBS source, and it does not grow over 200 create/destroy cycles. Whether OBS itself or our module leaks is open: compare with an OBS without the module (`hosts/obs-33.0.3`).
+- Look effects (mirror, kaleidoscope, trails, glow) ran without errors but were not checked by eye on a suitable preset.
+
+---
+
+## Session 6 · 21 December 2026 (evening, user present) · Delivery slack setting, T20's GPU rule, projectM moved
+
+**Intended outcome:** carry out the user's decisions of the same evening. OBS was on hold at first; the user lifted that later the same evening.
+
+**Pins:** projectM moved from `1e7ef78` to `569b46e` (+ patch 0001; DLL SHA-256 `28a83552...e27265`, in `hosts/projectm/569b46e/`). The rest is unchanged (MilkDAWp2 `9941b15`, portable OBS 33.0.3, SDK 31.1.1, MSVC 14.38.33130 / 19.38).
+
+**What changed**
+- **Delivery slack (D16):** `delivery_slack_frames` 0-2, default 0; settings version 2; a list in the properties dialog; decks are rebuilt when it changes. It replaces the `MILKDOBS_TEST_SLACK` hook: use `-Settings @{ delivery_slack_frames = 1 }` with `run-portable.ps1`. `save` now writes `settings_version`; until now it was never saved, because OBS drops defaults.
+- **T20's GPU rule (D28):** in the source, `mdo-bench` (new `repeats_explained_by_slow_gpu`), `run-overnight.ps1` and `summarize-t20.py`. The log line gained `skipped=`.
+- **`third_party/obs-websocket/`:** the header and its provenance. The same file as in the obs-websocket that OBS 33.0.3 pins. Nothing uses it yet.
+- One existing test changed: "valid edge values" fed a version 1 document and expected no notes. Version 1 now correctly reports an upgrade, so it feeds version 2; a new test covers 1 to 2.
+
+**Finding 6a · Session 5's storms, recounted by D28** (stored logs, no new run). "Not proven" follows a skipped tick or a frame of the other deck, which the old logs do not show; it counts.
+
+| Storm | Repeats | CPU-heavy | GPU-heavy | Unexplained | Not proven | **T20 counts** |
+|---|---|---|---|---|---|---|
+| `t20e` | 132 | 62 | 28 | 28 | 14 | **42** |
+| `t20f-auto` | 62 | 2 | 37 | 10 | 13 | **23** |
+| `t20h-slack0` | 93 | 47 | 20 | 16 | 10 | **26** |
+| `t20g-slack1` | 80 | 47 | 24 | 6 | 3 | **9** |
+
+**Finding 6b · projectM master `569b46e` against the pin.** Built with the regenerated patch 0001 in `hosts/projectm-candidate/`, with its own vcpkg folders. `mdo-bench --mode t22`, 150 presets, seed 1, 1080p, one machine in use; the pin was run before and after the candidate.
+
+| | Pin (1st) | Candidate | Pin (2nd) |
+|---|---|---|---|
+| Presets compiled | 147 | **150** | 147 |
+| Load time p50 / p95 / max (ms) | 52.5 / 80.7 / 99.2 | **23.8 / 56.4 / 169.0** | 52.5 / 81.5 / 100.2 |
+| Slowest of the 24 trial presets, median frame (ms) | 21.6 | **2.2** | 21.8 |
+
+- Paired by preset, the candidate's load takes 0.58 x the pin's (median). Its worst load is slower (169 ms).
+- `mdo-probe` PASS (26 of 26 symbols) and the engine tests pass with it.
+- T22 printed FAIL for the candidate: 2 CPU-heavy repeats, against 0 alone. T22 picks its own LIVE preset, and the candidate's was a different, light one, so the T22 verdicts are not comparable.
+
+**Finding 6c · The pictures hold up, so the pin moved (D9a).** 150 random presets (seeds 11-13), 320x180, frames 1, 10, 60 and 240, same audio, both builds with pinned random seeds (`tools/projectm-compare/`, `mdo-bench --mode shots`), sheets checked by eye.
+- One preset does not load in the old build (equation syntax), and 5 more have a shader that does not compile, so it silently draws a stock one. The new build compiles all 6, so those 5 look different.
+- One of the 5 is all black in the new build. Its composite shader ends in about "blur - 0.6" of a dark picture, so black is what it computes. Not compared with MilkDrop itself.
+- The rest look alike, apart from feedback presets that drift apart with time. About a quarter of the presets are not repeatable even against themselves, so they prove less.
+- **The old build crashes now and then** (0xC0000409): once in the comparison, then 3 times in 50 on that preset. The new build: 0 in 50. The cause was not traced; upstream fixed an out-of-bounds read in custom waveforms in between.
+- The preset that dropped from 21.6 to at most 2.2 ms a frame still draws all its shapes.
+- `mdo-probe` PASS; T23 PASS (8 threads x 150, 0 mismatches).
+
+**Finding 6d · T20 in OBS with the new projectM** (same script and seed as session 5, one run each, 0 lagged and 0 skipped OBS frames, no failed cues).
+
+| Storm | Takes | Repeats | CPU-heavy | GPU-heavy | **T20 counts** | Deck frame p99 (A / B) |
+|---|---|---|---|---|---|---|
+| `t20h-slack0`, old projectM | 501 | 93 | 47 | 20 | 26 | 7.7 / 7.7 ms |
+| `s7-t20-slack0`, new | 503 | 60 | 45 | 10 | **5** | 5.7 / 6.0 ms |
+| `t20g-slack1`, old | 501 | 80 | 47 | 24 | 9 | 7.7 / 7.8 ms |
+| `s7-t20-slack1`, new | 503 | 52 | 41 | 2 | **9** | 5.8 / 5.9 ms |
+
+- **T20 is still not met.** 5 against 9 with one run each does not show that slack hurts; it does show that slack did not help here.
+- **Every counted repeat looks the same:** ticks on time, the deck's CPU time about 2 ms, but the frame submitted before it was not finished on the GPU a whole tick later. Take 191 gives 3 of the 5 and 5 of the 9, at the same moments, so that preset is a cause in itself.
+- **The slack reserve was empty when it was needed:** at 8 of the 9 repeats the shown frame was 3 ticks old, the same as without slack; a filled reserve makes it 4. In `mdo-bench` (session 4) the reserve was empty for 4,469 of 60,038 ticks. Why is not known yet.
+- **Blind spot:** without slack, a late frame is replaced by the next one and its GPU span is never logged. So a slow GPU frame can still count as unexplained.
+- `video_render` p99 is 1.75 and 1.86 ms (last 68 s only): above the 1 ms budget.
+- `s7-smoke-slack1` is a functional check only; another job was using the GPU.
+
+**Checks**
+
+| Check | Result |
+|---|---|
+| `cmake --build` in `build-obs` (Release) and `build` (Debug), from `vcvars64 -vcvars_ver=14.38` | OK, no warnings |
+| `ctest` with `MILKDOBS_TEST_PROJECTM_DLL` set | `build-obs` 369/369, `build` 353/353, none skipped |
+| `summarize-t20.py selftest` | ok |
+
+**Seen in OBS:** the slack setting applies (loaded from the collection), and `settings_version` 2 is saved over the harness's 1. Changing it live through the dialog was not tried. `vswhere -latest` now finds a newer Visual Studio (14.52), which does not build this tree: use the BuildTools 2022 `vcvars64`.
+
+**Finding 6e · Why the reserve was empty, and what the late frames were.** Both causes were ours to fix.
+- **The reserve was never filled.** A deck makes one frame a tick and OBS takes one a tick, so a reserve only appeared after a late frame had already repeated. Fix: `FrameMailbox::requestReserve()`, called when a deck starts its pre-roll and at start-up; the reader holds its frame until the reserve is there. A take now waits for 3 + slack fresh frames. Nothing changes with slack 0.
+- **A late frame's GPU time was not recorded** when a newer frame replaced it, or when it finished on a throttled tick. Fix: `FramePublisher::takeSlowestRetired()` keeps the slowest span of all frames that finished, with its submit and finish times; `FrameTrace::gpuHeavy` uses it (D28's rule is unchanged, its measurement is complete now). The log has `gpumax=` and two frames after each repeat.
+- **Take 191 is a preset that is too heavy on the beat.** It draws up to 1,536 shapes that follow the music. One frame every 28 ticks (467 ms) takes 17 to 29 ms on the GPU, the others about 3 ms. Slack 1 hides most of these.
+- Tests: 2 mailbox tests (one reproduces the defect), 2 publisher/trace tests. ctest 373/373 Release, 357/357 Debug, none skipped, projectM DLL set.
+
+| Storm (503 takes, same seed) | Repeats | CPU-heavy | GPU-heavy | **T20 counts** | OBS lagged / skipped |
+|---|---|---|---|---|---|
+| `s7b-t20-slack1` | 51 | 44 | 7 | **0** | 1 / 1 |
+| `s7b-t20-slack0` | 61 | 46 | 12 | **3** | 0 / 0 |
+| `s7c-t20-slack1` (repeat) | 46 | 44 | 2 | **0** | 0 / 0 |
+
+- **T20 in OBS: PASS with delivery slack 1** (`s7c-t20-slack1`): 0 counted repeats, 0 lagged, 0 skipped, deck frame p99 5.5 and 6.0 ms (limit 12.5). The run before it also counted 0, but OBS lagged one frame, against 0 with the source hidden; it had 8 ticks over 1.5 intervals, this one none. The cause of that frame is unknown.
+- **T20 without slack, the default: NOT MET** (3 counted).
+- **Part of the drop comes from the better measurement**, not from smoother pictures: without slack, all repeats together went from 60 to 61. What slack 1 really changes is that light presets no longer repeat.
+- The 3 that count without slack: two follow frames of 14 to 15 ms, just under the 15 ms that counts as heavy; one follows a frame that finished late although it was light (1.3 ms).
+- A reserve lost to a throttled tick is not rebuilt until the next take or late pair (D16, unchanged).
+
+**First issue for next time:** M2's T20 in `mdo-bench` has not been run since finding 6e. Iterate with short storms on the presets that repeat; the user asked for fewer full storms (21 Dec 2026).
+
+---
+
+## Session 7 · 21 December 2026 (late evening, user present) · Slack 1 as default, M3's last checks, first slice of the dock
+
+**Intended outcome:** the four steps the user approved: slack 1 as default (D29), the M2 storm waived (D30), short tests from now on (D30), M3's leftovers and then the dock.
+
+**Pins:** unchanged, plus Qt 6.8.3 from obs-deps 2025-07-11 (headers and import libraries). Portable OBS 33.0.3 runs Qt 6.11.1.
+
+**M3 leftovers (portable OBS, `hosts/m3-runs/s7-*`)**
+
+| Check | Script | Result |
+|---|---|---|
+| T10 mute and peak | `t10-mute.txt` | Works. The tone strip peaks at 996 Hz, the click strip shows no 997 Hz. "Ignore mute" on: muting changes nothing. Off: silent within 1 s, back within 1 s. |
+| T11 collections, restart | `t11-collection.txt`, `t50-reopen.txt` with `-KeepCollection` | Works. Rebinds by UUID, clean exits. OBS reports 4 leaks after switching collections; without a MilkDOBS source it reports 5. |
+| T64 (shortened) under ASan | `t64-audio-churn.txt` | No ASan report, exit code 0. 25 deletions and re-creations of the audio source, 474 attaches logged (1,000 changes requested; the worker skips changes that are replaced before it looks), 2 collection switches, 20 churned sources. **Not the 1,000 deletions T64 asks for.** |
+| T65 | `t65-resources.txt` | 230 sources destroyed while starting, exit in mid-blend, 1 leak (as without us). Threads 80 to 70, handles 2203 to 2186, GDI 65 to 65, VRAM 124.7 to 113.8 MB. Private memory 604, 775 (warm), 840, 876 MB: growth slows, not explained. |
+
+- **Finding 7a · USER objects grow by about 2 per source** (135 to 586 in T65). A stand-alone program shows the NVIDIA driver keeps one for each *thread* that makes a GL context current, until the process ends. The limit is 10,000, so about 5,000 sources in one OBS session. Recorded, not worked around.
+
+**The dock's first slice (`obs/src/dock/`)**
+- Master: clock leader, beat lamps, tempo, Tap, half, double, transport, take all, shuffle, hold, blackout, quantize, reach, crossfader, PANIC and a line that says what was sent or why not.
+- One row per source: tally, preset, what is up next, audio level, transport and toggles. "More" opens Fade, Back, Random, Take, Cut, crossfader side and 8 macros, one row at a time.
+- It owns no state: it reads each source's snapshot at 30 Hz while visible and sends ControlBus commands. The choices that need no Qt are in `core/RackModel`.
+- Each source's worker publishes the snapshot of docs/07. Rating, position, tally, name and last load time are still empty in it.
+- **The crossfader now changes the picture (D27).** Measured with a steady grey (`m6-crossfade.txt`): 204 at A, 175 in the middle (0.71 in linear light, as Fade works), 0 at B, 204 with no side.
+- Without Qt the module still configures without docks (`NoDock.cpp`); that build was **not** tried.
+- New test steps: `dock show|shot|press|set` (the dock's own widgets, no desktop input), `resources`, `collection`, `audio mute`.
+
+| Check | Result |
+|---|---|
+| `m6-dock.txt`, 2 sources | Every press worked, clean exit, 1 leak. Hold all on a mixed set turned both on. |
+| The same under ASan, plus a collection switch | No report, exit code 0. Rows go and come back. |
+| `m6-dock-storm.txt`, 25 takes with the dock open and recording | 0 counted repeats (29 excused, all from one CPU-heavy preset), 0 lagged, 0 skipped. |
+| ctest | 381/381 Release, 363/363 Debug, 381/381 ASan, none skipped once `MILKDOBS_TEST_PROJECTM_DLL` is set. |
+
+**Failures on the way**
+- The dock first showed raw text keys: inside a widget, `tr()` is Qt's own function. Renamed to `dockText()`.
+- ASan runs first stopped OBS at once: `log_path=D:/...` breaks at the colon. Use a plain file name; the report lands in `bin/64bit`.
+
+**Not checked:** the dock by hand (mouse, keyboard, docked at the side, other themes, high DPI), a leader's beat lamps in OBS, and more than 2 sources.
+
+**First issue for next time:** LIVE thumbnails.
+
+---
+
+### Add an entry for each implementation session
+
+- Date, milestone and intended outcome.
+- MilkDAWp2 reference commit, and the OBS, projectM and Qt pins in use.
+- Files changed and decisions amended (with IDs).
+- Commands run and their exit status. Artifacts and links to trials.
+- Checks passed, failed and unavailable, with the exact blocker.
+- The first issue to tackle next, and the command that reproduces it.

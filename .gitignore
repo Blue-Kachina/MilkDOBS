@@ -1,0 +1,8 @@
+build*/
+hosts/
+*.log
+*.mp4
+recordings/
+
+records/traces/
+.idea/
