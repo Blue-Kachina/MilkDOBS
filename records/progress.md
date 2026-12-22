@@ -713,6 +713,28 @@ Logs are in `hosts/m3-runs/` (`t20d`, `t20e`, `t20f-auto`, `t20g-slack1`, `t20h-
 
 ---
 
+## Session 8 · 22 December 2026 (overnight, unattended) · wave 1: master picture, remote control, host tests
+
+Orchestrated run of [the overnight plan](overnight/2026-12-21/PLAN.md). Logs: `hosts/night-runs/w1/`; commands: `records/overnight/2026-12-21/host-wave1.ps1`; per-package notes: `overnight/2026-12-21/status/`. Git was created (baseline `0b629e2` on `main`, work on `overnight/main`, nothing pushed). Pins unchanged.
+
+**Built (merged after review):** master snapshot with leader beat; texture creation moved out of `video_render` (review finding 2); websocket vendor API and OSC feedback; host test scripts, judges and fixtures; cue restored after a restart (D31, proposed). `ws-client.py` now orders events by `seq` before comparing, because arrival order over obs-websocket is not the plugin's to control (cause inferred, not proven). ctest 409/409 Release.
+
+| Host test (portable OBS 33.0.3) | Result |
+|---|---|
+| T10, T11, T41, T42, T51, T52, T65 | PASS |
+| T40 | PASS after the change above |
+| T50, 3 sources | PASS after D31; before it the cue was lost |
+| T14, 10 min | PASS |
+| T15, sync offset 100 and 0 ms | PASS; the offset is **not** applied to capture timestamps |
+| T25, Path R | mean dE 0.00 (threshold still proposed) |
+| T34 levels and pixels | match |
+| T21 readback, 3 sources | informational: 0 counted repeats, lagged 0, `video_render` p99 2.2-3.2 ms (**over the 1 ms budget**) |
+| 25-take storm with the dock | 0 counted (20 CPU-heavy) |
+
+**Not done:** pictures of the look effects not inspected by eye; `GetStrips` library fields empty; T64 still 25 deletions. **Seen, not fixed:** `Playlist::scanFolder` returns ANSI paths that are read as UTF-8, so non-ASCII preset names may fail to load.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.

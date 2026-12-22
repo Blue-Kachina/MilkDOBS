@@ -1,7 +1,7 @@
 # Overnight state (only the orchestrator writes here)
 
-**Now:** wave 1 host tests done; one Opus fix agent on T50 and T40 (branch overnight/fix-w1, status/fix-w1.md)
-**Next action:** merge overnight/fix-w1, build, stage, rerun `host-wave1.ps1 -Only t40,t50`, progress.md session entry, commit; then wave 2
+**Now:** wave 2 running
+**Next action:** wait for wave 2, merge reviewed branches, stage, wave 2 host tests (T20 full storm, T21 zero-copy, T24, T25 Path W, 33.1.0-beta1 smoke)
 **Gates:** M2 exit on record: by waiver only (D30), not by its test · T20 in OBS: PASS with slack 1 (the default, D29), `s7c-t20-slack1`, 0 counted; not met without slack (3) · Dock gate: **open** (T20 0, T10, T11, T65 done in sessions 6-7)
 
 **Preflight:** no other session or OBS/bench process was working. Git created; baseline `0b629e2` on `main`; work on `overnight/main`. `build.ps1` unchanged, baseline ctest 381/381 Release.
@@ -29,9 +29,9 @@
 | Look targets after size change | m5-look-targets.txt | no "could not" line, clean exit; pictures not inspected by eye |
 | T15, offset 100 and 0 | t15-clap.txt | PASS both; sync offset NOT applied to capture timestamps |
 | T25 Path R | t25-colour.txt | mean dE 0.00, orientation right |
-| T40 | ws-client.py | FAIL 1 check: hotkey vs websocket event order |
-| T50 | t50-save3/reopen3 | FAIL: preset_cue not restored |
+| T40 | ws-client.py | PASS after fix-w1 (merged `6209134`); first run failed on event order |
+| T50, T52 | t50-save3/reopen3, t52-load | PASS after fix-w1; first T50 run lost the cue |
 
 **After the merges:** `7829ad4` connects GetMaster's leader beat and fixes the T50 judge (review notes). Staged into hosts/obs-33.0.3-m3.
 
-**Open decisions for the user:** see PLAN.md section 7
+**Open decisions for the user:** PLAN.md section 7; D31 (new key `preset_cue_kind`) and D32 (remote names) in docs/01; the T40 judge now orders by `seq` (status/fix-w1.md)

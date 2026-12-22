@@ -45,10 +45,15 @@ Target  = Strip(uuid) | Strips([uuid…]) | Link(n) | All | Master | Leader
 | `tempo_scale` | 0.5 or 2 | Halve or double the leader's tempo, to fix an octave error. Target `Leader`. |
 | `ignore_master` | on / off / toggle | **Proposed, not decided.** Skip this strip when the target is `Master`. `panic` reaches it anyway. |
 
-**State of the code (21 Dec 2026, evening).** In the bus, with tests: every verb above except `ignore_master` (proposed), the `Master` target, the toggle rule, the hotkeys marked "new" below, and **OSC input**. **Not in the code yet:**
-- `crossfade` and `group` are accepted and saved, but no source changes its picture yet. The rule is decided (D27): the gain multiplies the strip's `fade`.
-- the published master snapshot (the bus has its counts; the leader's beat is not added);
-- the websocket vendor API (its header is in `third_party/obs-websocket/` since 21 Dec 2026), and OSC feedback.
+**State of the code (22 Dec 2026, overnight).** In the bus, with tests: every verb above except `ignore_master` (proposed), the `Master` target, the toggle rule, the hotkeys marked "new" below, OSC input and feedback, the websocket vendor API, and the master snapshot (bar and beat-in-bar count from 0 there, the beat in replies from 1). The crossfader changes the picture (D27). T40 to T42 pass in the portable OBS 33.0.3. Not in the code yet: library data in `ListPresets` (rating, tags, last prepare time are empty), `set_leader` to a link.
+
+**Remote replies (proposed until shipped).**
+- A reply has `result`: `accepted`, `queued` or `rejected`, and on rejection `reason`: `invalid_json`, `too_large` (over 8192 bytes), `invalid_args`, `invalid_target`, `unknown_verb`, `unknown_strip`, `unknown_link`, `no_targets`, `no_leader`, `no_clock`, `internal_error`.
+- obs_data keeps only arrays of objects, so lists are sent as `[{"uuid":..}]`, `[{"tag":..}]` or `"a,b"`.
+- Argument names: `preset`; `tag`; `quantize`, `style`; `state`, `mode`; `key`, `value`; `rating`; `op` + `tag`; `leader`; `reach`; `group`; `value` (crossfade); `factor`; `subscribe_beats {enabled}`.
+- `GetStrips {strips}`, `GetStrip {strip}`, `ListPresets {total, offset, presets}`; `GetClock` and `GetMaster` give `leader`, `valid`, `bpm`, `beat`, `bar`, `beats_per_bar`.
+- `seq` is remembered per origin, and all websocket clients share one origin.
+- OSC feedback: `controller.json` keys `osc_feedback`, `osc_feedback_port` (default 9011); 127.0.0.1 only.
 
 Until there is a settings dialog, OSC is turned on by a file: `plugin_config/milkdobs/controller.json` with `{"osc_enabled": true, "osc_port": 9010}`. It listens on 127.0.0.1 only.
 
