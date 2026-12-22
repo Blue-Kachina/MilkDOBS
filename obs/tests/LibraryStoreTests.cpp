@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <catch2/catch_test_macros.hpp>
-
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -10,6 +8,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#include <catch2/catch_test_macros.hpp>
 
 #include "dock/LibraryDock.Store.h"
 
@@ -57,8 +57,10 @@ TEST_CASE("The library scan gives absolute ids and folders relative to the root"
   dir.file("notes.txt");
   dir.file(fs::path(u8"Dancer/Glühen.milk"));
 
-  const auto presets = obs::scanPresetFolders({dir.utf8(), dir.utf8() + "/Fractal", dir.utf8() + "/nowhere", ""}, "");
-  REQUIRE(presets.size() == 4); // Lotus.milk hides behind its .milkdawp; the nested root adds nothing twice
+  const auto presets = obs::scanPresetFolders(
+      {dir.utf8(), dir.utf8() + "/Fractal", dir.utf8() + "/nowhere", ""}, "");
+  REQUIRE(presets.size() ==
+          4); // Lotus.milk hides behind its .milkdawp; the nested root adds nothing twice
   for (const auto& preset : presets) {
     CHECK(preset.id.rfind(dir.utf8(), 0) == 0);
     CHECK(preset.id.find('\\') == std::string::npos);

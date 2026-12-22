@@ -5,19 +5,18 @@
 
 #include "dock/LibraryDock.h"
 
-#include <obs-frontend-api.h>
-#include <obs-module.h>
-
+#include <QAbstractButton>
+#include <QComboBox>
 #include <QDockWidget>
 #include <QLineEdit>
 #include <QPointer>
 #include <QTabBar>
-#include <QComboBox>
-#include <QAbstractButton>
 #include <QTimer>
-
+#include <algorithm>
 #include <cstdlib>
 #include <memory>
+#include <obs-frontend-api.h>
+#include <obs-module.h>
 #include <set>
 #include <utility>
 
@@ -62,7 +61,8 @@ std::vector<std::string> presetFolders() {
 
 void scan(std::vector<std::string> folders) {
   std::string originals;
-  if (char* path = obs_module_file("originals")) { // the MilkDOBS Originals, when the package has them
+  if (char* path =
+          obs_module_file("originals")) { // the MilkDOBS Originals, when the package has them
     originals = path;
     bfree(path);
   }
@@ -74,10 +74,15 @@ void scan(std::vector<std::string> folders) {
 QString cue(const std::string& preset, bool underCursor) {
   const auto strips = Runtime::instance().bus().strips();
   std::vector<core::StripId> targets =
-      underCursor ? (gCursor.empty() ? std::vector<core::StripId>{} : std::vector<core::StripId>{gCursor}) : gSelected;
-  std::erase_if(targets, [&](const core::StripId& id) { // a source that has gone since it was selected
-    return std::none_of(strips.begin(), strips.end(), [&](const core::StripInfo& s) { return s.id == id; });
-  });
+      underCursor
+          ? (gCursor.empty() ? std::vector<core::StripId>{} : std::vector<core::StripId>{gCursor})
+          : gSelected;
+  std::erase_if(targets,
+                [&](const core::StripId& id) { // a source that has gone since it was selected
+                  return std::none_of(strips.begin(), strips.end(), [&](const core::StripInfo& s) {
+                    return s.id == id;
+                  });
+                });
   if (targets.empty() && strips.size() == 1) {
     targets = {strips.front().id};
   }
@@ -86,11 +91,15 @@ QString cue(const std::string& preset, bool underCursor) {
     return libraryText("NoTarget");
   }
   const core::Result result = Runtime::instance().bus().submit(*command);
-  blog(LOG_INFO, "[milkdobs] library: cue %s to %zu: %s", preset.c_str(), targets.size(),
+  blog(LOG_INFO,
+       "[milkdobs] library: cue %s to %zu: %s",
+       preset.c_str(),
+       targets.size(),
        result.outcome == core::Outcome::Rejected ? "rejected" : "sent");
   if (result.outcome == core::Outcome::Rejected) {
     const std::string_view reason = core::reasonName(result.reason);
-    return libraryText("Rejected").arg(QString::fromUtf8(reason.data(), static_cast<qsizetype>(reason.size())));
+    return libraryText("Rejected")
+        .arg(QString::fromUtf8(reason.data(), static_cast<qsizetype>(reason.size())));
   }
   return libraryText("Sent").arg(result.targets.size());
 }
@@ -110,7 +119,8 @@ void refresh() {
   }
 }
 
-// ---- Test hook --------------------------------------------------------------------------------------------
+// ---- Test hook
+// --------------------------------------------------------------------------------------------
 
 void runTest(const std::string& verb, const std::string& text) {
   if (gLibrary == nullptr) {
@@ -145,10 +155,12 @@ void runTest(const std::string& verb, const std::string& text) {
       button->click();
     }
   } else if (verb == "set" && name == "library.search") {
-    gLibrary->findChild<QLineEdit*>(QStringLiteral("library.search"))->setText(QString::fromStdString(value));
+    gLibrary->findChild<QLineEdit*>(QStringLiteral("library.search"))
+        ->setText(QString::fromStdString(value));
     ok = true;
   } else if (verb == "set" && name == "library.tab") {
-    gLibrary->findChild<QTabBar*>(QStringLiteral("library.tab"))->setCurrentIndex(std::atoi(value.c_str()));
+    gLibrary->findChild<QTabBar*>(QStringLiteral("library.tab"))
+        ->setCurrentIndex(std::atoi(value.c_str()));
     ok = true;
   } else if (verb == "set" && name == "library.sort") {
     auto* sort = gLibrary->findChild<QComboBox*>(QStringLiteral("library.sort"));
@@ -159,10 +171,17 @@ void runTest(const std::string& verb, const std::string& text) {
     }
   } else if (verb == "shot") {
     const QString folder = qEnvironmentVariable("MILKDOBS_TEST_SHOTS");
-    ok = !folder.isEmpty() && gLibrary->grab().save(folder + QStringLiteral("/%1.png").arg(QString::fromStdString(name)));
+    ok =
+        !folder.isEmpty() &&
+        gLibrary->grab().save(folder + QStringLiteral("/%1.png").arg(QString::fromStdString(name)));
   }
-  blog(ok ? LOG_INFO : LOG_WARNING, "[milkdobs] test: library %s %s %s (%d rows, current '%s')", verb.c_str(),
-       text.c_str(), ok ? "done" : "FAILED", gLibrary->rows(), gLibrary->currentPreset().c_str());
+  blog(ok ? LOG_INFO : LOG_WARNING,
+       "[milkdobs] test: library %s %s %s (%d rows, current '%s')",
+       verb.c_str(),
+       text.c_str(),
+       ok ? "done" : "FAILED",
+       gLibrary->rows(),
+       gLibrary->currentPreset().c_str());
 }
 
 void onFrontendEvent(enum obs_frontend_event event, void*) {
@@ -181,12 +200,14 @@ void createLibraryDock() {
     metadata = path;
     bfree(path);
   }
-  LibraryStore::instance().open(metadata, [](const std::string& line) { blog(LOG_INFO, "[milkdobs] %s", line.c_str()); });
+  LibraryStore::instance().open(
+      metadata, [](const std::string& line) { blog(LOG_INFO, "[milkdobs] %s", line.c_str()); });
   if (obs_frontend_get_main_window() == nullptr) {
     return;
   }
   auto* library = new LibraryWidget({libraryText, cue});
-  if (!obs_frontend_add_dock_by_id("milkdobs_library", obs_module_text("MilkDOBS.Library.Title"), library)) { // persisted
+  if (!obs_frontend_add_dock_by_id(
+          "milkdobs_library", obs_module_text("MilkDOBS.Library.Title"), library)) { // persisted
     blog(LOG_WARNING, "[milkdobs] the library dock could not be added");
     delete library;
     return;
@@ -201,13 +222,18 @@ void createLibraryDock() {
 
 void destroyLibraryDock() {
   if (gLibrary != nullptr) {
-    delete gLibrary.data(); // OBS closed without its exit event; the code behind the widget is about to go
+    delete gLibrary
+        .data(); // OBS closed without its exit event; the code behind the widget is about to go
   }
   LibraryStore::instance().close();
 }
 
-void setLibrarySelection(std::vector<core::StripId> selected) { gSelected = std::move(selected); }
-void setLibraryCursorStrip(core::StripId strip) { gCursor = std::move(strip); }
+void setLibrarySelection(std::vector<core::StripId> selected) {
+  gSelected = std::move(selected);
+}
+void setLibraryCursorStrip(core::StripId strip) {
+  gCursor = std::move(strip);
+}
 void focusLibrarySearch() {
   if (gLibrary != nullptr) {
     gLibrary->window()->activateWindow(); // a floating dock is its own window
@@ -223,7 +249,8 @@ void testLibraryDock(const std::string& verb, const std::string& text) {
         const std::unique_ptr<Job> job(static_cast<Job*>(param));
         runTest(job->first, job->second);
       },
-      new Job(verb, text), false);
+      new Job(verb, text),
+      false);
 }
 
 } // namespace milkdobs::obs

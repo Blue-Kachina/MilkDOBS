@@ -165,7 +165,8 @@ void LibraryStore::post(std::function<void()> job) {
 
 void LibraryStore::run() {
 #ifdef _WIN32
-  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); // docs/02 "Thread priorities"
+  SetThreadPriority(GetCurrentThread(),
+                    THREAD_PRIORITY_BELOW_NORMAL); // docs/02 "Thread priorities"
 #endif
   std::unique_lock lock(mutex_);
   for (;;) {
@@ -254,8 +255,10 @@ void LibraryStore::save() {
 
 void LibraryStore::publishLocked(LibraryUpdate update) {
   if (update.kind == LibraryUpdate::Kind::Metadata) { // only the newest matters
-    std::erase_if(changes_.updates, [](const LibraryUpdate& u) { return u.kind == LibraryUpdate::Kind::Metadata; });
-  } else if (changes_.updates.size() >= 1000) { // nobody is taking them (no dock): the next scan carries the state
+    std::erase_if(changes_.updates,
+                  [](const LibraryUpdate& u) { return u.kind == LibraryUpdate::Kind::Metadata; });
+  } else if (changes_.updates.size() >=
+             1000) { // nobody is taking them (no dock): the next scan carries the state
     changes_.updates.erase(changes_.updates.begin());
   }
   changes_.updates.push_back(std::move(update));
@@ -288,10 +291,11 @@ void LibraryStore::scan(std::vector<std::string> roots, std::string originalsRoo
     for (auto it = recent_.rbegin(); it != recent_.rend(); ++it) {
       model->notePlayed(*it);
     }
-    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const double ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     if (log_) {
-      log_("library: scanned " + std::to_string(model->size()) + " presets in " + std::to_string(static_cast<int>(ms)) +
-           " ms on the loader thread");
+      log_("library: scanned " + std::to_string(model->size()) + " presets in " +
+           std::to_string(static_cast<int>(ms)) + " ms on the loader thread");
     }
     const std::lock_guard lock(mutex_);
     changes_.model = std::move(model);
@@ -301,7 +305,8 @@ void LibraryStore::scan(std::vector<std::string> roots, std::string originalsRoo
   });
 }
 
-void LibraryStore::editMetadata(const std::string& preset, const std::function<void(core::PresetInfo&)>& edit) {
+void LibraryStore::editMetadata(const std::string& preset,
+                                const std::function<void(core::PresetInfo&)>& edit) {
   core::PresetInfo info = metadata_.get(preset);
   const core::PresetInfo before = info;
   edit(info);
@@ -319,7 +324,8 @@ void LibraryStore::rate(std::string preset, int rating) {
     return;
   }
   post([this, preset = idOf(std::move(preset)), rating] {
-    editMetadata(preset, [rating](core::PresetInfo& info) { info.rating = std::clamp(rating, 0, 5); });
+    editMetadata(preset,
+                 [rating](core::PresetInfo& info) { info.rating = std::clamp(rating, 0, 5); });
   });
 }
 

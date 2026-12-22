@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The library dock's widgets (docs/06): search, tabs, tag filter, sort, the list and its drag. Qt only, no OBS, so it
-// is built into a test and timed with a full pack. UI thread.
+// The library dock's widgets (docs/06): search, tabs, tag filter, sort, the list and its drag. Qt
+// only, no OBS, so it is built into a test and timed with a full pack. UI thread.
 
 #pragma once
 
 #include <QString>
 #include <QWidget>
-
 #include <functional>
 #include <memory>
 #include <string>
@@ -35,7 +34,8 @@ public:
   struct Hooks {
     /// The words for `MilkDOBS.Library.<key>`.
     std::function<QString(const char* key)> text;
-    /// Cue `preset` into the selected rows, or the row under the cursor. Returns what to say about it.
+    /// Cue `preset` into the selected rows, or the row under the cursor. Returns what to say about
+    /// it.
     std::function<QString(const std::string& preset, bool underCursor)> cue;
   };
 

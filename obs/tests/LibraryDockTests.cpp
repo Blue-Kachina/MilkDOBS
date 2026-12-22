@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The library list, timed with a pack the size of Cream of the Crop (9,795 presets). Runs on Qt's "minimal" platform:
-// no window reaches the desktop. MILKDOBS_TEST_PRESET_PACK=<folder> times that folder as well (read only).
-
-#include <catch2/catch_session.hpp>
-#include <catch2/catch_test_macros.hpp>
+// The library list, timed with a pack the size of Cream of the Crop (9,795 presets). Runs on Qt's
+// "minimal" platform: no window reaches the desktop. MILKDOBS_TEST_PRESET_PACK=<folder> times that
+// folder as well (read only).
 
 #include <QAbstractItemModel>
 #include <QApplication>
@@ -16,13 +14,15 @@
 #include <QScrollBar>
 #include <QTabBar>
 #include <QTreeView>
-
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <random>
 #include <string>
+
+#include <catch2/catch_session.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 #include "dock/LibraryDock.Widget.h"
 
@@ -37,17 +37,20 @@ constexpr double kKeystrokeMs = 100.0;
 constexpr double kNewScanMs = 500.0;
 
 struct TempPack {
-  fs::path path = fs::temp_directory_path() / ("mdo-pack-" + std::to_string(std::random_device{}()));
+  fs::path path =
+      fs::temp_directory_path() / ("mdo-pack-" + std::to_string(std::random_device{}()));
   TempPack() {
-    static constexpr const char* kFolders[] = {"Dancer", "Drawing", "Fractal", "Geometric", "Hypnotic", "Particles"};
-    static constexpr const char* kWords[] = {"Sea", "Lotus", "Pulse", "Shift", "Grid", "Ember", "Aurora"};
+    static constexpr const char* kFolders[] = {
+        "Dancer", "Drawing", "Fractal", "Geometric", "Hypnotic", "Particles"};
+    static constexpr const char* kWords[] = {
+        "Sea", "Lotus", "Pulse", "Shift", "Grid", "Ember", "Aurora"};
     for (const char* folder : kFolders) {
       fs::create_directories(path / folder);
     }
     for (int i = 0; i < kPack; ++i) {
       std::ofstream(path / kFolders[i % 6] /
-                    ("Geiss + Flexi - " + std::string(kWords[i % 7]) + " " + kWords[(i / 7) % 7] + " " +
-                     std::to_string(i) + ".milk"));
+                    ("Geiss + Flexi - " + std::string(kWords[i % 7]) + " " + kWords[(i / 7) % 7] +
+                     " " + std::to_string(i) + ".milk"));
     }
   }
   ~TempPack() {
@@ -56,7 +59,7 @@ struct TempPack {
   }
 };
 
-template <typename F> double timed(F&& work) {
+template<typename F> double timed(F&& work) {
   QElapsedTimer timer;
   timer.start();
   work();
@@ -70,7 +73,8 @@ void exercise(const std::string& folder, int expected) {
 
   std::string cued;
   obs::LibraryWidget widget({[](const char* key) {
-                               return std::string(key) == "Count" ? QStringLiteral("%1 of %2") : QString::fromUtf8(key);
+                               return std::string(key) == "Count" ? QStringLiteral("%1 of %2")
+                                                                  : QString::fromUtf8(key);
                              },
                              [&](const std::string& preset, bool) {
                                cued = preset;
@@ -106,8 +110,12 @@ void exercise(const std::string& folder, int expected) {
                           (void)widget.grab();
                         }));
   };
-  for (const QString& text : {QStringLiteral("g"), QStringLiteral("ge"), QStringLiteral("geiss"),
-                              QStringLiteral("geiss se"), QStringLiteral("geiss sea 1"), QString()}) {
+  for (const QString& text : {QStringLiteral("g"),
+                              QStringLiteral("ge"),
+                              QStringLiteral("geiss"),
+                              QStringLiteral("geiss se"),
+                              QStringLiteral("geiss sea 1"),
+                              QString()}) {
     step([&] { search->setText(text); });
   }
   for (int i = 0; i < sort->count(); ++i) {
@@ -150,7 +158,12 @@ void exercise(const std::string& folder, int expected) {
 
   std::printf("library %d presets: scan %.0f ms (loader), queueing it %.2f ms, first show %.0f ms, "
               "worst keystroke/sort/tab/scroll %.1f ms, live update %.1f ms\n",
-              expected, scanMs, asked, shown, worstKey, update);
+              expected,
+              scanMs,
+              asked,
+              shown,
+              worstKey,
+              update);
 }
 
 } // namespace
@@ -159,7 +172,8 @@ TEST_CASE("The library list stays responsive with a pack of 9,795 presets", "[li
   const TempPack pack;
   const auto s = pack.path.generic_u8string();
   exercise({reinterpret_cast<const char*>(s.data()), s.size()}, kPack);
-  if (const std::string real = qEnvironmentVariable("MILKDOBS_TEST_PRESET_PACK").toStdString(); !real.empty()) {
+  if (const std::string real = qEnvironmentVariable("MILKDOBS_TEST_PRESET_PACK").toStdString();
+      !real.empty()) {
     const auto count = obs::scanPresetFolders({real}, "").size();
     REQUIRE(count > 0);
     exercise(real, static_cast<int>(count));
@@ -167,7 +181,8 @@ TEST_CASE("The library list stays responsive with a pack of 9,795 presets", "[li
 }
 
 int main(int argc, char* argv[]) {
-  qputenv("QT_QPA_PLATFORM", "minimal"); // set here too, so that running the exe by hand opens no window
+  qputenv("QT_QPA_PLATFORM",
+          "minimal"); // set here too, so that running the exe by hand opens no window
   QApplication app(argc, argv);
   return Catch::Session().run(argc, argv);
 }

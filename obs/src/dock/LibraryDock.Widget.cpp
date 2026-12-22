@@ -20,7 +20,6 @@
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
-
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -33,7 +32,9 @@ namespace {
 
 enum Column : int { Rating, Name, Tags, Prepare, Columns };
 
-QString qs(const std::string& text) { return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())); }
+QString qs(const std::string& text) {
+  return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
 
 } // namespace
 
@@ -45,11 +46,16 @@ public:
   [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override {
     return parent.isValid() ? 0 : static_cast<int>(shown_.size());
   }
-  [[nodiscard]] int columnCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : Columns; }
+  [[nodiscard]] int columnCount(const QModelIndex& parent = {}) const override {
+    return parent.isValid() ? 0 : Columns;
+  }
 
-  [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation, int role) const override {
-    static constexpr const char* kKeys[] = {"Column.rating", "Column.name", "Column.tags", "Column.prepare"};
-    if (orientation != Qt::Horizontal || role != Qt::DisplayRole || section < 0 || section >= Columns) {
+  [[nodiscard]] QVariant
+  headerData(int section, Qt::Orientation orientation, int role) const override {
+    static constexpr const char* kKeys[] = {
+        "Column.rating", "Column.name", "Column.tags", "Column.prepare"};
+    if (orientation != Qt::Horizontal || role != Qt::DisplayRole || section < 0 ||
+        section >= Columns) {
       return {};
     }
     return text_(kKeys[section]);
@@ -65,38 +71,46 @@ public:
       return qs(row.folder.empty() ? row.name : row.folder + "/" + row.name);
     }
     switch (index.column()) {
-    case Rating:
-      if (role == Qt::AccessibleTextRole) {
-        return row.info.rating;
-      }
-      return QString(row.info.rating, QChar(0x2605)) + (row.info.favourite ? QStringLiteral(" \u2665") : QString());
-    case Name:
-      return qs(row.name);
-    case Tags:
-      return qs(core::PresetMetadata::joinTags(row.info.tags));
-    case Prepare:
-      return row.lastPrepareMs ? QStringLiteral("%1 ms").arg(static_cast<int>(*row.lastPrepareMs + 0.5F)) : QString();
-    default:
-      return {};
+      case Rating:
+        if (role == Qt::AccessibleTextRole) {
+          return row.info.rating;
+        }
+        return QString(row.info.rating, QChar(0x2605)) +
+               (row.info.favourite ? QStringLiteral(" \u2665") : QString());
+      case Name:
+        return qs(row.name);
+      case Tags:
+        return qs(core::PresetMetadata::joinTags(row.info.tags));
+      case Prepare:
+        return row.lastPrepareMs
+                   ? QStringLiteral("%1 ms").arg(static_cast<int>(*row.lastPrepareMs + 0.5F))
+                   : QString();
+      default:
+        return {};
     }
   }
 
   [[nodiscard]] Qt::ItemFlags flags(const QModelIndex& index) const override {
-    return index.isValid() ? Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled : Qt::NoItemFlags;
+    return index.isValid() ? Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled
+                           : Qt::NoItemFlags;
   }
-  [[nodiscard]] QStringList mimeTypes() const override { return {QString::fromLatin1(kPresetMimeType)}; }
+  [[nodiscard]] QStringList mimeTypes() const override {
+    return {QString::fromLatin1(kPresetMimeType)};
+  }
   [[nodiscard]] QMimeData* mimeData(const QModelIndexList& indexes) const override {
     if (indexes.isEmpty()) {
       return nullptr;
     }
     auto* data = new QMimeData;
-    data->setData(QString::fromLatin1(kPresetMimeType), QByteArray::fromStdString(presetAt(indexes.front().row())));
+    data->setData(QString::fromLatin1(kPresetMimeType),
+                  QByteArray::fromStdString(presetAt(indexes.front().row())));
     return data;
   }
   [[nodiscard]] Qt::DropActions supportedDragActions() const override { return Qt::CopyAction; }
 
   [[nodiscard]] std::string presetAt(int row) const {
-    return row >= 0 && row < rowCount() ? library_->row(shown_[static_cast<std::size_t>(row)]).id : std::string{};
+    return row >= 0 && row < rowCount() ? library_->row(shown_[static_cast<std::size_t>(row)]).id
+                                        : std::string{};
   }
   [[nodiscard]] int rowOf(const std::string& preset) const {
     for (int row = 0; !preset.empty() && row < rowCount(); ++row) {
@@ -140,7 +154,8 @@ private:
   std::vector<std::size_t> shown_;
 };
 
-LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent) : QWidget(parent), hooks_(std::move(hooks)) {
+LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent)
+    : QWidget(parent), hooks_(std::move(hooks)) {
   setObjectName(QStringLiteral("milkdobs.library"));
   const auto& text = hooks_.text;
   list_ = std::make_unique<LibraryList>(text);
@@ -161,7 +176,11 @@ LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent) : QWidget(parent), ho
   tabs_->setObjectName(QStringLiteral("library.tab"));
   tabs_->setAccessibleName(text("Tabs"));
   tabs_->setExpanding(false);
-  for (const char* key : {"Tab.all", "Tab.favourites", "Tab.rated", "Tab.recent", "Tab.originals"}) { // LibraryTab's order
+  for (const char* key : {"Tab.all",
+                          "Tab.favourites",
+                          "Tab.rated",
+                          "Tab.recent",
+                          "Tab.originals"}) { // LibraryTab's order
     tabs_->addTab(text(key));
   }
   tags_ = new QToolButton(this);
@@ -193,7 +212,8 @@ LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent) : QWidget(parent), ho
   sort_->setObjectName(QStringLiteral("library.sort"));
   sort_->setAccessibleName(text("Sort"));
   sort_->setMinimumHeight(28);
-  for (const auto sort : {core::LibrarySort::Name, core::LibrarySort::Rating, core::LibrarySort::PrepareTime}) {
+  for (const auto sort :
+       {core::LibrarySort::Name, core::LibrarySort::Rating, core::LibrarySort::PrepareTime}) {
     const std::string name(core::librarySortName(sort));
     sort_->addItem(text(("Sort." + name).c_str()), qs(name));
   }
@@ -214,7 +234,8 @@ LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent) : QWidget(parent), ho
   view_->setToolTip(text("DragHelp"));
   auto* header = view_->header();
   header->setStretchLastSection(false);
-  header->setSectionResizeMode(Name, QHeaderView::Stretch); // fixed widths elsewhere: no measuring of every row
+  header->setSectionResizeMode(
+      Name, QHeaderView::Stretch); // fixed widths elsewhere: no measuring of every row
   view_->setColumnWidth(Rating, 80);
   view_->setColumnWidth(Tags, 140);
   view_->setColumnWidth(Prepare, 70);
@@ -253,8 +274,11 @@ LibraryWidget::~LibraryWidget() {
 void LibraryWidget::buildTagMenu() {
   QMenu* menu = tags_->menu();
   menu->clear();
-  std::vector<std::string> known = list_->library() != nullptr ? list_->library()->allTags() : std::vector<std::string>{};
-  std::erase_if(tagFilter_, [&](const std::string& tag) { return std::find(known.begin(), known.end(), tag) == known.end(); });
+  std::vector<std::string> known =
+      list_->library() != nullptr ? list_->library()->allTags() : std::vector<std::string>{};
+  std::erase_if(tagFilter_, [&](const std::string& tag) {
+    return std::find(known.begin(), known.end(), tag) == known.end();
+  });
   for (const auto& tag : known) {
     QAction* action = menu->addAction(qs(tag));
     action->setCheckable(true);
@@ -268,18 +292,21 @@ void LibraryWidget::buildTagMenu() {
     });
   }
   tags_->setEnabled(!known.empty());
-  tags_->setText(tagFilter_.empty() ? hooks_.text("Tags")
-                                    : hooks_.text("Tags") + QStringLiteral(" (%1)").arg(tagFilter_.size()));
+  tags_->setText(tagFilter_.empty()
+                     ? hooks_.text("Tags")
+                     : hooks_.text("Tags") + QStringLiteral(" (%1)").arg(tagFilter_.size()));
 }
 
 void LibraryWidget::requery(bool newModel) {
   core::LibraryQuery query;
   query.text = search_->text().toStdString();
   query.tab = static_cast<core::LibraryTab>(std::max(0, tabs_->currentIndex()));
-  query.sort = core::parseLibrarySort(sort_->currentData().toString().toStdString()).value_or(core::LibrarySort::Name);
+  query.sort = core::parseLibrarySort(sort_->currentData().toString().toStdString())
+                   .value_or(core::LibrarySort::Name);
   query.tags = tagFilter_;
-  tags_->setText(tagFilter_.empty() ? hooks_.text("Tags")
-                                    : hooks_.text("Tags") + QStringLiteral(" (%1)").arg(tagFilter_.size()));
+  tags_->setText(tagFilter_.empty()
+                     ? hooks_.text("Tags")
+                     : hooks_.text("Tags") + QStringLiteral(" (%1)").arg(tagFilter_.size()));
   const std::string current = newModel ? std::string{} : currentPreset();
   if (list_->requery(query) && !current.empty()) {
     selectRow(list_->rowOf(current));
@@ -310,16 +337,16 @@ void LibraryWidget::apply(LibraryChanges changes) {
   }
   for (auto& update : changes.updates) {
     switch (update.kind) {
-    case LibraryUpdate::Kind::Played:
-      library->notePlayed(update.id);
-      break;
-    case LibraryUpdate::Kind::Prepared:
-      library->setPrepareTime(update.id, update.ms);
-      break;
-    case LibraryUpdate::Kind::Metadata:
-      library->setMetadata(std::move(update.metadata));
-      metadata = true;
-      break;
+      case LibraryUpdate::Kind::Played:
+        library->notePlayed(update.id);
+        break;
+      case LibraryUpdate::Kind::Prepared:
+        library->setPrepareTime(update.id, update.ms);
+        break;
+      case LibraryUpdate::Kind::Metadata:
+        library->setMetadata(std::move(update.metadata));
+        metadata = true;
+        break;
     }
   }
   if (metadata) {
@@ -355,12 +382,18 @@ void LibraryWidget::selectRow(int row) {
   }
 }
 
-int LibraryWidget::rows() const { return list_->rowCount(); }
-std::string LibraryWidget::presetAt(int row) const { return list_->presetAt(row); }
+int LibraryWidget::rows() const {
+  return list_->rowCount();
+}
+std::string LibraryWidget::presetAt(int row) const {
+  return list_->presetAt(row);
+}
 std::string LibraryWidget::currentPreset() const {
   const QModelIndex index = view_->currentIndex();
   return index.isValid() ? list_->presetAt(index.row()) : std::string{};
 }
-const core::LibraryModel* LibraryWidget::library() const noexcept { return list_->library(); }
+const core::LibraryModel* LibraryWidget::library() const noexcept {
+  return list_->library();
+}
 
 } // namespace milkdobs::obs

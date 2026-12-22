@@ -3,10 +3,11 @@
 
 // The module without Qt: no library dock. The store still opens, so that `rate` and `tag` are kept.
 
+#include "dock/LibraryDock.h"
+
 #include <obs-module.h>
 
 #include "dock/LibraryDock.Store.h"
-#include "dock/LibraryDock.h"
 
 namespace milkdobs::obs {
 
@@ -18,7 +19,9 @@ void createLibraryDock() {
   }
   LibraryStore::instance().open(metadata);
 }
-void destroyLibraryDock() { LibraryStore::instance().close(); }
+void destroyLibraryDock() {
+  LibraryStore::instance().close();
+}
 void setLibrarySelection(std::vector<core::StripId>) {}
 void setLibraryCursorStrip(core::StripId) {}
 void focusLibrarySearch() {}

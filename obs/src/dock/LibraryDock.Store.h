@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The library dock's data side (docs/06, docs/02 "Runtime loader"): one low-priority loader thread that scans the preset
-// folders, keeps ratings and tags on disk, and remembers what was played and how long it took to prepare. No Qt, no OBS.
+// The library dock's data side (docs/06, docs/02 "Runtime loader"): one low-priority loader thread
+// that scans the preset folders, keeps ratings and tags on disk, and remembers what was played and
+// how long it took to prepare. No Qt, no OBS.
 //
-// Every public function is short: it queues work for the loader and returns, or copies under a lock held only for that.
-// The sources' workers call it; nothing calls it from OBS's render or tick.
+// Every public function is short: it queues work for the loader and returns, or copies under a lock
+// held only for that. The sources' workers call it; nothing calls it from OBS's render or tick.
 
 #pragma once
 
@@ -27,12 +28,13 @@
 
 namespace milkdobs::obs {
 
-/// Every .milk and .milkdawp under `roots` (a .milk with a .milkdawp beside it is left out, as in Playlist), with
-/// absolute UTF-8 ids ('/' separators) and the folder relative to its root. A root that is missing or unreadable adds
-/// nothing. `stop` ends the scan early.
-[[nodiscard]] std::vector<core::LibraryPreset> scanPresetFolders(const std::vector<std::string>& roots,
-                                                                 const std::string& originalsRoot,
-                                                                 const std::atomic<bool>* stop = nullptr);
+/// Every .milk and .milkdawp under `roots` (a .milk with a .milkdawp beside it is left out, as in
+/// Playlist), with absolute UTF-8 ids ('/' separators) and the folder relative to its root. A root
+/// that is missing or unreadable adds nothing. `stop` ends the scan early.
+[[nodiscard]] std::vector<core::LibraryPreset>
+scanPresetFolders(const std::vector<std::string>& roots,
+                  const std::string& originalsRoot,
+                  const std::atomic<bool>* stop = nullptr);
 
 /// Something that happened after the newest model was built.
 struct LibraryUpdate {
@@ -61,7 +63,8 @@ public:
   /// The module's one store. It must be closed before the module unloads.
   static LibraryStore& instance();
 
-  /// Starts the loader, which reads `metadataFile` first (UTF-8 path; empty: nothing is kept on disk).
+  /// Starts the loader, which reads `metadataFile` first (UTF-8 path; empty: nothing is kept on
+  /// disk).
   void open(const std::string& metadataFile, LogFn log = {});
   /// Saves and joins. Calls after this are ignored.
   void close();
@@ -75,7 +78,9 @@ public:
 
   /// What the loader has finished since the last call. The list's owner calls it.
   [[nodiscard]] LibraryChanges take();
-  [[nodiscard]] bool scanning() const noexcept { return scans_.load(std::memory_order_acquire) > 0; }
+  [[nodiscard]] bool scanning() const noexcept {
+    return scans_.load(std::memory_order_acquire) > 0;
+  }
 
   /// Tests: waits until the loader has done everything queued so far.
   void flush();
