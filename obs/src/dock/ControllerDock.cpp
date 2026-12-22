@@ -371,7 +371,7 @@ void Row::refresh(const core::StripInfo& info, const StripEndpoint* endpoint, st
   const auto status = static_cast<SourceStatus>(s.status);
   const bool blocked = statusBlocksPicture(status);
   preset_->setLine(QString::fromUtf8(s.livePreset));
-  if (status == SourceStatus::Ok) {
+  if (status == SourceStatus::Ok || status == SourceStatus::InteropFallback) { // the fallback lasts: keep showing the cue
     cue_->setLine(cueLine(s, nowNs));
   } else {
     const std::string text = endpoint->statusText(); // a broken source says so in words
