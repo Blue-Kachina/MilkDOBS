@@ -31,11 +31,15 @@ namespace {
 
 // --- Where GetMaster's beat comes from
 // ---------------------------------------------------------------------------
-/// The clock leader's beat in the master snapshot. m5-picture adds it: fill this from it
-/// (core::leaderBeatAt turns a ClockView into it). Until then GetMaster says valid=false with
-/// zeros; GetClock already has the beat.
+/// The clock leader's beat in the master snapshot; nothing when nobody leads or has no beat.
+/// The snapshot counts the beat in the bar from 0, the remote replies from 1.
 std::optional<core::LeaderBeat> masterLeaderBeat() {
-  return std::nullopt;
+  const auto now = static_cast<std::int64_t>(os_gettime_ns()); // OBS video time's base
+  const core::MasterSnapshot master = Runtime::instance().masterSnapshot(now);
+  if (!master.beat) {
+    return std::nullopt;
+  }
+  return core::LeaderBeat{master.bpm, master.beatInBar + 1, master.bar, master.beatsPerBar};
 }
 
 std::atomic<bool> gBeatEvents{false}; // off by default (docs/07)

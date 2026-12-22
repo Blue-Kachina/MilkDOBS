@@ -57,7 +57,7 @@ def stats_of(line):
     s = dict(re.findall(r"(\w+)=([^\s']*)", re.sub(r"(live|detail)='.*?'(?= |$)", "", text)))
     r = re.search(r"render_us p50=(\d+) p99=(\d+)", text)
     s["render_p99"] = int(r[2]) if r else None
-    live = re.search(r" live='(.*?)' audio_late_by_us", text)
+    live = re.search(r" live='(.*?)'(?= fade=| audio_late_by_us)", text)
     s["live"] = live[1] if live else None
     for key in ("level",):
         s[key] = float(s.get(key, 0))
@@ -231,7 +231,7 @@ def t50(save, reopen):
         c.need(not differ, f"strip {n}: same settings, LIVE and cue" + (f" (differ: {', '.join(differ)})" if differ else ""))
     before, after = blocks(save), blocks(reopen)
     live = lambda b: {s["uuid"]: s["live"] for s in b[-1].values()} if b else {}
-    c.need(bool(live(before)) and live(before) == live(after), "the same presets on screen")
+    c.need(bool(live(before)) and all(live(before).values()) and live(before) == live(after), "the same presets on screen")
     return c.done()
 
 
@@ -425,7 +425,7 @@ def cases():
         d = dict(status="Ok", level=0.0, onsets=0, peak_hz=0, key=MUSIC + "0%d" % n, repeats=0)
         d.update(kw)
         return (f"[milkdobs] test: stats uuid={VIZ}0{n} status={d['status']} repeats={d['repeats']} render_us p50=5 p99=90 "
-                f"takes=70 live='a b.milk' audio_late_by_us p50=1 p99=2 level={d['level']} onsets={d['onsets']} "
+                f"takes=70 live='a b.milk' fade=1.0000 cross_gain=1.0000 picture_level=1.0000 audio_late_by_us p50=1 p99=2 level={d['level']} onsets={d['onsets']} "
                 f"audio_key={d['key']} peak_hz={d['peak_hz']}")
 
     one = stats_of(st(1, level=0.5, key=""))
