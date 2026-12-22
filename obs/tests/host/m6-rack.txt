@@ -1,0 +1,55 @@
+# M6 full controller dock: rows, keys, Follow, links, menu and columns, pressed through the dock's own widgets (never the
+# desktop). Run with -SecondWav (two sources) and MILKDOBS_TEST_SHOTS set. About 45 s. Then m6-rack-reopen.txt with
+# -KeepCollection: the pictures must show the same link and follow badges.
+wait_live 90000
+dock show
+wait 2000
+dock shot r1-start
+dock set master.leader 1
+dock press key.1
+dock press key.right
+wait 4000
+# strip 2 follows strip 1, on Manual so that its own auto does not pick over the copies
+dock press strip2.more
+dock set strip2.auto 0
+wait 500
+dock set strip2.follow 1
+wait 500
+dock shot r2-follow
+dock press strip1.next
+wait 6000
+dock press strip1.next
+wait 6000
+stats
+dock set strip2.follow 0
+dock set strip2.link 1
+dock press strip1.more
+dock set strip1.link 1
+wait 300
+dock press strip1.next
+wait 6000
+dock shot r3-linked
+dock press key.2
+dock press key.h
+wait 500
+dock shot r4-key-hold-on-link
+dock press key.h
+dock press menu.quantize.8bars
+wait 300
+dock press master.quantize.bar
+dock press menu.view.program
+wait 500
+dock shot r5-program-only
+dock press menu.view.all
+dock press strip2.more
+dock set strip2.follow 1
+wait 500
+dock set strip2.followbars 1
+wait 500
+dock shot r6-before-quit
+dock press size.900x700
+wait 1000
+dock shot r7-wide
+screenshot
+stats
+quit

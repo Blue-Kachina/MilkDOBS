@@ -9,6 +9,7 @@ namespace milkdobs::obs {
 
 void createControllerDock() {}
 void destroyControllerDock() {}
+std::vector<std::string> selectedStrips() { return {}; }
 void testControllerDock(const std::string&, const std::string&) {}
 
 } // namespace milkdobs::obs

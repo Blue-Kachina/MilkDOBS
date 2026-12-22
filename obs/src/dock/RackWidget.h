@@ -1,0 +1,147 @@
+// SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The side rack of docs/06: the master section above the rows, PANIC below them. A thin view over core::RackList: it
+// reads the host 30 times a second and sends ControlBus commands. It owns no state of a source, and needs no OBS.
+
+#pragma once
+
+#include <QTimer>
+#include <QWidget>
+#include <array>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "dock/DockHost.h"
+#include "dock/DockWidgets.h"
+#include "milkdobs/core/KeyboardMap.h"
+#include "milkdobs/core/RackModel.h"
+
+class QAction;
+class QComboBox;
+class QGridLayout;
+class QLabel;
+class QMenu;
+class QVBoxLayout;
+
+namespace milkdobs::obs {
+
+class RackRowWidget;
+
+/// How the user looks at the rack, kept per scene collection. Nothing about the sources.
+struct ViewPrefs {
+  core::ViewFilter filter = core::ViewFilter::All;
+  bool programFirst = false;
+  int thumbnailFps = core::kDefaultThumbnailFps;
+  bool operator==(const ViewPrefs&) const = default;
+};
+/// The persisted names of the view filter: "all", "program", "program_preview", "showing".
+[[nodiscard]] std::string_view viewFilterName(core::ViewFilter filter) noexcept;
+[[nodiscard]] core::ViewFilter parseViewFilter(std::string_view name) noexcept; ///< All when unknown.
+
+/// The dock's reading of a key event (docs/06 "Keyboard"); what it means is core::mapKey's business.
+[[nodiscard]] core::KeyPress keyPressOf(int qtKey, Qt::KeyboardModifiers modifiers, bool autoRepeat) noexcept;
+/// "space", "shift+space", "ctrl+2": the test hook's spelling of a key.
+[[nodiscard]] std::optional<core::KeyPress> parseKeyName(std::string_view name);
+
+/// The drag that the library dock starts to cue a preset onto a row: the preset id, UTF-8 (proposed).
+inline constexpr const char* kPresetMimeType = "application/x-milkdobs-preset";
+
+class RackWidget final : public QWidget {
+public:
+  explicit RackWidget(DockHost& host, QWidget* parent = nullptr);
+  ~RackWidget() override;
+
+  [[nodiscard]] QSize sizeHint() const override { return {400, 640}; } // docs/06: opens narrow, at the side
+
+  /// One tick: read the host, show it, send what a moved fader has to say. The timer does it while visible.
+  void refresh();
+  /// Before the host goes: no more ticks, and every row and picture (which hold source references) is dropped.
+  void stop();
+  /// Another scene collection: no ghosts, no selection, nothing open; rows and pictures are dropped now.
+  void reset();
+
+  /// What a key does while the dock has the focus. False when it is not one of the dock's keys.
+  bool handleKey(const core::KeyPress& press);
+  /// A preset dropped on a row: cue it there.
+  bool cueOnStrip(const core::StripId& id, const std::string& presetId);
+
+  /// Test hook: a control of this dock by object name ("strip1.next", "master.panic"), a menu entry
+  /// ("menu.quantize.2bars"), "key.<name>" or "select.<n>[.toggle|.range]". No event is made: the control's own
+  /// click, or the function a key would call. False when there is no such control or it is disabled.
+  bool press(const std::string& control);
+  /// Test hook: a slider or dial (0-1), a combo box (its index) or a spin box (its value).
+  bool set(const std::string& control, double value);
+
+  /// In position order: what the library cues into.
+  [[nodiscard]] std::vector<core::StripId> selection() const { return list_.selection(); }
+  [[nodiscard]] ViewPrefs viewPrefs() const { return prefs_; }
+  void setViewPrefs(const ViewPrefs& prefs);
+  /// Called once, the first time the dock is shown.
+  std::function<void()> onFirstShow;
+
+  // ---- For the rows ----
+  [[nodiscard]] DockHost& host() noexcept { return host_; }
+  [[nodiscard]] QString t(const char* key) const; ///< "MilkDOBS.Dock.<key>".
+  void rowAct(const core::StripId& id, core::RackAction action, const core::RackValue& value, const QString& label);
+  void clickHeader(const core::StripId& id, core::SelectMode mode);
+  void toggleOpen(const core::StripId& id);
+  /// Sends what the action means for `target`, and says what came of it unless `label` is empty.
+  core::Result
+  send(core::RackAction action, const core::Target& target, const core::RackValue& value, const QString& label);
+  void say(const QString& message);
+  /// The strips of the last tick, for the follow menu.
+  [[nodiscard]] const std::vector<core::RackStrip>& strips() const noexcept { return strips_; }
+
+protected:
+  bool event(QEvent* event) override;
+  void keyPressEvent(QKeyEvent* event) override;
+  void showEvent(QShowEvent* event) override;
+  void hideEvent(QHideEvent* event) override;
+
+private:
+  void buildMaster(QVBoxLayout* into);
+  void buildMenu(QWidget* owner);
+  void refreshRows(std::int64_t nowNs);
+  void layoutRows(const std::vector<core::StripId>& order);
+  void refreshMaster(std::int64_t nowNs);
+  void report(const core::Result& result, const QString& label);
+  void dropRows();
+
+  DockHost& host_;
+  core::RackList list_;
+  ViewPrefs prefs_;
+  QTimer timer_;
+  bool shown_ = false;
+  std::vector<core::RackStrip> strips_;
+  std::map<core::StripId, RackRowWidget*> rows_;
+  std::vector<core::StripId> order_; // as laid out
+  std::uint32_t columns_ = 0;
+
+  PassingScrollArea* scroll_ = nullptr;
+  QGridLayout* grid_ = nullptr;
+  QWidget* rowsBox_ = nullptr;
+  QLabel* empty_ = nullptr;
+  ElidedLabel* message_ = nullptr;
+  QLabel* bpm_ = nullptr;
+  std::array<QLabel*, 4> beats_{};
+  QComboBox* leader_ = nullptr;
+  QPushButton* shuffle_ = nullptr;
+  QPushButton* hold_ = nullptr;
+  QPushButton* blackout_ = nullptr;
+  QPushButton* reachAll_ = nullptr;
+  QPushButton* reachProgram_ = nullptr;
+  std::vector<std::pair<core::Quantize, QPushButton*>> quantize_;
+  QMenu* menu_ = nullptr;
+  std::vector<std::pair<core::Quantize, QAction*>> menuQuantize_;
+  std::vector<std::pair<core::ViewFilter, QAction*>> menuFilter_;
+  std::vector<std::pair<int, QAction*>> menuFps_;
+  QAction* menuProgramFirst_ = nullptr;
+  Knob crossfade_;
+};
+
+} // namespace milkdobs::obs

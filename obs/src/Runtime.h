@@ -15,6 +15,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "logic/FollowDriver.h"
 #include "milkdobs/core/ControlBus.h"
 #include "milkdobs/core/TapClock.h"
 #include "milkdobs/engine/GlContext.h"
@@ -96,6 +97,7 @@ public:
 
 private:
   void threadMain();
+  void followMain();
   [[nodiscard]] core::ClockView clockOf(const std::optional<core::StripId>& leader, std::int64_t nowNs) const;
 
   std::atomic<GlState> state_{GlState::NotStarted};
@@ -117,6 +119,15 @@ private:
   std::mutex positionMutex_; ///< One strip at a time picks its slot. Taken before the bus lock, never after.
   std::atomic<std::int64_t> lastV_{0};
   std::atomic<std::int64_t> interval_{16'666'667};
+
+  // Follow (docs/06): copies are planned on a thread of their own, woken by the bus's preset changes.
+  std::unique_ptr<FollowDriver> follow_;
+  std::uint64_t followSubscription_ = 0;
+  std::mutex followMutex_; ///< Taken under the bus lock (the subscriber), so never held while calling the bus.
+  std::condition_variable followCv_;
+  bool followWake_ = false;
+  bool followStop_ = false;
+  std::thread followThread_;
 };
 
 } // namespace milkdobs::obs

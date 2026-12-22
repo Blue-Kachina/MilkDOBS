@@ -1,0 +1,10 @@
+# After m6-rack.txt, with -KeepCollection: links 1 on both rows and "follows 1" on row 2 came back with the collection.
+wait_live 90000
+dock show
+wait 2000
+dock shot r8-reopened
+dock press strip2.more
+wait 500
+dock shot r9-reopened-row2
+stats
+quit

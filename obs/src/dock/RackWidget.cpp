@@ -1,0 +1,748 @@
+// SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "dock/RackWidget.h"
+
+#include <QAbstractItemView>
+#include <QAction>
+#include <QActionGroup>
+#include <QComboBox>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QMenu>
+#include <QScrollArea>
+#include <QSlider>
+#include <QSpinBox>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+#include "dock/RackRowWidget.h"
+
+namespace milkdobs::obs {
+
+namespace {
+
+constexpr int kRefreshMs = 33;
+constexpr int kMinRackWidth = 340; // the master section's controls, side by side
+constexpr int kThumbnailChoices[] = {5, 10, 15, 20, 30};
+
+const char* actionKey(core::RackAction action) {
+  switch (action) {
+    case core::RackAction::Prev:
+      return "Prev";
+    case core::RackAction::Next:
+      return "Next";
+    case core::RackAction::Random:
+      return "Random";
+    case core::RackAction::Back:
+      return "Back";
+    case core::RackAction::Take:
+      return "Take";
+    case core::RackAction::Cut:
+      return "Cut";
+    case core::RackAction::TakeAll:
+      return "TakeAll";
+    case core::RackAction::Hold:
+      return "Hold";
+    case core::RackAction::Blackout:
+      return "Blackout";
+    case core::RackAction::Panic:
+      return "Panic";
+    case core::RackAction::Cancel:
+      return "Cancel";
+    default:
+      return "Shuffle";
+  }
+}
+
+} // namespace
+
+std::string_view viewFilterName(core::ViewFilter filter) noexcept {
+  switch (filter) {
+    case core::ViewFilter::Program:
+      return "program";
+    case core::ViewFilter::ProgramOrPreview:
+      return "program_preview";
+    case core::ViewFilter::Showing:
+      return "showing";
+    case core::ViewFilter::All:
+      break;
+  }
+  return "all";
+}
+
+core::ViewFilter parseViewFilter(std::string_view name) noexcept {
+  for (const auto filter : {core::ViewFilter::Program, core::ViewFilter::ProgramOrPreview, core::ViewFilter::Showing}) {
+    if (viewFilterName(filter) == name) {
+      return filter;
+    }
+  }
+  return core::ViewFilter::All;
+}
+
+core::KeyPress keyPressOf(int qtKey, Qt::KeyboardModifiers modifiers, bool autoRepeat) noexcept {
+  core::KeyPress press;
+  press.ctrl = modifiers.testFlag(Qt::ControlModifier);
+  press.shift = modifiers.testFlag(Qt::ShiftModifier);
+  press.alt = modifiers.testFlag(Qt::AltModifier) || modifiers.testFlag(Qt::MetaModifier);
+  press.autoRepeat = autoRepeat;
+  if (qtKey >= Qt::Key_0 && qtKey <= Qt::Key_9) {
+    press.key = core::Key::Digit;
+    press.digit = static_cast<std::uint8_t>(qtKey - Qt::Key_0);
+    return press;
+  }
+  switch (qtKey) {
+    case Qt::Key_Space:
+      press.key = core::Key::Space;
+      break;
+    case Qt::Key_Left:
+      press.key = core::Key::Left;
+      break;
+    case Qt::Key_Right:
+      press.key = core::Key::Right;
+      break;
+    case Qt::Key_Backspace:
+      press.key = core::Key::Backspace;
+      break;
+    case Qt::Key_R:
+      press.key = core::Key::R;
+      break;
+    case Qt::Key_H:
+      press.key = core::Key::H;
+      break;
+    case Qt::Key_B:
+      press.key = core::Key::B;
+      break;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+      press.key = core::Key::Enter;
+      break;
+    case Qt::Key_Escape:
+      press.key = core::Key::Escape;
+      break;
+    case Qt::Key_Slash:
+      press.key = core::Key::Slash;
+      break;
+    default:
+      break;
+  }
+  return press;
+}
+
+std::optional<core::KeyPress> parseKeyName(std::string_view name) {
+  Qt::KeyboardModifiers modifiers;
+  while (true) {
+    const auto plus = name.find('+');
+    if (plus == std::string_view::npos) {
+      break;
+    }
+    const auto word = name.substr(0, plus);
+    if (word == "ctrl") {
+      modifiers |= Qt::ControlModifier;
+    } else if (word == "shift") {
+      modifiers |= Qt::ShiftModifier;
+    } else if (word == "alt") {
+      modifiers |= Qt::AltModifier;
+    } else {
+      return std::nullopt;
+    }
+    name.remove_prefix(plus + 1);
+  }
+  static constexpr std::pair<std::string_view, int> kKeys[] = {{"space", Qt::Key_Space},
+                                                               {"left", Qt::Key_Left},
+                                                               {"right", Qt::Key_Right},
+                                                               {"backspace", Qt::Key_Backspace},
+                                                               {"r", Qt::Key_R},
+                                                               {"h", Qt::Key_H},
+                                                               {"b", Qt::Key_B},
+                                                               {"enter", Qt::Key_Return},
+                                                               {"esc", Qt::Key_Escape},
+                                                               {"slash", Qt::Key_Slash}};
+  for (const auto& [word, key] : kKeys) {
+    if (name == word) {
+      return keyPressOf(key, modifiers, false);
+    }
+  }
+  if (name.size() == 1 && name[0] >= '0' && name[0] <= '9') {
+    return keyPressOf(Qt::Key_0 + (name[0] - '0'), modifiers, false);
+  }
+  return std::nullopt;
+}
+
+// ---- Construction -----------------------------------------------------------------------------------------------
+
+RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_(host) {
+  setObjectName(QStringLiteral("milkdobs.rack"));
+  setFocusPolicy(Qt::StrongFocus); // the dock's keys work while it, or anything in it, has the focus
+  setMinimumWidth(kMinRackWidth);
+  auto* all = new QVBoxLayout(this);
+  all->setContentsMargins(4, 4, 4, 4);
+  all->setSpacing(4);
+  buildMaster(all);
+
+  scroll_ = new PassingScrollArea(this);
+  rowsBox_ = new QWidget(scroll_);
+  auto* box = new QVBoxLayout(rowsBox_);
+  box->setContentsMargins(0, 0, 0, 0);
+  empty_ = new QLabel(t("Empty"), rowsBox_);
+  empty_->setWordWrap(true);
+  box->addWidget(empty_);
+  grid_ = new QGridLayout;
+  grid_->setSpacing(4);
+  box->addLayout(grid_);
+  box->addStretch(1);
+  scroll_->setWidget(rowsBox_);
+  all->addWidget(scroll_, 1);
+
+  auto* foot = new QHBoxLayout;
+  message_ = new ElidedLabel(this);
+  message_->setAccessibleName(t("Message"));
+  auto* panic = makeButton(this, QStringLiteral("master.panic"), t("Panic"), t("Panic"));
+  panic->setToolTip(t("PanicHelp"));
+  panic->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  panic->setMinimumWidth(80);
+  connect(
+      panic, &QPushButton::clicked, this, [this] { send(core::RackAction::Panic, core::TargetAll{}, {}, t("Panic")); });
+  foot->addWidget(message_, 1);
+  foot->addWidget(panic);
+  all->addLayout(foot);
+
+  timer_.setInterval(kRefreshMs);
+  connect(&timer_, &QTimer::timeout, this, [this] {
+    if (isVisible()) { // a closed dock costs nothing
+      refresh();
+    }
+  });
+  timer_.start();
+}
+
+RackWidget::~RackWidget() {
+  stop();
+}
+
+QString RackWidget::t(const char* key) const {
+  return host_.text((std::string("MilkDOBS.Dock.") + key).c_str());
+}
+
+void RackWidget::buildMaster(QVBoxLayout* into) {
+  const core::Target master = core::TargetMaster{};
+  const auto line = [&] {
+    auto* layout = new QHBoxLayout;
+    layout->setSpacing(4);
+    into->addLayout(layout);
+    return layout;
+  };
+  const auto button = [&](QHBoxLayout* to,
+                          const char* name,
+                          const QString& text,
+                          const QString& label,
+                          core::RackAction action,
+                          bool lights) {
+    auto* b = makeButton(this, QStringLiteral("master.") + QString::fromUtf8(name), text, label, lights);
+    connect(b, &QPushButton::clicked, this, [this, b, action, master, label, lights] {
+      if (lights) {
+        b->setChecked(!b->isChecked());
+      }
+      send(action, master, {}, label);
+    });
+    to->addWidget(b);
+    return b;
+  };
+
+  auto* clock = line();
+  leader_ = new QComboBox(this);
+  nameControl(leader_, QStringLiteral("master.leader"), t("Leader"));
+  leader_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  leader_->setMinimumContentsLength(8);
+  leader_->setPlaceholderText(t("Leader.none"));
+  connect(leader_, &QComboBox::activated, this, [this] {
+    send(core::RackAction::Leader,
+         core::TargetAll{},
+         {.text = leader_->currentData().toString().toStdString()},
+         t("Leader"));
+  });
+  clock->addWidget(leader_, 1);
+  for (auto*& lamp : beats_) {
+    lamp = new QLabel(QStringLiteral("\u25CB"), this);
+    lamp->setAccessibleName(t("Beat"));
+    clock->addWidget(lamp);
+  }
+  bpm_ = new QLabel(this);
+  bpm_->setMinimumWidth(52);
+  bpm_->setAlignment(Qt::AlignCenter);
+  bpm_->setAccessibleName(t("Tempo"));
+  clock->addWidget(bpm_);
+  button(clock, "tap", t("Tap"), t("Tap"), core::RackAction::Tap, false);
+  button(clock, "half", QStringLiteral("\u00BD"), t("Half"), core::RackAction::HalfTempo, false);
+  button(clock, "double", QStringLiteral("\u00D72"), t("Double"), core::RackAction::DoubleTempo, false);
+
+  auto* transport = line();
+  button(transport, "prev", QStringLiteral("\u25C0"), t("PrevAll"), core::RackAction::Prev, false);
+  button(transport, "next", t("NextAll"), t("NextAll"), core::RackAction::Next, false);
+  button(transport, "takeall", t("TakeAll"), t("TakeAll"), core::RackAction::TakeAll, false);
+  button(transport, "random", t("Random"), t("Random"), core::RackAction::Random, false);
+
+  auto* toggles = line();
+  shuffle_ = button(toggles, "shuffle", t("Shuffle"), t("Shuffle"), core::RackAction::Shuffle, true);
+  hold_ = button(toggles, "hold", t("Hold"), t("Hold"), core::RackAction::Hold, true);
+  blackout_ = button(toggles, "blackout", t("Blackout"), t("Blackout"), core::RackAction::Blackout, true);
+
+  auto* timing = line();
+  timing->setSpacing(2);
+  for (const auto q : {core::Quantize::Now, core::Quantize::Beat, core::Quantize::Bar, core::Quantize::Bars4}) {
+    const std::string name(core::quantizeName(q));
+    const QString text = host_.text(("MilkDOBS.Quantize." + name).c_str());
+    const QString label = host_.text("MilkDOBS.Quantize") + QStringLiteral(": ") + text;
+    auto* b = makeButton(this, QStringLiteral("master.quantize.") + qs(name), text, label, true);
+    connect(b, &QPushButton::clicked, this, [this, b, name, label] {
+      b->setChecked(!b->isChecked());
+      send(core::RackAction::Quantize, core::TargetMaster{}, {.text = name}, label);
+    });
+    timing->addWidget(b);
+    quantize_.emplace_back(q, b);
+  }
+  timing->addSpacing(6);
+  reachAll_ = button(timing, "reach.all", t("All"), t("All"), core::RackAction::ReachAll, true);
+  reachProgram_ = button(timing, "reach.program", t("OnAir"), t("OnAir"), core::RackAction::ReachOnAir, true);
+  auto* more = makeButton(this, QStringLiteral("master.more"), QStringLiteral("\u22EF"), t("Menu"));
+  more->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  more->setStyleSheet(more->styleSheet() + QStringLiteral(" QPushButton::menu-indicator { width: 0px; }"));
+  buildMenu(more);
+  more->setMenu(menu_);
+  timing->addWidget(more);
+
+  auto* fader = line();
+  auto* cross = new QSlider(Qt::Horizontal, this);
+  nameControl(cross, QStringLiteral("master.crossfade"), t("Crossfade"));
+  crossfade_.bind(cross, [this](double v) {
+    send(core::RackAction::Crossfade, core::TargetAll{}, {.number = v}, {}); // no message: it would only flicker
+  });
+  fader->addWidget(new QLabel(QStringLiteral("A"), this));
+  fader->addWidget(cross, 1);
+  fader->addWidget(new QLabel(QStringLiteral("B"), this));
+}
+
+/// What has no place in the rack (PLAN "Defaults"): the longer quantize values, the view filter and the thumbnail rate.
+void RackWidget::buildMenu(QWidget* owner) {
+  menu_ = new QMenu(owner);
+  const auto add = [this](QMenu* to, const QString& name, const QString& text) {
+    QAction* action = to->addAction(text);
+    action->setObjectName(name);
+    action->setCheckable(true);
+    return action;
+  };
+  QMenu* quantize = menu_->addMenu(host_.text("MilkDOBS.Quantize"));
+  for (const auto q : {core::Quantize::Bars2, core::Quantize::Bars8, core::Quantize::Drop}) {
+    const std::string name(core::quantizeName(q));
+    const QString text = host_.text(("MilkDOBS.Quantize." + name).c_str());
+    QAction* action = add(quantize, QStringLiteral("menu.quantize.") + qs(name), text);
+    connect(action, &QAction::triggered, this, [this, name, text] {
+      send(core::RackAction::Quantize, core::TargetMaster{}, {.text = name}, text);
+    });
+    menuQuantize_.emplace_back(q, action);
+  }
+  QMenu* view = menu_->addMenu(t("View"));
+  for (const auto filter : {core::ViewFilter::All,
+                            core::ViewFilter::Program,
+                            core::ViewFilter::ProgramOrPreview,
+                            core::ViewFilter::Showing}) {
+    const QString name = qs(viewFilterName(filter));
+    QAction* action = add(view, QStringLiteral("menu.view.") + name, t(("View." + name.toStdString()).c_str()));
+    connect(action, &QAction::triggered, this, [this, filter] {
+      ViewPrefs prefs = prefs_;
+      prefs.filter = filter;
+      setViewPrefs(prefs);
+    });
+    menuFilter_.emplace_back(filter, action);
+  }
+  view->addSeparator();
+  menuProgramFirst_ = add(view, QStringLiteral("menu.programfirst"), t("ProgramFirst"));
+  connect(menuProgramFirst_, &QAction::triggered, this, [this] {
+    ViewPrefs prefs = prefs_;
+    prefs.programFirst = !prefs.programFirst;
+    setViewPrefs(prefs);
+  });
+  QMenu* rate = menu_->addMenu(t("ThumbnailRate"));
+  for (const int fps : kThumbnailChoices) {
+    QAction* action = add(rate, QStringLiteral("menu.fps.%1").arg(fps), t("Fps").arg(fps));
+    connect(action, &QAction::triggered, this, [this, fps] {
+      ViewPrefs prefs = prefs_;
+      prefs.thumbnailFps = fps;
+      setViewPrefs(prefs);
+    });
+    menuFps_.emplace_back(fps, action);
+  }
+}
+
+// ---- The tick ---------------------------------------------------------------------------------------------------
+
+void RackWidget::refresh() {
+  const std::int64_t nowNs = host_.nowNs();
+  strips_ = host_.strips(prefs_.filter == core::ViewFilter::ProgramOrPreview);
+  list_.update(strips_, nowNs);
+  refreshRows(nowNs);
+  refreshMaster(nowNs);
+}
+
+void RackWidget::refreshRows(std::int64_t nowNs) {
+  const core::RackView view = list_.view(nowNs);
+  std::set<core::StripId> present;
+  std::vector<core::StripId> order;
+  for (const auto& row : view.rows) {
+    present.insert(row.id);
+    order.push_back(row.id);
+  }
+  for (auto it = rows_.begin(); it != rows_.end();) {
+    const auto entry =
+        std::find_if(view.rows.begin(), view.rows.end(), [&](const core::RackRow& row) { return row.id == it->first; });
+    if (entry != view.rows.end() && entry->position == it->second->position()) {
+      ++it;
+      continue;
+    }
+    RackRowWidget* gone = it->second;
+    gone->dropPicture();
+    grid_->removeWidget(gone);
+    gone->hide();
+    gone->setObjectName({});
+    for (QWidget* child : gone->findChildren<QWidget*>()) {
+      child->setObjectName({}); // the test hook must not find a control of a row that is on its way out
+    }
+    gone->deleteLater(); // a press on this very row may be why it goes
+    it = rows_.erase(it);
+    order_.clear(); // lay out again
+  }
+  for (const auto& row : view.rows) {
+    auto it = rows_.find(row.id);
+    if (it == rows_.end()) {
+      auto* widget = new RackRowWidget(*this, row.id, row.position);
+      widget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Maximum);
+      it = rows_.emplace(row.id, widget).first;
+    }
+  }
+  layoutRows(order);
+  for (const auto& row : view.rows) {
+    core::StripSnapshot snapshot; // a ghost has none left
+    for (const auto& strip : strips_) {
+      if (strip.info.id == row.id) {
+        snapshot = strip.snapshot;
+        break;
+      }
+    }
+    RackRowWidget* widget = rows_.at(row.id);
+    widget->present(row, snapshot, view.compact, nowNs);
+    widget->updatePicture(row.thumbnail && isVisible(), view.thumbnailFps, scroll_->viewport());
+  }
+  empty_->setVisible(view.rows.empty());
+  empty_->setText(view.strips == 0 ? t("Empty") : t("Filtered"));
+}
+
+void RackWidget::layoutRows(const std::vector<core::StripId>& order) {
+  // Wider docks keep the same rack, in as many columns of 380 px as fit (D23).
+  const std::uint32_t columns =
+      core::rackColumns(static_cast<std::uint32_t>(std::max(0, scroll_->viewport()->width())));
+  if (order == order_ && columns == columns_) {
+    return;
+  }
+  for (const auto& [id, row] : rows_) {
+    grid_->removeWidget(row);
+  }
+  for (std::size_t i = 0; i < order.size(); ++i) {
+    RackRowWidget* row = rows_.at(order[i]);
+    const auto at = static_cast<int>(i);
+    grid_->addWidget(row, at / static_cast<int>(columns), at % static_cast<int>(columns), Qt::AlignTop);
+    row->show();
+  }
+  for (std::uint32_t c = 0; c < std::max(columns, columns_); ++c) {
+    grid_->setColumnStretch(static_cast<int>(c), c < columns ? 1 : 0);
+  }
+  order_ = order;
+  columns_ = columns;
+}
+
+void RackWidget::refreshMaster(std::int64_t nowNs) {
+  const core::MasterState m = host_.master();
+  std::vector<std::pair<QString, QString>> leaders{{t("Leader.tap"), QStringLiteral("tap")}};
+  for (const auto& strip : strips_) {
+    leaders.emplace_back(QString::fromUtf8(strip.snapshot.name), qs(strip.info.id));
+  }
+  const QString leader = !m.leader ? QString() : m.leader->empty() ? QStringLiteral("tap") : qs(*m.leader);
+  refreshCombo(leader_, leaders, leader);
+
+  const core::MasterSnapshot clock = core::masterSnapshot(m, host_.leaderClock(nowNs), nowNs);
+  bpm_->setText(clock.beat ? QString::number(clock.bpm, 'f', 1) : t("NoBeat"));
+  bpm_->setToolTip(clock.beat ? t("Position").arg(clock.bar + 1).arg(clock.beatInBar + 1) : t("NoBeat"));
+  for (std::size_t i = 0; i < beats_.size(); ++i) {
+    beats_[i]->setText(clock.beat && clock.beatInBar == i ? QStringLiteral("\u25CF") : QStringLiteral("\u25CB"));
+  }
+
+  const auto toggle = [&](QPushButton* button, const char* key, std::uint32_t on) {
+    button->setText(QStringLiteral("%1 %2/%3").arg(t(key)).arg(on).arg(m.reached));
+    button->setChecked(m.reached > 0 && on == m.reached);
+  };
+  toggle(shuffle_, "Shuffle", m.shuffleOn);
+  toggle(hold_, "Hold", m.holdOn);
+  toggle(blackout_, "Blackout", m.blackoutOn);
+  reachAll_->setText(QStringLiteral("%1 %2").arg(t("All")).arg(m.strips));
+  reachAll_->setChecked(m.reach == core::MasterReach::All);
+  reachProgram_->setText(QStringLiteral("%1 %2").arg(t("OnAir")).arg(m.onProgram));
+  reachProgram_->setChecked(m.reach == core::MasterReach::Program);
+
+  std::vector<core::StripInfo> infos;
+  infos.reserve(strips_.size());
+  for (const auto& strip : strips_) {
+    infos.push_back(strip.info);
+  }
+  const auto common = core::commonQuantize(infos, m.reach);
+  for (const auto& [q, button] : quantize_) {
+    button->setChecked(common == q);
+  }
+  for (const auto& [q, action] : menuQuantize_) {
+    action->setChecked(common == q);
+  }
+  for (const auto& [filter, action] : menuFilter_) {
+    action->setChecked(prefs_.filter == filter);
+  }
+  menuProgramFirst_->setChecked(prefs_.programFirst);
+  for (const auto& [fps, action] : menuFps_) {
+    action->setChecked(prefs_.thumbnailFps == fps);
+  }
+  crossfade_.refresh(m.crossfade);
+}
+
+void RackWidget::setViewPrefs(const ViewPrefs& prefs) {
+  prefs_ = prefs;
+  prefs_.thumbnailFps = std::clamp(prefs_.thumbnailFps, core::kMinThumbnailFps, core::kMaxThumbnailFps);
+  list_.setFilter(prefs_.filter);
+  list_.setProgramFirst(prefs_.programFirst);
+  list_.setThumbnailSetting(prefs_.thumbnailFps);
+  refresh();
+}
+
+void RackWidget::dropRows() {
+  for (const auto& [id, row] : rows_) {
+    delete row; // releases its pictures, and with them their sources, while the host is still whole
+  }
+  rows_.clear();
+  order_.clear();
+}
+
+void RackWidget::stop() {
+  timer_.stop();
+  dropRows();
+}
+
+void RackWidget::reset() {
+  dropRows();
+  strips_.clear();
+  list_.reset();
+  message_->setLine({});
+  empty_->setVisible(true);
+}
+
+// ---- Commands ---------------------------------------------------------------------------------------------------
+
+core::Result RackWidget::send(core::RackAction action,
+                              const core::Target& target,
+                              const core::RackValue& value,
+                              const QString& label) {
+  core::Result result;
+  for (const auto& command : core::rackCommands(action, target, value)) {
+    result = host_.submit(command);
+    if (result.outcome == core::Outcome::Rejected) {
+      break;
+    }
+  }
+  if (!label.isEmpty()) {
+    report(result, label);
+  }
+  return result;
+}
+
+void RackWidget::report(const core::Result& result, const QString& label) {
+  if (result.outcome != core::Outcome::Rejected) {
+    say(result.targets.empty() ? label : t("Sent").arg(label).arg(result.targets.size()));
+  } else if (result.reason == core::Reason::NoLeader) {
+    say(t("Rejected.no_leader").arg(label));
+  } else if (result.reason == core::Reason::NoTargets) {
+    say(t("Rejected.no_targets").arg(label));
+  } else {
+    say(t("Rejected.other").arg(label, qs(core::reasonName(result.reason))));
+  }
+}
+
+void RackWidget::say(const QString& message) {
+  message_->setLine(message);
+}
+
+void RackWidget::rowAct(const core::StripId& id,
+                        core::RackAction action,
+                        const core::RackValue& value,
+                        const QString& label) {
+  send(action, list_.rowTarget(id, action), value, label);
+}
+
+void RackWidget::clickHeader(const core::StripId& id, core::SelectMode mode) {
+  list_.click(id, mode);
+  refresh();
+}
+
+void RackWidget::toggleOpen(const core::StripId& id) {
+  list_.toggleOpen(id);
+  refresh();
+}
+
+bool RackWidget::cueOnStrip(const core::StripId& id, const std::string& presetId) {
+  core::Command command;
+  command.verb = core::Verb::Cue;
+  command.target = core::TargetStrip{id};
+  command.args.text = presetId;
+  command.origin = core::Origin::Dock;
+  const core::Result result = host_.submit(command);
+  report(result, t("Cue"));
+  return result.outcome != core::Outcome::Rejected;
+}
+
+bool RackWidget::handleKey(const core::KeyPress& press) {
+  const auto action = core::mapKey(press);
+  if (!action) {
+    return false;
+  }
+  if (action->kind == core::KeyAction::Kind::FocusSearch) {
+    host_.focusLibrary();
+    return true;
+  }
+  const auto commands = core::applyKey(*action, list_);
+  if (action->kind == core::KeyAction::Kind::Select) {
+    refresh();
+    return true;
+  }
+  if (commands.empty()) {
+    say(t("NoSelection"));
+    return true;
+  }
+  core::Result result;
+  for (const auto& command : commands) {
+    result = host_.submit(command);
+    if (result.outcome == core::Outcome::Rejected) {
+      break;
+    }
+  }
+  report(result, t(actionKey(action->action)));
+  return true;
+}
+
+// ---- Events -----------------------------------------------------------------------------------------------------
+
+bool RackWidget::event(QEvent* event) {
+  // Keep the dock's keys from a window-wide shortcut of OBS while the dock has the focus.
+  if (event->type() == QEvent::ShortcutOverride) {
+    const auto* key = static_cast<QKeyEvent*>(event);
+    if (core::mapKey(keyPressOf(key->key(), key->modifiers(), false))) {
+      event->accept();
+      return true;
+    }
+  }
+  return QWidget::event(event);
+}
+
+void RackWidget::keyPressEvent(QKeyEvent* event) {
+  if (handleKey(keyPressOf(event->key(), event->modifiers(), event->isAutoRepeat()))) {
+    event->accept();
+  } else {
+    QWidget::keyPressEvent(event);
+  }
+}
+
+void RackWidget::showEvent(QShowEvent* event) {
+  QWidget::showEvent(event);
+  if (!shown_) {
+    shown_ = true;
+    if (onFirstShow) {
+      onFirstShow();
+    }
+  }
+}
+
+void RackWidget::hideEvent(QHideEvent* event) {
+  for (const auto& [id, row] : rows_) {
+    row->dropPicture(); // nothing is drawn for a dock nobody can see
+  }
+  QWidget::hideEvent(event);
+}
+
+// ---- Test hook --------------------------------------------------------------------------------------------------
+
+bool RackWidget::press(const std::string& control) {
+  const std::string_view name(control);
+  if (name.starts_with("key.")) {
+    const auto key = parseKeyName(name.substr(4));
+    return key && handleKey(*key);
+  }
+  if (name.starts_with("select.")) {
+    auto rest = name.substr(7);
+    core::SelectMode mode = core::SelectMode::Replace;
+    if (const auto dot = rest.find('.'); dot != std::string_view::npos) {
+      const auto word = rest.substr(dot + 1);
+      if (word != "toggle" && word != "range") {
+        return false;
+      }
+      mode = word == "toggle" ? core::SelectMode::Toggle : core::SelectMode::Range;
+      rest = rest.substr(0, dot);
+    }
+    for (const auto& strip : strips_) {
+      if (std::to_string(strip.info.position) == rest) {
+        clickHeader(strip.info.id, mode);
+        return true;
+      }
+    }
+    return false;
+  }
+  if (name.starts_with("menu.")) {
+    auto* action = menu_->findChild<QAction*>(qs(name)); // submenus are its children
+    if (action == nullptr || !action->isEnabled()) {
+      return false;
+    }
+    action->trigger();
+    return true;
+  }
+  for (auto* button : findChildren<QPushButton*>(qs(name))) {
+    // What a user could not press, the hook does not press either; a button with a menu would block.
+    if (button->isEnabled() && button->isVisibleTo(this) && button->menu() == nullptr) {
+      button->click();
+      return true;
+    }
+  }
+  return false;
+}
+
+bool RackWidget::set(const std::string& control, double value) {
+  for (QWidget* widget : findChildren<QWidget*>(qs(control))) {
+    if (!widget->isEnabled() || !widget->isVisibleTo(this)) {
+      continue;
+    }
+    if (auto* slider = qobject_cast<QAbstractSlider*>(widget)) {
+      slider->setValue(static_cast<int>(std::lround(std::clamp(value, 0.0, 1.0) * kSteps)));
+      return true;
+    }
+    if (auto* combo = qobject_cast<QComboBox*>(widget)) {
+      const int index = static_cast<int>(value);
+      if (index < 0 || index >= combo->count()) {
+        return false;
+      }
+      combo->setCurrentIndex(index);
+      emit combo->activated(index); // what choosing it says
+      return true;
+    }
+    if (auto* spin = qobject_cast<QSpinBox*>(widget)) {
+      spin->setValue(static_cast<int>(value));
+      return true;
+    }
+  }
+  return false;
+}
+
+} // namespace milkdobs::obs
