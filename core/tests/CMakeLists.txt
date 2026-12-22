@@ -36,6 +36,7 @@ add_executable(milkdobs_core_tests
   HotkeyMapTests.cpp
   RackModelTests.cpp
   KeyboardMapTests.cpp
+  LibraryModelTests.cpp
   MusicVariablesTests.cpp
   PresetCompileTimeCacheTests.cpp
   StripDirectorTests.cpp

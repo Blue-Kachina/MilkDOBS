@@ -70,6 +70,8 @@ include/milkdobs/core/PresetClock.h
   src/RackModel.cpp
   include/milkdobs/core/KeyboardMap.h
   src/KeyboardMap.cpp
+  include/milkdobs/core/LibraryModel.h
+  src/LibraryModel.cpp
   include/milkdobs/core/MusicVariables.h
   src/MusicVariables.cpp
   include/milkdobs/core/StripDirector.h
