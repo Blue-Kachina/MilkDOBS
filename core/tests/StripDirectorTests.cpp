@@ -1223,3 +1223,156 @@ TEST_CASE("shuffle writes the selection setting, and keeps weighted when it is a
   CHECK(shuffle(Toggle::On).empty());
   CHECK(shuffle(std::nullopt).at(0).value == "sequential");
 }
+
+// --- T50: the cue in a saved collection ------------------------------------------------------
+
+namespace {
+/// What a collection keeps, through the text form of the kind.
+SavedCue reload(const SavedCue& saved, AutoMode mode) {
+  return {parseSavedCueKind(savedCueKindName(saved.kind), mode), saved.preset};
+}
+} // namespace
+
+TEST_CASE("an operator's cue comes back after a restart and still waits for a take", "[core][director][t50]") {
+  for (const AutoMode mode : {AutoMode::Manual, AutoMode::Timed, AutoMode::Energy}) {
+    CAPTURE(autoModeName(mode));
+    DirectorConfig cfg;
+    cfg.mode = mode;
+    cfg.intervalSeconds = 2.0;
+    Rig before(cfg);
+    before.d.setLivePreset("live");
+    before.cue("p5");
+    before.runUntil(kSec);
+    const SavedCue saved = before.d.savedCue();
+    REQUIRE(saved == SavedCue{SavedCue::Kind::Cue, "p5"});
+
+    Rig after(cfg);
+    after.now = 1000 * kSec; // OBS video time does not start at 0
+    after.d.setLivePreset("live");
+    after.d.restoreCue(reload(saved, mode), after.now);
+    CHECK(after.d.cueState() == CueStateKind::Preparing);
+    CHECK(after.d.savedCue() == saved); // saved again before it is READY
+    after.runUntil(1000 * kSec + 10 * kSec);
+    CHECK(after.d.cueState() == CueStateKind::Ready);
+    CHECK(after.d.savedCue() == saved);
+    CHECK(after.takes.empty()); // auto does not take it
+    REQUIRE(after.prepareRequests.size() == 1); // the normal path, once
+    CHECK(after.prepareRequests[0].second == "p5");
+    for (const auto& state : after.all<CueState>()) {
+      CHECK(state.elapsedMs < 1000); // counted from the restore, not from time 0
+    }
+    after.takeNow();
+    after.runUntil(1000 * kSec + 11 * kSec);
+    REQUIRE_FALSE(after.takes.empty());
+    CHECK(after.takes[0].action.preset == "p5");
+  }
+}
+
+TEST_CASE("auto's own cue comes back as auto's, and auto goes on", "[core][director][t50]") {
+  DirectorConfig cfg;
+  cfg.mode = AutoMode::Energy;
+  Rig before(cfg);
+  before.d.setLivePreset("live");
+  before.runUntil(kSec);
+  const SavedCue saved = before.d.savedCue();
+  REQUIRE(saved == SavedCue{SavedCue::Kind::Auto, "p1"});
+
+  // "unset" is what a collection from before preset_cue_kind has: it must not stop auto either.
+  for (const SavedCue::Kind kind : {SavedCue::Kind::Auto, SavedCue::Kind::None}) {
+    cfg.mode = AutoMode::Timed;
+    cfg.intervalSeconds = 2.0;
+    Rig after(cfg);
+    after.library = {"other"};
+    after.d.setLivePreset("live");
+    after.d.restoreCue(reload({kind, "p7"}, cfg.mode), 0);
+    after.runUntil(5 * kSec);
+    REQUIRE(after.takes.size() >= 2);
+    CHECK(after.takes[0].action.preset == "p7");
+    CHECK(after.takes[1].action.preset == "other");
+  }
+  CHECK(parseSavedCueKind("unset", AutoMode::Manual) == SavedCue::Kind::Cue);
+}
+
+TEST_CASE("the parked preset is saved as parked: Back finds it again and auto is not held up", "[core][director][t50]") {
+  Rig before(manual());
+  before.d.setLivePreset("live");
+  CHECK(before.d.savedCue() == SavedCue{});
+  before.cue("p2");
+  before.runUntil(kSec);
+  before.takeNow();
+  before.runUntil(2 * kSec);
+  const SavedCue saved = before.d.savedCue();
+  REQUIRE(saved == SavedCue{SavedCue::Kind::Parked, "live"});
+
+  Rig after(manual());
+  after.d.setLivePreset("p2");
+  after.d.restoreCue(reload(saved, AutoMode::Manual), 0);
+  after.runUntil(kSec);
+  CHECK(after.d.cueState() == CueStateKind::Empty);
+  CHECK(after.prepareRequests.empty());
+  CHECK(after.d.savedCue() == saved);
+  after.apply(Rig::cmd(Verb::Back));
+  CHECK(after.d.livePreset() == "live");
+}
+
+TEST_CASE("a restored cue never replaces one the operator already made, and a cancelled one is not saved",
+          "[core][director][t50]") {
+  Rig r(manual());
+  r.cue("p3");
+  r.d.restoreCue({SavedCue::Kind::Cue, "p4"}, 0);
+  CHECK(r.d.cuePreset() == "p3");
+  r.apply(Rig::cmd(Verb::Cancel));
+  CHECK(r.d.savedCue() == SavedCue{});
+}
+
+// --- T40: the order of a take's events --------------------------------------------------------
+
+TEST_CASE("a take publishes TakeFired, PresetChanged, CueState in that order whoever else reports",
+          "[core][director][t40][contention]") {
+  ControlBus bus([](Quantize, const StripId&) -> std::optional<std::int64_t> { return 0; },
+                 [](const StripId&, const AppliedCommand&) {});
+  std::vector<Event> got; // the subscriber runs under the bus lock
+  bus.subscribe([&](const Event& e) { got.push_back(e); });
+  std::atomic<bool> stop{false};
+  std::vector<std::thread> others;
+  for (int i = 0; i < 3; ++i) {
+    others.emplace_back([&] {
+      while (!stop) {
+        bus.report(DropEvent{"other"});
+        std::this_thread::yield();
+      }
+    });
+  }
+  constexpr std::size_t kTakes = 300;
+  for (std::size_t i = 0; i < kTakes; ++i) {
+    StripDirector d("strip", manual(), {}, [&](EventPayload p, Origin o) { bus.report(std::move(p), o); }, {});
+    AppliedCommand cue = Rig::cmd(Verb::Cue, Origin::Hotkey);
+    cue.args.text = "p";
+    d.apply(cue);
+    d.onCueReady(1.0f);
+    d.apply(Rig::cmd(Verb::Cut, Origin::Hotkey));
+    d.tick(DirectorFrame{kFrame, {}});
+  }
+  stop = true;
+  for (auto& t : others) {
+    t.join();
+  }
+  std::string order;
+  std::uint64_t last = 0;
+  for (const Event& e : got) {
+    REQUIRE(e.seq > last);
+    last = e.seq;
+    if (std::holds_alternative<TakeFired>(e.payload)) {
+      order += 'T';
+    } else if (std::holds_alternative<PresetChanged>(e.payload)) {
+      order += 'P';
+    } else if (const auto* c = std::get_if<CueState>(&e.payload); c != nullptr && c->reason == "taken") {
+      order += 'E';
+    }
+  }
+  std::string want;
+  for (std::size_t i = 0; i < kTakes; ++i) {
+    want += "TPE";
+  }
+  CHECK(order == want);
+}

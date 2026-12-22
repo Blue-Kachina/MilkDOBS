@@ -229,6 +229,14 @@ def t50(save, reopen):
         t = by_id.get(s["_uuid"], {})
         differ = sorted(k for k in s if s[k] != t.get(k))
         c.need(not differ, f"strip {n}: same settings, LIVE and cue" + (f" (differ: {', '.join(differ)})" if differ else ""))
+        if s.get("preset_cue_kind") in ("cue", "auto"):
+            c.need(any(": cue " in l and s["preset_cue"] in l.replace("\\", "/") for l in reopen), f"strip {n}: the cue was prepared again")
+    c.need(any(s.get("preset_cue_kind") == "cue" for s in a.values()), "one strip was saved with an operator's cue")
+    # Saved again right after LIVE came up, while the cues are still being prepared: nothing may be lost.
+    early = {s["_uuid"]: s for s in settings_lines(reopen, "preparing").values()}
+    keys = ("preset_live", "preset_cue", "preset_cue_kind")
+    c.need(len(early) == 3 and all(early.get(s["_uuid"], {}).get(k) == s.get(k) for s in a.values() for k in keys),
+           "a save while the cues prepare keeps LIVE and cue")
     before, after = blocks(save), blocks(reopen)
     live = lambda b: {s["uuid"]: s["live"] for s in b[-1].values()} if b else {}
     c.need(bool(live(before)) and all(live(before).values()) and live(before) == live(after), "the same presets on screen")

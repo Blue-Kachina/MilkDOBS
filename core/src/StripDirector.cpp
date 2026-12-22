@@ -80,6 +80,29 @@ std::optional<AutoMode> parseAutoMode(std::string_view name) noexcept {
   return std::nullopt;
 }
 
+std::string_view savedCueKindName(SavedCue::Kind kind) noexcept {
+  switch (kind) {
+  case SavedCue::Kind::Cue:
+    return "cue";
+  case SavedCue::Kind::Auto:
+    return "auto";
+  case SavedCue::Kind::Parked:
+    return "parked";
+  case SavedCue::Kind::None:
+    break;
+  }
+  return "unset";
+}
+
+SavedCue::Kind parseSavedCueKind(std::string_view name, AutoMode autoMode) noexcept {
+  for (const auto kind : {SavedCue::Kind::Cue, SavedCue::Kind::Auto, SavedCue::Kind::Parked}) {
+    if (savedCueKindName(kind) == name) {
+      return kind;
+    }
+  }
+  return autoMode == AutoMode::Manual ? SavedCue::Kind::Cue : SavedCue::Kind::Auto;
+}
+
 StripDirector::StripDirector(StripId id, DirectorConfig config, ActionFn action, EventFn event, PickFn pick)
     : id_(std::move(id)), config_(config), actionFn_(std::move(action)), eventFn_(std::move(event)),
       pickFn_(std::move(pick)), rng_(config.seed ^ 0x9E3779B97F4A7C15ULL) {}
@@ -195,6 +218,33 @@ void StripDirector::onCueFailed(const std::string& reason) {
   }
   cue_.state = Cue::State::Failed;
   emitCueState(CueStateKind::Failed, reason, Origin::Auto);
+}
+
+SavedCue StripDirector::savedCue() const {
+  if (cue_.state == Cue::State::Preparing || cue_.state == Cue::State::Ready) {
+    return {cue_.fromAuto ? SavedCue::Kind::Auto : SavedCue::Kind::Cue, cue_.preset};
+  }
+  if (!previous_.empty() && previous_ != live_) {
+    return {SavedCue::Kind::Parked, previous_};
+  }
+  return {};
+}
+
+void StripDirector::restoreCue(const SavedCue& saved, std::int64_t nowNs) {
+  if (saved.kind == SavedCue::Kind::None || saved.preset.empty()) {
+    return;
+  }
+  if (saved.kind == SavedCue::Kind::Parked) {
+    if (previous_.empty()) {
+      previous_ = saved.preset;
+    }
+    return;
+  }
+  if (cue_.state != Cue::State::Empty) {
+    return; // the operator was faster
+  }
+  lastFrameNs_ = std::max(lastFrameNs_, nowNs); // the preparation time is counted from here
+  startCue(saved.preset, Origin::Auto, saved.kind == SavedCue::Kind::Auto);
 }
 
 // --- commands ---------------------------------------------------------------

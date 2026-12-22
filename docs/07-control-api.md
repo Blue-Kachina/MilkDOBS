@@ -120,6 +120,7 @@ Hotkeys for each source are listed in [05](05-obs-source.md). The dock module re
 | `GetMaster` (new) | — | the master snapshot |
 
 - **Events** are emitted with `obs_websocket_vendor_emit_event`: `PresetChanged`, `CueState`, `TakeFired`, `Status`, `Beat`, `Drop`, `StripAdded`, `StripRemoved`, `MasterChanged` (new).
+- Every event carries `seq`, the order in which the plugin published it. Clients that care about order must sort by it: obs-websocket sends each event from a thread pool, so events emitted together (`TakeFired`, `PresetChanged`, `CueState`) can arrive swapped.
 - `Beat` is opt-in, through `Command{verb: "subscribe_beats"}` for each client. The vendor API can't tell which client is which, so the beat stream is global, rate-limited to beats only, and off by default.
 
 Example (obs-websocket v5 `CallVendorRequest`):
@@ -157,4 +158,4 @@ Test T40 replays a scripted command sequence through each front end:
 - a websocket request (through a real obs-websocket client against a portable OBS);
 - an OSC message.
 
-It then compares the event streams. They must be identical apart from `origin`.
+It then compares the event streams. They must be identical apart from `origin`, in `seq` order (the order of arrival over websocket is not the plugin's).
