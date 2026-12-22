@@ -1,0 +1,137 @@
+# Written in the M10 session; NOT YET RUN (the repository has no GitHub remote). See records/progress.md.
+#
+# Tag -> Windows Release build -> zip and installer -> DRAFT GitHub Release (a person publishes it).
+#
+#   git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1      (the user creates tags, never a session)
+#
+# DRY RUN, before every tag (docs/09 "Toolchain and CI"): Actions > release > Run workflow. It builds and
+# packages the same way and leaves the files as a workflow artifact; nothing is published. A green ci.yml
+# does not show that this file works.
+#
+# The tag's numbers must equal project(VERSION) in CMakeLists.txt, so bump that first.
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version label for the dry run, e.g. 0.1.0-beta.1 (blank: <project version>-dev). Nothing is published."
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VCPKG_COMMIT: 319504a5326aa870edde46438c5455fa76305a56 # builds projectM-4.dll; same pin as MilkDAWp2
+  VCPKG_BINARY_SOURCES: clear # build from source, so that the source archive we offer is the one built
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    outputs:
+      label: ${{ steps.version.outputs.label }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          . ./tools/package/PackageLib.ps1
+          $label = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { $env:INPUT_VERSION }
+          $v = Get-PackageVersion -Tree $PWD -Label $label
+          "label=$($v.Label)" >> $env:GITHUB_OUTPUT
+
+      - name: Build projectM (patched overlay port)
+        shell: pwsh
+        run: |
+          git clone --filter=blob:none https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP/vcpkg"
+          git -C "$env:RUNNER_TEMP/vcpkg" checkout --quiet $env:VCPKG_COMMIT
+          & "$env:RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          & "$env:RUNNER_TEMP/vcpkg/vcpkg.exe" install projectm --triplet x64-windows-dynamic `
+            --overlay-ports=vcpkg-overlays --overlay-triplets=tools/package/triplets `
+            "--x-install-root=$env:RUNNER_TEMP/pm/installed" "--x-buildtrees-root=$env:RUNNER_TEMP/pm/buildtrees" `
+            "--x-packages-root=$env:RUNNER_TEMP/pm/packages"
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg failed' }
+
+      - name: Build the OBS SDK
+        shell: pwsh
+        run: ./tools/package/Get-ObsSdk.ps1 -Dir "$env:RUNNER_TEMP/obs-sdk"
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure, build, test
+        shell: pwsh
+        env:
+          LABEL: ${{ steps.version.outputs.label }}
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILKDOBS_BUILD_OBS=ON `
+            "-DMILKDOBS_OBS_SDK_DIR=$("$env:RUNNER_TEMP/obs-sdk".Replace('\','/'))" "-DMILKDOBS_VERSION_LABEL=$env:LABEL"
+          if ($LASTEXITCODE -ne 0) { throw 'configure failed' }
+          cmake --build build
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+          ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw 'ctest failed' }
+
+      # The official installer, pinned as in MilkDAWp2's toolchain.json.
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP/innosetup.exe"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($hash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') { throw "Inno Setup hash mismatch: $hash" }
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', "/DIR=$env:RUNNER_TEMP\InnoSetup" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup's installer exited with $($p.ExitCode)" }
+
+      - name: Package
+        shell: pwsh
+        env:
+          LABEL: ${{ steps.version.outputs.label }}
+        run: |
+          ./tools/package/New-Package.ps1 -BuildDir build -ProjectMDir "$env:RUNNER_TEMP/pm/installed/x64-windows-dynamic" `
+            -OutDir dist -Version $env:LABEL -Iscc "$env:RUNNER_TEMP/InnoSetup/ISCC.exe"
+          # LGPL-2.1: the projectM source that was built, beside the binaries (our patch is in the package too).
+          $source = @(Get-ChildItem "$env:RUNNER_TEMP/vcpkg/downloads" -File -Filter 'projectM-visualizer-projectm-*.tar.gz')
+          if ($source.Count -ne 1) { throw "Expected one projectM source archive, found $($source.Count)" }
+          Copy-Item $source[0].FullName "dist/MilkDOBS-$env:LABEL-projectm-source.tar.gz"
+          Add-Content dist/SHA256SUMS.txt "$((Get-FileHash $source[0].FullName).Hash.ToLowerInvariant())  MilkDOBS-$env:LABEL-projectm-source.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: milkdobs-${{ steps.version.outputs.label }}
+          path: |
+            dist/MilkDOBS-*
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  draft-release:
+    needs: windows
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: milkdobs-${{ needs.windows.outputs.label }}
+          path: dist
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=(--draft --verify-tag --title "MilkDOBS ${TAG#v}" --generate-notes)
+          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+          gh release create "$TAG" dist/* "${flags[@]}"
