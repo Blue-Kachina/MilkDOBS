@@ -149,6 +149,14 @@ TEST_CASE("the JSON reader takes one well-formed value and nothing else", "[core
   CHECK(parseJsonValue(std::string(100'000, '[')).has_value() == false); // bounded recursion
 }
 
+TEST_CASE("a name that is not UTF-8 cannot spoil a reply", "[core][remote]") {
+  const std::string bad = "\xC3\xA9 \xE9 \xC3 \xED\xA0\x80";
+  const std::string written = writeJson(JsonValue{bad});
+  const std::string replacement = "\xEF\xBF\xBD";
+  CHECK(written == "\"\xC3\xA9 " + replacement + " " + replacement + " " + replacement +
+                       replacement + replacement + "\"");
+}
+
 TEST_CASE("every request type gives its documented reply", "[core][remote][t41]") {
   FakeHost host;
 

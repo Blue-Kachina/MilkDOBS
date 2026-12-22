@@ -290,9 +290,44 @@ private:
   std::size_t at_ = 0;
 };
 
+/// The length of the well-formed UTF-8 sequence at `at`, or 0. A file name need not be UTF-8, and
+/// one stray byte would make obs_data refuse the whole reply.
+std::size_t utf8Length(std::string_view text, std::size_t at) {
+  const auto byte = [&](std::size_t i) { return static_cast<unsigned char>(text[i]); };
+  const unsigned char first = byte(at);
+  const std::size_t n = first < 0x80U                      ? 1U
+                        : first >= 0xC2U && first <= 0xDFU ? 2U
+                        : first >= 0xE0U && first <= 0xEFU ? 3U
+                        : first >= 0xF0U && first <= 0xF4U ? 4U
+                                                           : 0U;
+  if (n == 0 || at + n > text.size()) {
+    return 0;
+  }
+  for (std::size_t i = 1; i < n; ++i) {
+    if ((byte(at + i) & 0xC0U) != 0x80U) {
+      return 0;
+    }
+  }
+  const unsigned char second = n > 1 ? byte(at + 1) : 0;
+  const bool overlongOrSurrogate =
+      (first == 0xE0U && second < 0xA0U) || (first == 0xEDU && second > 0x9FU) ||
+      (first == 0xF0U && second < 0x90U) || (first == 0xF4U && second > 0x8FU);
+  return overlongOrSurrogate ? 0 : n;
+}
+
 void appendText(std::string& out, std::string_view text) {
   out += '"';
-  for (const char c : text) {
+  for (std::size_t at = 0; at < text.size(); ++at) {
+    const char c = text[at];
+    if (static_cast<unsigned char>(c) >= 0x80U) {
+      if (const std::size_t n = utf8Length(text, at); n != 0) {
+        out += text.substr(at, n);
+        at += n - 1;
+      } else {
+        out += "\xEF\xBF\xBD"; // U+FFFD
+      }
+      continue;
+    }
     switch (c) {
       case '"':
         out += "\\\"";

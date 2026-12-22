@@ -53,6 +53,8 @@ add_library(milkdobs MODULE
   src/FrontendHotkeys.cpp
   src/OscServer.h
   src/OscServer.cpp
+  src/WebsocketVendor.h
+  src/WebsocketVendor.cpp
   src/AudioTap.h
   src/AudioTap.cpp
   src/ObsSettings.h
@@ -63,6 +65,8 @@ add_library(milkdobs MODULE
   src/TestHook.cpp
 )
 target_compile_features(milkdobs PRIVATE cxx_std_20)
+# obs-websocket's vendor API: one header, vendored (third_party/obs-websocket/PROVENANCE.md). Not our warnings.
+target_include_directories(milkdobs SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/obs-websocket)
 
 # The docks (docs/06) use Qt widgets: OBS's own Qt at run time, the obs-deps headers and import libraries here.
 # Without them the module still builds; everything else works through hotkeys, OSC and the properties.
