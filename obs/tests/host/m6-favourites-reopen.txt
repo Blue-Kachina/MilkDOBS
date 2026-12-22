@@ -1,0 +1,11 @@
+# After m6-favourites.txt, with -KeepCollection: the one favourite that was left is still there (1 row), and is taken out
+# again (0 rows), so that the portable OBS is as it was. About 12 s.
+wait_live 90000
+dock press library.show
+wait 4000
+dock set library.tab 1
+dock press library.row0
+dock press library.favourite
+wait 1000
+dock set library.tab 1
+quit

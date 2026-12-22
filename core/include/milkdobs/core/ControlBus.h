@@ -55,11 +55,19 @@ enum class Verb : std::uint8_t {
   Crossfade,
   Group,
   TempoScale,
-  Link,   ///< Proposed (docs/06 names no verb): put strips in link 1-4, or 0 for none.
-  Follow, ///< Proposed: strips copy another strip's preset choices.
+  Link,   ///< Put strips in link 1-4, or 0 for none.
+  Follow, ///< Strips copy another strip's preset choices.
+  IgnoreMaster, ///< The master skips these strips; panic does not (D37).
+  Favourite,    ///< Mark a preset as a favourite: the one in `text`, or else each strip's LIVE one.
 };
 [[nodiscard]] std::string_view verbName(Verb verb) noexcept;
 [[nodiscard]] std::optional<Verb> parseVerb(std::string_view name) noexcept;
+/// True for the verbs a linked strip passes on to its whole link: transport, take, cut, cancel, hold and blackout
+/// (docs/06). `cue` names one preset for one strip and is not among them.
+[[nodiscard]] bool actsOnLink(Verb verb) noexcept;
+struct Args;
+/// The preset that `rate`, `tag` or `favourite` names; empty when it means each strip's LIVE one, and for other verbs.
+[[nodiscard]] const std::string& namedPreset(Verb verb, const Args& args) noexcept;
 
 enum class Toggle : std::uint8_t { Off, On, Toggle };
 
@@ -68,11 +76,12 @@ enum class Toggle : std::uint8_t { Off, On, Toggle };
 struct Args {
   std::string text;  ///< cue: preset id. cue_*: tag filter. set: key. tag: the tag. set_leader: strip id or "tap".
                      ///< master_reach: "all" or "program". group: "a", "b" or "none".
-                     ///< follow: the strip to follow, or "none".
+                     ///< follow: the strip to follow, or "none". favourite, rate: a preset id, or empty for LIVE.
   std::string value; ///< set: the value as text. blackout: mode ("alpha" or "black").
+                     ///< tag: a preset id, or empty for LIVE.
   double number = 0.0; ///< rate: 0-5. set: numeric value. crossfade: 0-1. tempo_scale: 0.5 or 2. link: 0-4.
                        ///< follow: the offset in whole bars, 0-64.
-  std::optional<Toggle> toggle;     ///< hold, blackout, shuffle, tag (add/remove maps to On/Off).
+  std::optional<Toggle> toggle;     ///< hold, blackout, shuffle, ignore_master, favourite, tag (add/remove maps to On/Off).
   std::optional<Quantize> quantize; ///< take, take_all: overrides the strip's setting.
   std::optional<bool> blend;        ///< take: true blend, false cut. Unset: the strip's setting.
 };
@@ -89,8 +98,10 @@ struct TargetLink {
 };
 struct TargetAll {};
 struct TargetLeader {};
-/// The dock's master section: every strip within `master_reach`. `panic` reaches every strip even so.
+/// The dock's master section: every strip within `master_reach` that does not ignore the master. `panic` reaches every strip even so.
 struct TargetMaster {};
+/// A command to one strip or a selection also reaches the strips linked to it, when actsOnLink(verb), from every front
+/// end (D34). Origin::Auto is the exception: a restored state or a follower's copy is meant for that strip alone.
 using Target = std::variant<TargetStrip, TargetStrips, TargetLink, TargetAll, TargetLeader, TargetMaster>;
 
 struct Command {
@@ -219,8 +230,10 @@ struct StripInfo {
   bool hold = false;
   bool blackout = false;
   bool shuffle = false;
+  bool favourite = false; ///< The LIVE preset is one.
   bool onProgram = false;
   CrossfadeGroup group = CrossfadeGroup::None;
+  bool ignoreMaster = false;   ///< Master commands skip this strip, except panic. Set by `ignore_master`.
   std::uint64_t lastOrder = 0; ///< The newest command delivered to this strip.
   StripId follow;              ///< Empty: follows nobody. Set by `follow`, never by updateStrip().
   std::uint32_t followOffsetBars = 0;
@@ -234,13 +247,14 @@ struct StripSync {
   std::optional<bool> hold;
   std::optional<bool> blackout;
   std::optional<bool> shuffle;
+  std::optional<bool> favourite;
 };
 
 /// What the bus knows of the master section. masterSnapshot() adds the leader's beat, which only the host can read.
 struct MasterState {
   MasterReach reach = MasterReach::All;
   double crossfade = 0.5;
-  std::uint32_t strips = 0;     ///< What "All" reaches.
+  std::uint32_t strips = 0;     ///< What "All" reaches: every strip that does not ignore the master.
   std::uint32_t onProgram = 0;  ///< What "On air" reaches.
   std::uint32_t reached = 0;    ///< What the master reaches now; the counts below are out of this.
   std::uint32_t holdOn = 0;
@@ -291,6 +305,7 @@ struct StripSnapshot {
   bool armed = false;
   char livePreset[128] = {};
   std::uint8_t liveRating = 0;
+  bool liveFavourite = false;
   char cuePreset[128] = {};
   std::int64_t armedBoundaryNs = 0;
   float bpm = 0.0f;
@@ -372,7 +387,7 @@ private:
     StripId strip;
   };
 
-  Resolved resolve(const Target& target, Verb verb) const;
+  Resolved resolve(const Target& target, Verb verb, Origin origin) const;
   [[nodiscard]] static bool argsValid(const Command& command) noexcept;
   void emitLocked(EventPayload payload, Origin origin);
   const StripInfo* findLocked(const StripId& id) const;

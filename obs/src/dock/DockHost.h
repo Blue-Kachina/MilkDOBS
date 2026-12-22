@@ -53,6 +53,9 @@ public:
 
   /// A live picture of the source (SourceDisplay.h), or nullptr when there is none to be had.
   [[nodiscard]] virtual QWidget* createDisplay(QWidget* parent, const std::string& uuid, int maxFps) = 0;
+  /// What is up next on this strip, black while its cue is not ready; nullptr when there is none to be had. The newest
+  /// one is the only one that draws.
+  [[nodiscard]] virtual QWidget* createCueDisplay(QWidget* parent, const std::string& uuid, int maxFps) = 0;
   /// The "/" key: show the library dock and put the cursor in its search box.
   virtual void focusLibrary() = 0;
 };

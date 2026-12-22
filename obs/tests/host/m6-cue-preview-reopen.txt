@@ -1,0 +1,27 @@
+# After m6-cue-preview.txt, with -KeepCollection: strip 2's cue preview is still off. About 15 s.
+# cue_previews= must be 0 (strip 2 open), 1 (strip 1 open), 0 (all closed), 1 (open, then the collection changes and OBS
+# quits with it open).
+wait_live 90000
+dock show
+wait 1500
+dock press strip2.more
+wait 700
+stats
+dock press strip1.more
+wait 700
+stats
+dock press strip1.more
+wait 700
+stats
+dock press strip1.more
+wait 700
+stats
+collection M3b
+wait 2500
+stats
+collection M3
+wait_live 90000
+wait 1000
+dock press strip1.more
+wait 700
+quit

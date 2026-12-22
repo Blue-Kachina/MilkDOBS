@@ -1,0 +1,41 @@
+# Links and "Ignore master" through real OBS hotkeys (D34, D37; docs/11 T33, T37). Run with -SecondWav (two sources),
+# then m6-link-master-reopen.txt with -KeepCollection. About 25 s. Read the "test: master" and "slots:" lines, in order:
+#  1 linked:                 hold=0 reached=2, both slots /link1
+#  2 strip 2's hold hotkey:  hold=2 (its link came along)
+#  3 the same again:         hold=0
+#  4 strip 2 ignores master: strips=1 reached=1, slot 2 /ignores_master
+#  5 hold all:               hold=1 (strip 1 only; the counts leave strip 2 out)
+#  6 hold all again:         hold=0
+#  7 panic:                  "panic" on both strips
+wait_live 90000
+dock show
+wait 1000
+cmdat 1 link 1
+cmdat 2 link 1
+wait 500
+stats
+hotkey milkdobs.strip2.hold
+wait 500
+stats
+hotkey milkdobs.strip2.hold
+wait 500
+stats
+cmdat 2 ignore_master
+wait 500
+stats
+hotkey milkdobs.global.hold_all
+wait 500
+stats
+hotkey milkdobs.global.hold_all
+wait 500
+stats
+dock press strip2.more
+wait 500
+dock shot lm-ignores
+hotkey milkdobs.strip1.next
+wait 5000
+hotkey milkdobs.global.panic
+wait 500
+stats
+wait 500
+quit

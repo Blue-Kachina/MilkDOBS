@@ -45,8 +45,6 @@ public:
   /// Sets the preset's info (normalising the tags); a default info removes it.
   void set(std::string_view path, PresetInfo info);
   [[nodiscard]] std::size_t size() const noexcept { return entries_.size(); }
-  /// Everything said, by keyFor(): for the MilkDAWp2 import.
-  [[nodiscard]] const std::map<std::string, PresetInfo>& entries() const noexcept { return entries_; }
 
   /// Every tag in use, sorted.
   [[nodiscard]] std::vector<std::string> allTags() const;

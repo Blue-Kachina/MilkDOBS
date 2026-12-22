@@ -129,9 +129,9 @@ M0 skeleton, pins, probes
 2. Build the master section: clock, transport for all, take all, shuffle all, hold all, blackout all, reach, panic, A/B crossfader, view filter.
 3. Add selection, links, follow, the keyboard map and scale modes.
 4. Build the library dock: search, tabs, tags, ratings, drag to cue.
-5. Add the MilkDAWp2 metadata import.
+5. ~~Add the MilkDAWp2 metadata import.~~ Dropped (D39).
 
-**Exit:** T30–T38 and T53 pass, and a recorded 20-minute manual VJ session on the trial template.
+**Exit:** T30–T38 pass (T53 was dropped, D39), and a recorded 20-minute manual VJ session on the trial template.
 
 ## M7 · Windows zero-copy and OBS-source textures
 
@@ -140,7 +140,7 @@ M0 skeleton, pins, probes
 2. Add OBS-source preset textures.
 3. Run vendor checks on every GPU available.
 
-**Exit:** T21 (the zero-copy budget), T24 and T35 pass. **This is the first public beta:** stable 33.0.3 qualified and 33.1 beta recorded separately.
+**Exit:** T21 (the zero-copy budget), T24 and T35 pass. **This is the first public beta** (D38: the T21 failure does not block it, it is a known issue)**:** stable 33.0.3 qualified and 33.1 beta recorded separately.
 
 ## M8 · Linux
 

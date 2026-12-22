@@ -118,6 +118,20 @@ TEST_CASE("a button's release does nothing, and a switch sends on and off", "[co
   CHECK(commands(packet("/milkdobs/1/hold")).at(0).args.toggle == Toggle::Toggle);
   CHECK(commands(packet("/milkdobs/1/hold", {1.0f})).at(0).args.toggle == Toggle::On);
   CHECK(commands(packet("/milkdobs/1/hold", {0.0f})).at(0).args.toggle == Toggle::Off);
+  CHECK(commands(packet("/milkdobs/1/ignore_master", {1})).at(0).args.toggle == Toggle::On);
+  CHECK(commands(packet("/milkdobs/1/favourite")).at(0).args.toggle == Toggle::Toggle);
+  CHECK(commands(packet("/milkdobs/1/favourite")).at(0).args.text.empty());
+  const auto named = commands(packet("/milkdobs/all/favourite", {1, std::string("C:/p/Sea.milk")}));
+  CHECK(named.at(0).args.toggle == Toggle::On);
+  CHECK(named.at(0).args.text == "C:/p/Sea.milk");
+  const auto rated = commands(packet("/milkdobs/all/rate", {4, std::string("Sea.milk")}));
+  CHECK(rated.at(0).args.number == 4.0);
+  CHECK(rated.at(0).args.text == "Sea.milk");
+  CHECK(commands(packet("/milkdobs/1/rate", {4, 1})).at(0).args.text.empty()); // a controller's second number
+  const auto tagged = commands(
+      packet("/milkdobs/all/tag", {std::string("add"), std::string("calm"), std::string("Sea.milk")}));
+  CHECK(tagged.at(0).args.text == "calm");
+  CHECK(tagged.at(0).args.value == "Sea.milk");
   CHECK(commands(packet("/milkdobs/1/shuffle", {std::string("toggle")})).at(0).args.toggle == Toggle::Toggle);
   CHECK(commands(packet("/milkdobs/1/crossfade", {0.0f})).at(0).args.number == 0.0); // a fader's 0 is a value
 }

@@ -79,7 +79,8 @@ TEST_CASE("verb and origin names are the persisted ones", "[core][controlbus]") 
       {Verb::Tag, "tag"},         {Verb::Tap, "tap"},          {Verb::SetLeader, "set_leader"}, {Verb::Panic, "panic"},
       {Verb::TakeAll, "take_all"}, {Verb::Shuffle, "shuffle"}, {Verb::MasterReach, "master_reach"},
       {Verb::Crossfade, "crossfade"}, {Verb::Group, "group"}, {Verb::TempoScale, "tempo_scale"},
-      {Verb::Link, "link"},       {Verb::Follow, "follow"}};
+      {Verb::Link, "link"},       {Verb::Follow, "follow"},
+      {Verb::IgnoreMaster, "ignore_master"}, {Verb::Favourite, "favourite"}};
   for (const auto& [verb, name] : expected) {
     CHECK(verbName(verb) == name);
     CHECK(parseVerb(name) == std::optional<Verb>(verb));
@@ -98,7 +99,8 @@ TEST_CASE("targets: each type resolves to the right strips, in position order", 
   rig.bus.addStrip(StripInfo{"b", 2, 0, false, Quantize::Bar});
   rig.bus.addStrip(StripInfo{"d", 4, 9, true, Quantize::Bar});
 
-  const auto targetsOf = [&](Target t) { return rig.bus.submit(make(std::move(t), Verb::Hold)); };
+  // A verb that links do not pass on, so the result is what the target itself names.
+  const auto targetsOf = [&](Target t) { return rig.bus.submit(make(std::move(t), Verb::Shuffle)); };
 
   auto r = targetsOf(TargetStrip{"b"});
   CHECK(r.outcome == Outcome::Accepted);
@@ -492,6 +494,128 @@ TEST_CASE("the master reaches every strip, or only those on Program; panic reach
   rig.bus.setOnProgram("uuid-3", false);
   CHECK(rig.bus.submit(make(TargetMaster{}, Verb::Hold)).reason == Reason::NoTargets);
   CHECK(rig.bus.submit(withText(TargetAll{}, Verb::MasterReach, "some")).reason == Reason::InvalidArgs);
+}
+
+TEST_CASE("favourite marks the live preset of its strips, or one preset by name", "[core][controlbus]") {
+  Rig rig;
+  rig.addStrips(3);
+  // Live presets: the sources report what is stored, and one toggle on a mixed set turns every one on.
+  CHECK(rig.bus.syncStrip("uuid-2", StripSync{.favourite = true}, 0));
+  CHECK(rig.bus.strips()[1].favourite);
+  CHECK(rig.bus.submit(make(TargetAll{}, Verb::Favourite)).targets.size() == 3);
+  CHECK(rig.deliveries.back().applied.args.toggle == Toggle::On);
+  CHECK(rig.bus.strips()[0].favourite);
+  (void)rig.bus.submit(make(TargetAll{}, Verb::Favourite));
+  CHECK(rig.deliveries.back().applied.args.toggle == Toggle::Off);
+  CHECK_FALSE(rig.bus.strips()[1].favourite);
+
+  // By name: delivered once, for no strip, whatever the target says; no strip's own state changes.
+  const auto before = rig.deliveries.size();
+  Command named = withText(TargetAll{}, Verb::Favourite, "C:/p/Sea.milk");
+  const Result result = rig.bus.submit(named);
+  CHECK(result.outcome == Outcome::Accepted);
+  CHECK(result.targets.empty());
+  REQUIRE(rig.deliveries.size() == before + 1);
+  CHECK(rig.deliveries.back().strip.empty());
+  CHECK(rig.deliveries.back().applied.args.text == "C:/p/Sea.milk");
+  CHECK(rig.deliveries.back().applied.args.toggle == Toggle::Toggle); // the library resolves it
+  CHECK_FALSE(rig.bus.strips()[0].favourite);
+
+  Command rate = withText(TargetAll{}, Verb::Rate, "Sea.milk"); // rate and tag can name one as well
+  rate.args.number = 4.0;
+  CHECK(rig.bus.submit(rate).targets.empty());
+  Command tag = withText(TargetAll{}, Verb::Tag, "calm");
+  CHECK(rig.bus.submit(tag).targets.size() == 3); // the live presets
+  tag.args.value = "Sea.milk";
+  CHECK(rig.bus.submit(tag).targets.empty());
+  CHECK(rig.deliveries.back().strip.empty());
+  CHECK(namedPreset(Verb::Tag, rig.deliveries.back().applied.args) == "Sea.milk");
+  CHECK(namedPreset(Verb::Cue, rate.args).empty()); // cue is for strips
+  rate.args.number = 6.0;
+  CHECK(rig.bus.submit(rate).reason == Reason::InvalidArgs);
+
+  Rig empty; // it needs no source at all
+  CHECK(empty.bus.submit(named).outcome == Outcome::Accepted);
+  CHECK(empty.bus.submit(make(TargetAll{}, Verb::Favourite)).reason == Reason::NoTargets);
+}
+
+TEST_CASE("a strip that ignores the master is skipped by it, but not by panic or its own buttons",
+          "[core][controlbus][t37][t38]") {
+  Rig rig;
+  rig.addStrips(3);
+  CHECK(rig.bus.setOnProgram("uuid-1", true));
+  CHECK(rig.bus.setOnProgram("uuid-2", true));
+  REQUIRE(rig.bus.submit(make(TargetStrip{"uuid-2"}, Verb::IgnoreMaster)).outcome == Outcome::Accepted); // a toggle
+  CHECK(rig.bus.strips()[1].ignoreMaster);
+  CHECK(rig.deliveries.back().applied.args.toggle == Toggle::On);
+
+  for (const Verb verb : {Verb::CueNext, Verb::Take, Verb::TakeAll, Verb::Shuffle, Verb::Blackout}) {
+    CHECK(rig.bus.submit(make(TargetMaster{}, verb)).targets == std::vector<StripId>{"uuid-1", "uuid-3"});
+  }
+  // Hold all twice: the skipped strip counts neither for the decision nor in the numbers shown.
+  (void)rig.bus.submit(make(TargetMaster{}, Verb::Hold));
+  MasterState m = rig.bus.master();
+  CHECK(m.strips == 2);
+  CHECK(m.onProgram == 1);
+  CHECK(m.reached == 2);
+  CHECK(m.holdOn == 2);
+  CHECK_FALSE(rig.bus.strips()[1].hold);
+  (void)rig.bus.submit(make(TargetMaster{}, Verb::Hold));
+  CHECK(rig.bus.master().holdOn == 0);
+
+  // It still answers to its own buttons, to "all" and to panic.
+  CHECK(rig.bus.submit(make(TargetStrip{"uuid-2"}, Verb::Cut)).targets == std::vector<StripId>{"uuid-2"});
+  CHECK(rig.bus.submit(make(TargetAll{}, Verb::Cut)).targets.size() == 3);
+  CHECK(rig.bus.submit(make(TargetMaster{}, Verb::Panic)).targets.size() == 3);
+
+  // On air reaches only strip 1; with that one ignoring too, nobody.
+  (void)rig.bus.submit(withText(TargetAll{}, Verb::MasterReach, "program"));
+  CHECK(rig.bus.submit(make(TargetMaster{}, Verb::Cut)).targets == std::vector<StripId>{"uuid-1"});
+  (void)rig.bus.submit(make(TargetStrip{"uuid-1"}, Verb::IgnoreMaster));
+  CHECK(rig.bus.submit(make(TargetMaster{}, Verb::Cut)).reason == Reason::NoTargets);
+
+  Command off = make(TargetAll{}, Verb::IgnoreMaster);
+  off.args.toggle = Toggle::Off;
+  CHECK(rig.bus.submit(off).targets.size() == 3);
+  CHECK(rig.bus.master().strips == 3);
+}
+
+TEST_CASE("a command to one strip reaches its whole link, from every front end", "[core][controlbus][t33][t40]") {
+  Rig rig;
+  rig.addStrips(4);
+  Command link = make(TargetStrips{{"uuid-1", "uuid-3"}}, Verb::Link);
+  link.args.number = 2;
+  REQUIRE(rig.bus.submit(link).outcome == Outcome::Accepted);
+  const std::vector<StripId> both{"uuid-1", "uuid-3"};
+  const std::vector<StripId> third{"uuid-3"};
+  for (const Origin origin : {Origin::Dock, Origin::Hotkey, Origin::Websocket, Origin::Osc}) {
+    for (const Verb verb : {Verb::CueNext, Verb::CuePrev, Verb::CueRandom, Verb::Take, Verb::Cut, Verb::Back,
+                            Verb::Cancel, Verb::Hold, Verb::Blackout}) {
+      CAPTURE(originName(origin), verbName(verb));
+      CHECK(rig.bus.submit(make(TargetStrip{"uuid-3"}, verb, origin)).targets == both);
+    }
+  }
+  // One take, one boundary; one toggle, one decision.
+  rig.deliveries.clear();
+  (void)rig.bus.submit(make(TargetStrip{"uuid-3"}, Verb::Take, Origin::Hotkey));
+  REQUIRE(rig.deliveries.size() == 2);
+  CHECK(rig.deliveries[0].applied.boundary == rig.deliveries[1].applied.boundary);
+  (void)rig.bus.submit(make(TargetAll{}, Verb::Panic)); // both hold
+  (void)rig.bus.submit(make(TargetStrip{"uuid-1"}, Verb::Hold, Origin::Osc));
+  CHECK_FALSE(rig.bus.strips()[0].hold);
+  CHECK_FALSE(rig.bus.strips()[2].hold);
+
+  // What belongs to one strip stays there, and so does what nobody pressed (a follower's copy, a restored state).
+  Command cue = withText(TargetStrip{"uuid-3"}, Verb::Cue, "x");
+  CHECK(rig.bus.submit(cue).targets == third);
+  CHECK(rig.bus.submit(make(TargetStrip{"uuid-3"}, Verb::Shuffle)).targets == third);
+  CHECK(rig.bus.submit(make(TargetStrip{"uuid-3"}, Verb::IgnoreMaster)).targets == third);
+  CHECK(rig.bus.submit(make(TargetStrip{"uuid-3"}, Verb::Take, Origin::Auto)).targets == third);
+
+  // A selection brings its links along once; an unlinked strip stays alone.
+  CHECK(rig.bus.submit(make(TargetStrips{{"uuid-3", "uuid-2", "uuid-1"}}, Verb::Cut)).targets ==
+        std::vector<StripId>{"uuid-1", "uuid-2", "uuid-3"});
+  CHECK(rig.bus.submit(make(TargetStrip{"uuid-4"}, Verb::Cut)).targets == std::vector<StripId>{"uuid-4"});
 }
 
 TEST_CASE("the crossfader reaches the strips in its groups, with equal power", "[core][controlbus][t34]") {

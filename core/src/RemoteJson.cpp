@@ -688,6 +688,19 @@ std::optional<Error> readArgs(Verb verb, const JsonValue& args, Args& out) {
     return std::nullopt;
   };
 
+  /// rate, tag, favourite: one preset by name instead of the live ones.
+  const auto namesPreset = [&](std::string& into) -> std::optional<Error> {
+    if (args.find("preset") == nullptr) {
+      return std::nullopt;
+    }
+    const auto preset = text("preset", 1024);
+    if (!preset || preset->empty()) {
+      return invalidArgs("preset must be text; leave it out for the live preset");
+    }
+    into = *preset;
+    return std::nullopt;
+  };
+
   switch (verb) {
     case Verb::Cue:
       return required("preset", 1024, out.text);
@@ -735,8 +748,12 @@ std::optional<Error> readArgs(Verb verb, const JsonValue& args, Args& out) {
     }
     case Verb::Hold:
     case Verb::Shuffle:
+    case Verb::IgnoreMaster:
+    case Verb::Favourite:
     case Verb::Blackout: {
-      if (auto error = verb == Verb::Blackout ? only({"state", "mode"}) : only({"state"})) {
+      if (auto error = verb == Verb::Blackout    ? only({"state", "mode"})
+                       : verb == Verb::Favourite ? only({"state", "preset"})
+                                                 : only({"state"})) {
         return error;
       }
       out.toggle = Toggle::Toggle;
@@ -757,7 +774,7 @@ std::optional<Error> readArgs(Verb verb, const JsonValue& args, Args& out) {
         }
         out.value = *mode;
       }
-      return std::nullopt;
+      return verb == Verb::Favourite ? namesPreset(out.text) : std::nullopt;
     }
     case Verb::Set:
       if (auto error = only({"key", "value"})) {
@@ -765,16 +782,19 @@ std::optional<Error> readArgs(Verb verb, const JsonValue& args, Args& out) {
       }
       return readSetting(args, out);
     case Verb::Rate: {
-      if (auto error = numeric("rating")) {
+      if (auto error = only({"rating", "preset"})) {
         return error;
       }
-      if (std::floor(out.number) != out.number) {
+      const JsonValue* rating = args.find("rating");
+      const auto stars = rating != nullptr ? rating->number() : std::nullopt;
+      if (!stars || std::floor(*stars) != *stars) {
         return invalidArgs("rating must be a whole number from 0 to 5");
       }
-      return std::nullopt;
+      out.number = *stars;
+      return namesPreset(out.text);
     }
     case Verb::Tag: {
-      if (auto error = only({"op", "tag"})) {
+      if (auto error = only({"op", "tag", "preset"})) {
         return error;
       }
       const auto op = text("op", 8);
@@ -784,7 +804,7 @@ std::optional<Error> readArgs(Verb verb, const JsonValue& args, Args& out) {
       }
       out.toggle = *op == "add" ? Toggle::On : Toggle::Off;
       out.text = *tag;
-      return std::nullopt;
+      return namesPreset(out.value);
     }
     case Verb::SetLeader:
       return required("leader", 64, out.text);
@@ -925,6 +945,9 @@ Object command(const JsonValue& request, RemoteHost& host) {
     cmd.target = std::get<Target>(parsed);
   } else if (fallback) {
     cmd.target = *fallback;
+  } else if ((*verb == Verb::Favourite || *verb == Verb::Rate || *verb == Verb::Tag) &&
+             args->find("preset") != nullptr) {
+    cmd.target = TargetAll{}; // a preset by name belongs to no strip
   } else {
     return rejected(invalidTarget(std::string(verbName(*verb)) + " needs a target"));
   }
@@ -953,6 +976,7 @@ Object stripObject(const StripView& view) {
   add(out, "follow_leader", view.info.followLeader);
   add(out, "live_preset", std::string_view(s.livePreset));
   addInt(out, "rating", s.liveRating);
+  add(out, "favourite", s.liveFavourite);
   add(out, "cue_preset", std::string_view(s.cuePreset));
   add(out, "cue_state", cueStateName(s.cueState));
   add(out, "armed", s.armed);
@@ -962,6 +986,7 @@ Object stripObject(const StripView& view) {
   add(out, "blackout", s.blackout);
   add(out, "shuffle", view.info.shuffle); // the bus's: it resolves the toggle
   add(out, "group", crossfadeGroupName(view.info.group));
+  add(out, "ignore_master", view.info.ignoreMaster);
   add(out, "bpm", static_cast<double>(s.bpm));
   add(out, "beat_phase", static_cast<double>(s.beatPhase));
   addInt(out, "bar", s.bar);

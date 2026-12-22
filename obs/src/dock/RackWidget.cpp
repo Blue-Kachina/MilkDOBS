@@ -27,6 +27,7 @@ namespace milkdobs::obs {
 namespace {
 
 constexpr int kRefreshMs = 33;
+constexpr std::int64_t kMessageNs = 6'000'000'000; // then the footer says what the master reaches
 constexpr int kMinRackWidth = 340; // the master section's controls, side by side
 constexpr int kThumbnailChoices[] = {5, 10, 15, 20, 30};
 
@@ -192,7 +193,7 @@ RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_
   empty_->setWordWrap(true);
   box->addWidget(empty_);
   grid_ = new QGridLayout;
-  grid_->setSpacing(4);
+  grid_->setSpacing(6);
   box->addLayout(grid_);
   box->addStretch(1);
   scroll_->setWidget(rowsBox_);
@@ -204,7 +205,8 @@ RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_
   auto* panic = makeButton(this, QStringLiteral("master.panic"), t("Panic"), t("Panic"));
   panic->setToolTip(t("PanicHelp"));
   panic->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-  panic->setMinimumWidth(80);
+  panic->setMinimumWidth(96);
+  setLook(panic, {.height = kStageHeight, .danger = true});
   connect(
       panic, &QPushButton::clicked, this, [this] { send(core::RackAction::Panic, core::TargetAll{}, {}, t("Panic")); });
   foot->addWidget(message_, 1);
@@ -230,10 +232,15 @@ QString RackWidget::t(const char* key) const {
 
 void RackWidget::buildMaster(QVBoxLayout* into) {
   const core::Target master = core::TargetMaster{};
+  auto* card = new Card(this, Card::Fill::Open);
+  into->addWidget(card);
+  auto* lines = new QVBoxLayout(card);
+  lines->setContentsMargins(6, 6, 6, 6);
+  lines->setSpacing(4);
   const auto line = [&] {
     auto* layout = new QHBoxLayout;
     layout->setSpacing(4);
-    into->addLayout(layout);
+    lines->addLayout(layout);
     return layout;
   };
   const auto button = [&](QHBoxLayout* to,
@@ -257,22 +264,24 @@ void RackWidget::buildMaster(QVBoxLayout* into) {
   leader_ = new QComboBox(this);
   nameControl(leader_, QStringLiteral("master.leader"), t("Leader"));
   leader_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  leader_->setMinimumContentsLength(8);
+  leader_->setMinimumContentsLength(5);
   leader_->setPlaceholderText(t("Leader.none"));
   connect(leader_, &QComboBox::activated, this, [this] {
     send(core::RackAction::Leader,
          core::TargetAll{},
          {.text = leader_->currentData().toString().toStdString()},
-         t("Leader"));
+         t("Leader") + QStringLiteral(": ") + leader_->currentText());
   });
+  clock->addWidget(new QLabel(t("Clock"), this));
   clock->addWidget(leader_, 1);
   for (auto*& lamp : beats_) {
-    lamp = new QLabel(QStringLiteral("\u25CB"), this);
+    lamp = new BeatLamp(this);
     lamp->setAccessibleName(t("Beat"));
     clock->addWidget(lamp);
   }
   bpm_ = new QLabel(this);
-  bpm_->setMinimumWidth(52);
+  bpm_->setMinimumWidth(56);
+  bpm_->setStyleSheet(QStringLiteral("font-size: 18px; font-weight: bold;"));
   bpm_->setAlignment(Qt::AlignCenter);
   bpm_->setAccessibleName(t("Tempo"));
   clock->addWidget(bpm_);
@@ -281,18 +290,36 @@ void RackWidget::buildMaster(QVBoxLayout* into) {
   button(clock, "double", QStringLiteral("\u00D72"), t("Double"), core::RackAction::DoubleTempo, false);
 
   auto* transport = line();
-  button(transport, "prev", QStringLiteral("\u25C0"), t("PrevAll"), core::RackAction::Prev, false);
-  button(transport, "next", t("NextAll"), t("NextAll"), core::RackAction::Next, false);
-  button(transport, "takeall", t("TakeAll"), t("TakeAll"), core::RackAction::TakeAll, false);
-  button(transport, "random", t("Random"), t("Random"), core::RackAction::Random, false);
+  auto* prev = button(transport, "prev", {}, t("PrevAll"), core::RackAction::Prev, false);
+  auto* next = button(transport, "next", t("NextAll"), t("NextAll"), core::RackAction::Next, false);
+  auto* takeAll = button(transport, "takeall", t("TakeAll"), t("TakeAll"), core::RackAction::TakeAll, false);
+  auto* random = button(transport, "random", {}, t("Random"), core::RackAction::Random, false);
+  for (auto* b : {prev, next, takeAll, random}) {
+    setLook(b, {.height = kMasterHeight, .primary = b == next});
+    transport->setStretchFactor(b, b == next ? 20 : b == takeAll ? 16 : 10);
+  }
+
+  setGlyph(prev, Glyph::Previous);
+  setGlyph(next, Glyph::Next);
+  setGlyph(random, Glyph::Dice);
 
   auto* toggles = line();
   shuffle_ = button(toggles, "shuffle", t("Shuffle"), t("Shuffle"), core::RackAction::Shuffle, true);
   hold_ = button(toggles, "hold", t("Hold"), t("Hold"), core::RackAction::Hold, true);
   blackout_ = button(toggles, "blackout", t("Blackout"), t("Blackout"), core::RackAction::Blackout, true);
+  setGlyph(shuffle_, Glyph::Shuffle);
+  setGlyph(blackout_, Glyph::Blackout);
 
   auto* timing = line();
-  timing->setSpacing(2);
+  const auto groove = [&](int share) {
+    auto* box = new Card(this, Card::Fill::Groove);
+    auto* layout = new QHBoxLayout(box);
+    layout->setContentsMargins(2, 2, 2, 2);
+    layout->setSpacing(0);
+    timing->addWidget(box, share);
+    return layout;
+  };
+  QHBoxLayout* when = groove(17);
   for (const auto q : {core::Quantize::Now, core::Quantize::Beat, core::Quantize::Bar, core::Quantize::Bars4}) {
     const std::string name(core::quantizeName(q));
     const QString text = host_.text(("MilkDOBS.Quantize." + name).c_str());
@@ -302,12 +329,15 @@ void RackWidget::buildMaster(QVBoxLayout* into) {
       b->setChecked(!b->isChecked());
       send(core::RackAction::Quantize, core::TargetMaster{}, {.text = name}, label);
     });
-    timing->addWidget(b);
+    setLook(b, {.flat = true});
+    when->addWidget(b);
     quantize_.emplace_back(q, b);
   }
-  timing->addSpacing(6);
-  reachAll_ = button(timing, "reach.all", t("All"), t("All"), core::RackAction::ReachAll, true);
-  reachProgram_ = button(timing, "reach.program", t("OnAir"), t("OnAir"), core::RackAction::ReachOnAir, true);
+  QHBoxLayout* reach = groove(11);
+  reachAll_ = button(reach, "reach.all", t("All"), t("All"), core::RackAction::ReachAll, true);
+  reachProgram_ = button(reach, "reach.program", t("OnAir"), t("OnAir"), core::RackAction::ReachOnAir, true);
+  setLook(reachAll_, {.flat = true});
+  setLook(reachProgram_, {.flat = true});
   auto* more = makeButton(this, QStringLiteral("master.more"), QStringLiteral("\u22EF"), t("Menu"));
   more->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   more->setStyleSheet(more->styleSheet() + QStringLiteral(" QPushButton::menu-indicator { width: 0px; }"));
@@ -404,7 +434,7 @@ void RackWidget::refreshRows(std::int64_t nowNs) {
       continue;
     }
     RackRowWidget* gone = it->second;
-    gone->dropPicture();
+    gone->dropPictures();
     grid_->removeWidget(gone);
     gone->hide();
     gone->setObjectName({});
@@ -434,7 +464,7 @@ void RackWidget::refreshRows(std::int64_t nowNs) {
     }
     RackRowWidget* widget = rows_.at(row.id);
     widget->present(row, snapshot, view.compact, nowNs);
-    widget->updatePicture(row.thumbnail && isVisible(), view.thumbnailFps, scroll_->viewport());
+    widget->updatePictures(row.thumbnail && isVisible(), row.cuePreview && isVisible(), view.thumbnailFps, scroll_->viewport());
   }
   empty_->setVisible(view.rows.empty());
   empty_->setText(view.strips == 0 ? t("Empty") : t("Filtered"));
@@ -476,16 +506,17 @@ void RackWidget::refreshMaster(std::int64_t nowNs) {
   bpm_->setText(clock.beat ? QString::number(clock.bpm, 'f', 1) : t("NoBeat"));
   bpm_->setToolTip(clock.beat ? t("Position").arg(clock.bar + 1).arg(clock.beatInBar + 1) : t("NoBeat"));
   for (std::size_t i = 0; i < beats_.size(); ++i) {
-    beats_[i]->setText(clock.beat && clock.beatInBar == i ? QStringLiteral("\u25CF") : QStringLiteral("\u25CB"));
+    beats_[i]->setOn(clock.beat && clock.beatInBar == i);
   }
 
-  const auto toggle = [&](QPushButton* button, const char* key, std::uint32_t on) {
+  const auto toggle = [&](QPushButton* button, const char* key, std::uint32_t on, Lamp lamp) {
     button->setText(QStringLiteral("%1 %2/%3").arg(t(key)).arg(on).arg(m.reached));
     button->setChecked(m.reached > 0 && on == m.reached);
+    setLook(button, {.height = kStageHeight, .lamp = lamp, .some = on > 0 && on < m.reached});
   };
-  toggle(shuffle_, "Shuffle", m.shuffleOn);
-  toggle(hold_, "Hold", m.holdOn);
-  toggle(blackout_, "Blackout", m.blackoutOn);
+  toggle(shuffle_, "Shuffle", m.shuffleOn, Lamp::Lit);
+  toggle(hold_, "Hold", m.holdOn, Lamp::Amber);
+  toggle(blackout_, "Blackout", m.blackoutOn, Lamp::White);
   reachAll_->setText(QStringLiteral("%1 %2").arg(t("All")).arg(m.strips));
   reachAll_->setChecked(m.reach == core::MasterReach::All);
   reachProgram_->setText(QStringLiteral("%1 %2").arg(t("OnAir")).arg(m.onProgram));
@@ -511,15 +542,30 @@ void RackWidget::refreshMaster(std::int64_t nowNs) {
     action->setChecked(prefs_.thumbnailFps == fps);
   }
   crossfade_.refresh(m.crossfade);
+  if (messageNs_ == 0 || nowNs - messageNs_ > kMessageNs) {
+    messageNs_ = 0;
+    message_->setLine(m.strips == 0 ? QString() : t("Reaches").arg(m.reached).arg(m.strips));
+  }
 }
 
 void RackWidget::setViewPrefs(const ViewPrefs& prefs) {
+  const auto before = prefs_.noCuePreview;
   prefs_ = prefs;
   prefs_.thumbnailFps = std::clamp(prefs_.thumbnailFps, core::kMinThumbnailFps, core::kMaxThumbnailFps);
+  for (const auto& id : before) {
+    list_.setCuePreview(id, true);
+  }
+  applyViewPrefs();
+  refresh();
+}
+
+void RackWidget::applyViewPrefs() {
+  for (const auto& id : prefs_.noCuePreview) {
+    list_.setCuePreview(id, false);
+  }
   list_.setFilter(prefs_.filter);
   list_.setProgramFirst(prefs_.programFirst);
   list_.setThumbnailSetting(prefs_.thumbnailFps);
-  refresh();
 }
 
 void RackWidget::dropRows() {
@@ -539,7 +585,9 @@ void RackWidget::reset() {
   dropRows();
   strips_.clear();
   list_.reset();
+  applyViewPrefs(); // OBS loads a collection's preferences before it says that the collection has changed
   message_->setLine({});
+  messageNs_ = 0;
   empty_->setVisible(true);
 }
 
@@ -575,6 +623,7 @@ void RackWidget::report(const core::Result& result, const QString& label) {
 }
 
 void RackWidget::say(const QString& message) {
+  messageNs_ = host_.nowNs();
   message_->setLine(message);
 }
 
@@ -592,6 +641,19 @@ void RackWidget::clickHeader(const core::StripId& id, core::SelectMode mode) {
 
 void RackWidget::toggleOpen(const core::StripId& id) {
   list_.toggleOpen(id);
+  refresh();
+}
+
+void RackWidget::toggleSetup() {
+  setupOpen_ = !setupOpen_;
+  refresh();
+}
+
+void RackWidget::toggleCuePreview(const core::StripId& id) {
+  if (prefs_.noCuePreview.erase(id) == 0) {
+    prefs_.noCuePreview.insert(id);
+  }
+  list_.setCuePreview(id, !prefs_.noCuePreview.contains(id));
   refresh();
 }
 
@@ -669,7 +731,7 @@ void RackWidget::showEvent(QShowEvent* event) {
 
 void RackWidget::hideEvent(QHideEvent* event) {
   for (const auto& [id, row] : rows_) {
-    row->dropPicture(); // nothing is drawn for a dock nobody can see
+    row->dropPictures(); // nothing is drawn for a dock nobody can see
   }
   QWidget::hideEvent(event);
 }

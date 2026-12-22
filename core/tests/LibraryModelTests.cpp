@@ -119,6 +119,25 @@ TEST_CASE("a library of ten thousand stays in order", "[library]") {
   CHECK(library.query({"pack 3"}).size() > 1000);
 }
 
+TEST_CASE("stars and tags from the library name their preset and need no strip", "[library][bus]") {
+  CHECK_FALSE(libraryRate("", 3));
+  const auto rate = libraryRate("x.milk", 3);
+  REQUIRE(rate);
+  CHECK(rate->args.number == 3.0);
+  CHECK(namedPreset(rate->verb, rate->args) == "x.milk");
+
+  CHECK(libraryTags("", {}, "calm").empty());
+  CHECK(libraryTags("x.milk", {"calm", "slow"}, " Slow, calm ").empty()); // the same tags
+  const auto both = libraryTags("x.milk", {"calm", "slow"}, "slow, Techno, strobe");
+  REQUIRE(both.size() == 2);
+  CHECK(both[0].args.toggle == Toggle::Off);
+  CHECK(both[0].args.text == "calm");
+  CHECK(both[1].args.toggle == Toggle::On);
+  CHECK(PresetMetadata::parseTags(both[1].args.text) == PresetMetadata::parseTags("strobe, techno"));
+  CHECK(namedPreset(both[1].verb, both[1].args) == "x.milk");
+  CHECK(libraryTags("x.milk", {"calm"}, "").size() == 1); // an empty box removes them all
+}
+
 TEST_CASE("a cue from the library goes to the strips given", "[library][bus]") {
   CHECK_FALSE(libraryCue("", {"a"}));
   CHECK_FALSE(libraryCue("x.milk", {}));

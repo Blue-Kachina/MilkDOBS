@@ -18,6 +18,7 @@
 #include <util/platform.h>
 #include <utility>
 
+#include "CuePreviewSource.h"
 #include "Runtime.h"
 #include "dock/RackWidget.h"
 #include "dock/SourceDisplay.h"
@@ -134,6 +135,33 @@ public:
     return createSourceDisplay(parent, uuid, maxFps);
   }
 
+  [[nodiscard]] QWidget* createCueDisplay(QWidget* parent, const std::string& uuid, int maxFps) override {
+    obs_source_t* preview = createCuePreview(uuid);
+    if (preview == nullptr) {
+      return nullptr;
+    }
+    cueUuid_ = obs_source_get_uuid(preview);
+    QWidget* display = createSourceDisplay(parent, cueUuid_, maxFps);
+    if (display == nullptr) {
+      obs_source_release(preview);
+      return nullptr;
+    }
+    // The display holds only a weak reference: the preview lives exactly as long as the widget.
+    QObject::connect(display, &QObject::destroyed, [preview] { obs_source_release(preview); });
+    return display;
+  }
+
+  /// Test hook: OBS's own screenshot of the newest cue preview, saved like any other. False when there is none.
+  bool screenshotCue() {
+    obs_source_t* preview = cueUuid_.empty() ? nullptr : obs_get_source_by_uuid(cueUuid_.c_str());
+    if (preview == nullptr) {
+      return false;
+    }
+    obs_frontend_take_source_screenshot(preview);
+    obs_source_release(preview);
+    return true;
+  }
+
   void focusLibrary() override {
     auto* window = static_cast<QWidget*>(obs_frontend_get_main_window());
     auto* dock = window != nullptr ? window->findChild<QDockWidget*>(QStringLiteral("milkdobs_library")) : nullptr;
@@ -149,6 +177,9 @@ public:
       search->setFocus(Qt::ShortcutFocusReason);
     }
   }
+
+private:
+  std::string cueUuid_; // of the newest cue preview
 };
 
 std::unique_ptr<ObsDockHost> gHost;
@@ -204,6 +235,12 @@ void onSaveLoad(obs_data_t* collection, bool saving, void*) {
     obs_data_set_string(mine, "view_filter", std::string(viewFilterName(prefs.filter)).c_str());
     obs_data_set_bool(mine, "program_first", prefs.programFirst);
     obs_data_set_int(mine, "thumbnail_fps", prefs.thumbnailFps);
+    obs_data_t* off = obs_data_create();
+    for (const auto& id : prefs.noCuePreview) {
+      obs_data_set_bool(off, id.c_str(), true);
+    }
+    obs_data_set_obj(mine, "cue_preview_off", off);
+    obs_data_release(off);
     obs_data_set_obj(collection, kSaveKey, mine);
     obs_data_release(mine);
     return;
@@ -215,6 +252,14 @@ void onSaveLoad(obs_data_t* collection, bool saving, void*) {
     const auto fps = static_cast<int>(obs_data_get_int(mine, "thumbnail_fps"));
     if (fps != 0) {
       prefs.thumbnailFps = fps; // clamped by the widget
+    }
+    if (obs_data_t* off = obs_data_get_obj(mine, "cue_preview_off")) {
+      for (obs_data_item_t* item = obs_data_first(off); item != nullptr; obs_data_item_next(&item)) {
+        if (obs_data_item_get_bool(item)) {
+          prefs.noCuePreview.insert(obs_data_item_get_name(item));
+        }
+      }
+      obs_data_release(off);
     }
     obs_data_release(mine);
   }
@@ -270,7 +315,9 @@ void runTest(const std::string& verb, const std::string& text) {
     const QString folder = qEnvironmentVariable("MILKDOBS_TEST_SHOTS");
     ok = !folder.isEmpty() && gRack->grab().save(folder + QStringLiteral("/%1.png").arg(qs(text)));
   } else if (verb == "press") {
-    ok = text.rfind("size.", 0) == 0 ? resizeDock(text.substr(5)) : gRack->press(text);
+    ok = text.rfind("size.", 0) == 0 ? resizeDock(text.substr(5))
+         : text == "cue.screenshot"   ? gHost->screenshotCue()
+                                      : gRack->press(text);
   } else if (verb == "set") {
     const auto space = text.find(' ');
     ok = space != std::string::npos && gRack->set(text.substr(0, space), std::strtod(text.c_str() + space, nullptr));

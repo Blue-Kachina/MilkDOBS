@@ -1,0 +1,38 @@
+# Favourites (docs/06, docs/07 `favourite`) through the docks' own buttons and the bus. Needs MILKDOBS_TEST_SHOTS. One
+# source, about 30 s; -Presets obs\tests\host\presets, five presets. Then m6-favourites-reopen.txt with -KeepCollection.
+# Start without favourites on those five. The number of rows in the "test: library" lines of the Favourites tab:
+#  1 before:                                                0
+#  2 row 2 marked in the library:                           1
+#  3 the live preset marked in the controller's open row:   2
+#  4 the live preset unmarked with a toggle on the bus:     1
+#  5 a preset by name (no source needed), then row 0 off:   2, then 1
+wait_live 90000
+dock press library.show
+dock show
+wait 4000
+dock set library.tab 1
+dock set library.tab 0
+dock press library.row2
+dock press library.favourite
+wait 600
+dock shot library.fav-1-all
+dock set library.tab 1
+wait 300
+dock press strip1.more
+dock press strip1.favourite
+wait 1000
+dock set library.tab 1
+dock shot library.fav-2-tab
+dock shot fav-3-controller
+cmdat 1 favourite
+wait 1000
+dock set library.tab 1
+cmd favourite C:/any/folder/grey.milk
+wait 1000
+dock set library.tab 1
+dock press library.row0
+dock press library.favourite
+wait 1000
+dock set library.tab 1
+stats
+quit

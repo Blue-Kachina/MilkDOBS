@@ -99,6 +99,8 @@ TEST_CASE("commonQuantize looks only at the strips the master reaches", "[rack]"
   CHECK_FALSE(commonQuantize({}, MasterReach::All));
   CHECK_FALSE(commonQuantize({a, b}, MasterReach::All));
   CHECK(commonQuantize({a, b}, MasterReach::Program) == Quantize::Bar);
+  b.ignoreMaster = true;
+  CHECK(commonQuantize({a, b}, MasterReach::All) == Quantize::Bar);
 }
 
 TEST_CASE("copySnapshotText never cuts a character in half", "[rack]") {
@@ -182,6 +184,8 @@ TEST_CASE("every control of docs/06 sends a command the bus takes", "[rack][bus]
       {RackAction::Rate, {5.0, "", 0}, {Verb::Rate}},
       {RackAction::AutoMode, {0.0, "energy", 0}, {Verb::Set}},
       {RackAction::AudioInput, {0.0, "audio-uuid", 0}, {Verb::Set}},
+      {RackAction::IgnoreMaster, {}, {Verb::IgnoreMaster}},
+      {RackAction::Favourite, {1.0, "", 0}, {Verb::Favourite}},
   };
   REQUIRE(controls.size() ==
           static_cast<std::size_t>(kLastRackAction) + 1); // a new action needs a row here
@@ -465,7 +469,11 @@ TEST_CASE("scale: thumbnails, minimal rows from nine strips, one open row and th
         }) == 1);
   rack.setCuePreview("s2", false);
   CHECK_FALSE(rack.view(0).rows[1].cuePreview);
+  CHECK(rack.view(0).rows[1].cuePreviewOff);
   rack.setCuePreview("s2", true);
+  CHECK(rack.view(0).rows[1].cuePreview);
+  live[1].snapshot.cueState = CueStateKind::Empty; // between two cues the picture stays: it is not made again
+  rack.update(live, 0);
   CHECK(rack.view(0).rows[1].cuePreview);
 
   rack.update(strips(9), 0);

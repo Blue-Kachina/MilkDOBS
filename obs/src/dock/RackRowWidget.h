@@ -7,7 +7,6 @@
 #pragma once
 
 #include <QElapsedTimer>
-#include <QFrame>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -24,7 +23,7 @@ namespace milkdobs::obs {
 
 class RackWidget;
 
-class RackRowWidget final : public QFrame {
+class RackRowWidget final : public Card {
 public:
   RackRowWidget(RackWidget& rack, const core::StripId& id, std::uint32_t position);
 
@@ -33,17 +32,29 @@ public:
 
   /// `compact`: nine rows or more are visible (docs/06 "Scale behaviour").
   void present(const core::RackRow& row, const core::StripSnapshot& snapshot, bool compact, std::int64_t nowNs);
-  /// Makes, keeps or drops the LIVE picture: only while this row draws one and can be seen in `viewport`, the
-  /// rows' scroll area.
-  void updatePicture(bool wanted, int fps, const QWidget* viewport);
-  void dropPicture();
-  [[nodiscard]] bool hasPicture() const noexcept { return picture_ != nullptr; }
+  /// Makes, keeps or drops the LIVE picture and the one of the cue: only while this row draws them and they can be seen
+  /// in `viewport`, the rows' scroll area.
+  void updatePictures(bool live, bool cue, int fps, const QWidget* viewport);
+  void dropPictures();
 
 protected:
   void dragEnterEvent(QDragEnterEvent* event) override;
   void dropEvent(QDropEvent* event) override;
 
 private:
+  /// A box that holds a live picture, or a word while there is none.
+  struct PictureSlot {
+    QWidget* box = nullptr;
+    QLabel* text = nullptr;
+    QWidget* picture = nullptr;
+    int fps = 0;
+    bool seen = false; // in view on the last tick: a row that was just added has no real geometry yet
+    QElapsedTimer unseen;
+    QElapsedTimer retry;
+  };
+  static void buildSlot(PictureSlot& slot, QWidget* parent, int width, int height, const QString& word);
+  void updateSlot(PictureSlot& slot, bool cue, bool wanted, int fps, const QWidget* viewport);
+  static void dropSlot(PictureSlot& slot);
   void buildDrawer();
   void showCue(const core::RackRow& row, std::int64_t nowNs);
   void showDrawer(const core::RackRow& row, const core::StripSnapshot& snapshot);
@@ -54,27 +65,23 @@ private:
   core::StripId id_;
   std::uint32_t position_;
   QString prefix_;
-  QString style_;
 
   ElidedButton* header_ = nullptr;
   QLabel* side_ = nullptr;
+  QLabel* blacked_ = nullptr;
+  QLabel* ignores_ = nullptr;
   QLabel* link_ = nullptr;
   QLabel* follows_ = nullptr;
   QLabel* tally_ = nullptr;
   int tallyShown_ = -1;
   QWidget* body_ = nullptr; // thumbnail, meter and the two lines
-  QWidget* pictureBox_ = nullptr;
-  QLabel* pictureText_ = nullptr;
-  QWidget* picture_ = nullptr;
-  int pictureFps_ = 0;
-  bool pictureSeen_ = false; // in view on the last tick: a row that was just added has no real geometry yet
-  QElapsedTimer pictureUnseen_;
-  QElapsedTimer pictureRetry_;
+  PictureSlot live_;
   QProgressBar* level_ = nullptr;
   ElidedLabel* preset_ = nullptr;
   ElidedLabel* cue_ = nullptr;
   ElidedLabel* status_ = nullptr;
   QPushButton* shuffle_ = nullptr;
+  QPushButton* ignoreMaster_ = nullptr;
   QPushButton* hold_ = nullptr;
   QPushButton* blackout_ = nullptr;
   QPushButton* more_ = nullptr;
@@ -84,6 +91,8 @@ private:
 
   // ---- Under More ----
   QWidget* drawer_ = nullptr;
+  PictureSlot upNext_;
+  QPushButton* cuePreview_ = nullptr;
   Knob fade_;
   QLabel* fadeValue_ = nullptr;
   QPushButton* take_ = nullptr;
@@ -92,10 +101,15 @@ private:
   std::array<Knob, 8> macros_;
   std::array<QPushButton*, 5> stars_{};
   int rating_ = 0;
+  QPushButton* heart_ = nullptr;
+  bool favourite_ = false;
   QComboBox* audio_ = nullptr;
   QLabel* beat_ = nullptr;
   QComboBox* auto_ = nullptr;
   QLabel* interval_ = nullptr;
+  ElidedLabel* summary_ = nullptr;
+  QPushButton* setup_ = nullptr;
+  QWidget* setupBox_ = nullptr; // rating, audio, auto, link and follow: a second step
   QComboBox* linkCombo_ = nullptr;
   QComboBox* followCombo_ = nullptr;
   QSpinBox* followOffset_ = nullptr;

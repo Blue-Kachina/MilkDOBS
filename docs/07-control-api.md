@@ -15,9 +15,11 @@ Target  = Strip(uuid) | Strips([uuid…]) | Link(n) | All | Master | Leader
 
 **Targets resolve at submit time,** to a list of source UUIDs. A link or selection then gets one shared boundary token, so every member fires together.
 
-**`Master` and `All` differ.** `All` is always every strip. `Master` is what the dock's master section uses: the strips within the current `master_reach`, minus any strip with `ignore_master` on (proposed).
+**A strip or a selection brings its links along** (D34) for `cue_next`, `cue_prev`, `cue_random`, `take`, `cut`, `back`, `cancel`, `hold` and `blackout`, whichever front end sends the command; `targets` in the reply lists every strip reached. Origin `auto` never does.
 
-**A `toggle` sent to several strips is resolved once, by the bus.** If every target is on, it becomes *off*; otherwise it becomes *on*. The strips receive that explicit value, so a mixed set never swaps. This applies to `hold`, `blackout` and `shuffle`.
+**`Master` and `All` differ.** `All` is always every strip. `Master` is what the dock's master section uses: the strips within the current `master_reach`, minus any strip with `ignore_master` on (D37).
+
+**A `toggle` sent to several strips is resolved once, by the bus.** If every target is on, it becomes *off*; otherwise it becomes *on*. The strips receive that explicit value, so a mixed set never swaps. This applies to `hold`, `blackout`, `shuffle`, `ignore_master` and `favourite`.
 
 ### Verbs
 
@@ -32,8 +34,8 @@ Target  = Strip(uuid) | Strips([uuid…]) | Link(n) | All | Master | Leader
 | `hold` | on / off / toggle | Pause or resume auto |
 | `blackout` | on / off / toggle, mode (alpha or black) | Fade out or in over the blend time |
 | `set` | key, value (macro_1…8, fade, look_*, auto_mode, quantize, interval, blend, …) | Update a setting through `obs_source_update` on the UI thread |
-| `rate` | 0–5 | Rate the LIVE preset |
-| `tag` | add or remove, tag | Tag the LIVE preset |
+| `rate` | 0–5, preset (optional) | Rate the LIVE preset, or the one named (as `favourite` does) |
+| `tag` | add or remove, tag, preset (optional) | Tag the LIVE preset, or the one named |
 | `tap` | — | Tap tempo for the target's clock (or the leader's) |
 | `set_leader` | strip UUID / tap / link | Choose the clock leader |
 | `panic` | — | See [06](06-vj-dock.md) |
@@ -43,15 +45,17 @@ Target  = Strip(uuid) | Strips([uuid…]) | Link(n) | All | Master | Leader
 | `crossfade` | 0–1 | Move the A/B crossfader: 0 is all A, 1 is all B. No strip target. Equal-power gain that multiplies each strip's `fade` and never writes it ([06](06-vj-dock.md), D27). |
 | `group` | `a`, `b` or `none` | Assign the strip to a side of the crossfader |
 | `tempo_scale` | 0.5 or 2 | Halve or double the leader's tempo, to fix an octave error. Target `Leader`. |
-| `ignore_master` | on / off / toggle | **Proposed, not decided.** Skip this strip when the target is `Master`. `panic` reaches it anyway. |
+| `ignore_master` | on / off / toggle | Skip this strip (D37) when the target is `Master`. `panic` reaches it anyway. |
+| `favourite` | on / off / toggle, preset (optional) | Keep the preset in the library's Favourites. Without a preset: each target's LIVE preset. With one (a path or a file name): that preset, once, and no target is needed. |
 
-**State of the code (22 Dec 2026, overnight).** In the bus, with tests: every verb above except `ignore_master` (proposed), the `Master` target, the toggle rule, the hotkeys marked "new" below, OSC input and feedback, the websocket vendor API, and the master snapshot (bar and beat-in-bar count from 0 there, the beat in replies from 1). The crossfader changes the picture (D27). T40 to T42 pass in the portable OBS 33.0.3. Proposed verbs `link` (0-4, 0 = none) and `follow` (strip uuid or `none`, 0-64 bars) are in the bus and remote front ends (D34); `follow` records the relation but copies no presets yet, and neither is saved with the collection. Not in the code yet: library data in `ListPresets` (rating, tags, last prepare time are empty), `set_leader` to a link.
+**State of the code (22 Dec 2026, overnight).** In the bus, with tests: every verb above, the `Master` target, the toggle rule, the hotkeys marked "new" below, OSC input and feedback, the websocket vendor API, and the master snapshot (bar and beat-in-bar count from 0 there, the beat in replies from 1). The crossfader changes the picture (D27). T40 to T42 pass in the portable OBS 33.0.3. The verbs `link` (0-4, 0 = none) and `follow` (strip uuid or `none`, 0-64 bars) are in the bus and remote front ends (D34); both are saved with the scene collection, and a follower copies presets through `FollowDriver`. Not in the code yet: library data in `ListPresets` (rating, tags, last prepare time are empty), `set_leader` to a link.
 
 **Remote replies (proposed until shipped).**
 - A reply has `result`: `accepted`, `queued` or `rejected`, and on rejection `reason`: `invalid_json`, `too_large` (over 8192 bytes), `invalid_args`, `invalid_target`, `unknown_verb`, `unknown_strip`, `unknown_link`, `no_targets`, `no_leader`, `no_clock`, `internal_error`.
 - obs_data keeps only arrays of objects, so lists are sent as `[{"uuid":..}]`, `[{"tag":..}]` or `"a,b"`.
-- Argument names: `preset`; `tag`; `quantize`, `style`; `state`, `mode`; `key`, `value`; `rating`; `op` + `tag`; `leader`; `reach`; `group`; `value` (crossfade); `factor`; `subscribe_beats {enabled}`.
+- Argument names: `preset`; `tag`; `quantize`, `style`; `state`, `mode`; `state`, `preset` (favourite); `key`, `value`; `rating`, `preset`; `op` + `tag`, `preset`; `leader`; `reach`; `group`; `value` (crossfade); `factor`; `subscribe_beats {enabled}`.
 - `GetStrips {strips}`, `GetStrip {strip}`, `ListPresets {total, offset, presets}`; `GetClock` and `GetMaster` give `leader`, `valid`, `bpm`, `beat`, `bar`, `beats_per_bar`.
+- OSC: a preset follows the other arguments of `rate`, `tag` and `favourite`, as a string. A number there is ignored.
 - `seq` is remembered per origin, and all websocket clients share one origin.
 - OSC feedback: `controller.json` keys `osc_feedback`, `osc_feedback_port` (default 9011); 127.0.0.1 only.
 
@@ -77,10 +81,10 @@ Contains:
 - name, uuid and position;
 - tally;
 - status;
-- LIVE preset with its rating;
+- LIVE preset with its rating and whether it is a favourite;
 - cue preset, its state and the arm;
 - mode, hold and blackout;
-- selection (for the Shuffle button), crossfader group and `ignore_master` (proposed), new;
+- selection (for the Shuffle button), crossfader group and `ignore_master` (D37), new;
 - bpm, beat phase and bar;
 - audio level;
 - fade (the strip's own setting, without the crossfader's gain);

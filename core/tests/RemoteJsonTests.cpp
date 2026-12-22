@@ -215,8 +215,9 @@ TEST_CASE("Command resolves every kind of target", "[core][remote][t41]") {
   const auto reached = [&](std::string_view target) {
     CAPTURE(target);
     host.delivered.clear();
+    // Every strip here is in link 1: a verb that links do not pass on shows what the target itself names.
     const JsonValue reply = host.ask(
-        "Command", std::string(R"({"verb":"cancel","target":)") + std::string(target) + "}");
+        "Command", std::string(R"({"verb":"shuffle","target":)") + std::string(target) + "}");
     CHECK(textAt(reply, "result") == "accepted");
     std::string ids;
     for (const auto& [strip, applied] : host.delivered) {
@@ -592,6 +593,48 @@ TEST_CASE("websocket, hotkeys and OSC give the same event stream", "[core][remot
   CHECK(std::all_of(osc.events.begin(), osc.events.end(), [](const Event& e) {
     return e.origin == Origin::Osc;
   }));
+}
+
+TEST_CASE("websocket ignore_master is a switch and shows in the strip", "[core][remote][t37]") {
+  FakeHost host;
+  const JsonValue on = host.ask(
+      "Command", R"({"target":{"position":2},"verb":"ignore_master","args":{"state":"on"}})");
+  CHECK(textAt(on, "result") == "accepted");
+  CHECK(host.bus.strips().at(1).ignoreMaster);
+  CHECK_FALSE(host.bus.strips().at(0).ignoreMaster);
+  const std::string strip = handleRemoteRequest("GetStrip", R"({"position":2})", host);
+  CHECK(strip.find("\"ignore_master\":true") != std::string::npos);
+  expectRejected(host,
+                 "Command",
+                 R"({"target":{"position":2},"verb":"ignore_master","args":{"state":"maybe"}})",
+                 "invalid_args");
+}
+
+TEST_CASE("websocket favourite: the live preset, or one by name without a target", "[core][remote]") {
+  FakeHost host;
+  CHECK(textAt(host.ask("Command", R"({"target":{"position":2},"verb":"favourite","args":{"state":"on"}})"),
+               "result") == "accepted");
+  CHECK(host.bus.strips().at(1).favourite);
+  CHECK(textAt(host.ask("Command", R"({"verb":"favourite","args":{"preset":"C:/p/Sea.milk","state":"off"}})"),
+               "result") == "accepted");
+  CHECK(host.bus.strips().at(1).favourite); // that was another preset
+  CHECK(handleRemoteRequest("GetStrip", R"({"position":2})", host).find("\"favourite\":") != std::string::npos);
+  for (const char* args : {R"("rate","args":{"rating":3,"preset":"Sea.milk"}})",
+                           R"("tag","args":{"op":"add","tag":"calm","preset":"Sea.milk"}})"}) {
+    CHECK(textAt(host.ask("Command", std::string(R"({"verb":)") + args), "result") == "accepted");
+  }
+  expectRejected(host, "Command", R"({"verb":"rate","args":{"rating":3}})", "invalid_target");
+  expectRejected(host, "Command", R"({"verb":"rate","args":{"preset":"Sea.milk"}})", "invalid_args");
+  expectRejected(host, "Command", R"({"verb":"cue","args":{"preset":"Sea.milk"}})", "invalid_target");
+  expectRejected(host, "Command", R"({"verb":"favourite"})", "invalid_target");
+  expectRejected(host, "Command", R"({"verb":"favourite","args":{"preset":""}})", "invalid_args");
+}
+
+TEST_CASE("a websocket command to one strip reaches its link", "[core][remote][t33]") {
+  FakeHost host; // both strips are in link 1
+  const JsonValue reply = host.ask("Command", R"({"target":{"position":2},"verb":"cut"})");
+  CHECK(textAt(reply, "result") == "accepted");
+  CHECK(host.delivered.size() == 2);
 }
 
 TEST_CASE("websocket link and follow need their arguments", "[core][remote][t33]") {

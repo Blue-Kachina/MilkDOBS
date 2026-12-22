@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
 #include <QLabel>
 #include <QPixmap>
 #include <QPointer>
@@ -162,6 +163,12 @@ public:
     lastFps = fps;
     return new FakePicture(parent, displaysAlive, fps);
   }
+  [[nodiscard]] QWidget* createCueDisplay(QWidget* parent, const std::string& uuid, int fps) override {
+    ++cuesMade;
+    cueOf = uuid;
+    lastCueFps = fps;
+    return new FakePicture(parent, cuesAlive, fps);
+  }
   void focusLibrary() override { ++libraryFocus; }
 
   std::int64_t now = 100'000'000'000;
@@ -177,6 +184,10 @@ public:
   int displaysAlive = 0;
   int lastFps = 0;
   int libraryFocus = 0;
+  int cuesMade = 0;
+  int cuesAlive = 0;
+  int lastCueFps = 0;
+  std::string cueOf;
 
 private:
   std::map<core::StripId, Strip> strips_;
@@ -218,7 +229,236 @@ QString allText(RackWidget& rack) {
   return out;
 }
 
+/// The rules of OBS's Yami theme that decide how large and in what colour a control is drawn. Its margins count as part
+/// of the widget, so a widget's height says nothing about the button that is seen.
+class ObsTheme {
+public:
+  ObsTheme() : before_(QApplication::palette()) {
+    QPalette yami;
+    const QColor text(255, 255, 255);
+    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::HighlightedText}) {
+      yami.setColor(role, text);
+    }
+    yami.setColor(QPalette::Window, QColor(0x1d, 0x1f, 0x26));
+    yami.setColor(QPalette::Base, QColor(0x27, 0x2a, 0x33));
+    yami.setColor(QPalette::Button, QColor(0x3c, 0x40, 0x4d));
+    yami.setColor(QPalette::Highlight, QColor(0x28, 0x4c, 0xb8));
+    yami.setColor(QPalette::Link, QColor(0x47, 0x6b, 0xd7));
+    QApplication::setPalette(yami);
+    qApp->setStyleSheet(QStringLiteral(
+        "* { font-family: 'Segoe UI'; font-size: 10pt; }"
+        "QPushButton, QComboBox, QSpinBox { background-color: #3c404d; color: #ffffff; border: 1px solid #3c404d; "
+        "border-radius: 4px; height: 22px; margin-top: 2px; margin-bottom: 2px; padding: 4px 16px; }"
+        "QPushButton { max-height: 22px; }"
+        "QPushButton:checked { background-color: #284cb8; border-color: #476bd7; }"
+        "QPushButton:disabled { background-color: #30333d; border-color: #30333d; }"));
+  }
+  ~ObsTheme() {
+    qApp->setStyleSheet({});
+    QApplication::setPalette(before_);
+  }
+  ObsTheme(const ObsTheme&) = delete;
+  ObsTheme& operator=(const ObsTheme&) = delete;
+
+private:
+  QPalette before_;
+};
+
+/// The height of what is drawn of a control, without the theme's margins.
+int drawnHeight(QWidget& control) {
+  QPixmap pixmap(control.size());
+  pixmap.fill(Qt::magenta);
+  control.render(&pixmap, {}, {}, QWidget::DrawChildren);
+  const QImage image = pixmap.toImage();
+  int top = -1;
+  int bottom = -2;
+  for (int y = 0; y < image.height(); ++y) {
+    if (image.pixelColor(image.width() / 2, y) != QColor(Qt::magenta)) {
+      top = top < 0 ? y : top;
+      bottom = y;
+    }
+  }
+  return bottom - top + 1;
+}
+
+/// The colour of a button's face, above its text; `edge`: of its left border.
+std::string face(QPushButton* button, bool edge = false) {
+  const QImage image = button->grab().toImage();
+  return image.pixelColor(edge ? 1 : image.width() / 2, edge ? image.height() / 2 : 6).name().toStdString();
+}
+
 } // namespace
+
+TEST_CASE("Controls are drawn at least 28 px high in OBS's theme, also when the rows overflow", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  for (std::uint32_t i = 1; i <= 4; ++i) {
+    host.add("Source " + std::to_string(i), i);
+  }
+  RackWidget rack(host);
+  open(rack, 400, 600);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  REQUIRE(rack.press("strip1.setup"));
+  settle(rack);
+  int seen = 0;
+  for (auto* widget : rack.findChildren<QWidget*>()) {
+    const bool boxed = qobject_cast<QPushButton*>(widget) != nullptr || qobject_cast<QComboBox*>(widget) != nullptr ||
+                       qobject_cast<QSpinBox*>(widget) != nullptr;
+    if (!boxed || !widget->isVisibleTo(&rack)) {
+      continue;
+    }
+    ++seen;
+    INFO(widget->objectName().toStdString() << " " << widget->height());
+    if (widget->styleSheet().contains(QStringLiteral("transparent"))) {
+      // No face to measure (a row's title, a choice that is off): all of it can be clicked, as it has no margins.
+      CHECK(widget->styleSheet().contains(QStringLiteral("margin: 0px")));
+      CHECK(widget->height() >= obs::kMinTarget);
+    } else {
+      CHECK(drawnHeight(*widget) >= obs::kMinTarget);
+    }
+    if (qobject_cast<QPushButton*>(widget) == nullptr) {
+      CHECK(drawnHeight(*widget) <= 32); // the open row is tall enough
+    }
+    // Its text fits: 4 px of padding and the border at each side. A header is elided instead.
+    if (const auto* b = qobject_cast<QPushButton*>(widget); b && dynamic_cast<obs::ElidedButton*>(widget) == nullptr) {
+      const int icon = b->icon().isNull() ? 0 : b->iconSize().width() + (b->text().isEmpty() ? 0 : 4);
+      CHECK(b->fontMetrics().horizontalAdvance(b->text()) + icon + 10 <= b->width());
+    }
+  }
+  CHECK(seen > 40);
+  // docs/06 "Safe under pressure": what is pressed in a hurry is larger than the minimum.
+  for (const char* name : {"strip1.take", "strip1.cut", "strip1.hold", "strip1.blackout", "strip2.next", "master.hold",
+                           "master.blackout", "master.panic"}) {
+    INFO(name);
+    CHECK(drawnHeight(*button(rack, name)) >= 36);
+  }
+  CHECK(drawnHeight(*button(rack, "master.next")) >= 48);
+  CHECK(drawnHeight(*button(rack, "master.takeall")) >= 48);
+  CHECK(button(rack, "master.next")->width() > button(rack, "master.prev")->width());
+  CHECK(button(rack, "strip1.take")->width() > button(rack, "strip1.cut")->width());
+  CHECK(rack.minimumSizeHint().width() <= 400);
+}
+
+TEST_CASE("One open row and three closed ones fit the dock of docs/06", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  for (std::uint32_t i = 1; i <= 4; ++i) {
+    const auto id = host.add("Source " + std::to_string(i), i);
+    host.strip(id).snapshot.cueState = core::CueStateKind::Ready;
+    core::copySnapshotText(host.strip(id).snapshot.cuePreset, "Grid Pulse");
+  }
+  RackWidget rack(host);
+  open(rack, 400, 1060);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  auto* scroll = rack.findChild<QScrollArea*>();
+  REQUIRE(scroll != nullptr);
+  CHECK(scroll->verticalScrollBar()->maximum() == 0); // nothing is pushed out of view
+  CHECK(shot(rack, "rack-artboard"));
+
+  // The rest is a second step, and stays open when another row is opened.
+  CHECK_FALSE(rack.set("strip1.audio", 1));
+  REQUIRE(rack.press("strip1.setup"));
+  settle(rack);
+  CHECK(rack.set("strip1.audio", 1));
+  REQUIRE(rack.press("strip2.more"));
+  settle(rack);
+  CHECK(rack.set("strip2.audio", 1));
+  REQUIRE(rack.press("strip2.setup"));
+  settle(rack);
+  CHECK_FALSE(rack.set("strip2.audio", 1));
+}
+
+TEST_CASE("A row is a surface of its own and says when it is blacked out; the footer comes to rest", "[dock][theme]") {
+  FakeHost host;
+  host.add("Background", 1);
+  host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack);
+  auto* row = button(rack, "strip1.next")->parentWidget();
+  const QImage image = rack.grab().toImage();
+  const QPoint corner = row->mapTo(&rack, QPoint(3, row->height() / 2));
+  const QPoint gap = row->mapTo(&rack, QPoint(row->width() / 2, row->height() + 3));
+  CHECK(image.pixelColor(corner) != image.pixelColor(gap));
+
+  CHECK(allText(rack).contains(QStringLiteral("Master reaches 2 of 2 sources")));
+  const auto blacked = [&] {
+    int badges = 0;
+    for (const auto* label : row->findChildren<QLabel*>()) {
+      badges += label->text() == QStringLiteral("Blackout") && !label->isHidden() ? 1 : 0;
+    }
+    return badges;
+  };
+  CHECK(blacked() == 0);
+  const int height = row->height();
+  REQUIRE(rack.press("strip1.blackout"));
+  settle(rack);
+  CHECK(blacked() == 1);
+  CHECK(row->height() == height); // nothing moves under the hand
+  CHECK(allText(rack).contains(QStringLiteral("Blackout: sent to 1")));
+  host.now += 7'000'000'000;
+  settle(rack);
+  CHECK(allText(rack).contains(QStringLiteral("Master reaches 2 of 2 sources")));
+}
+
+TEST_CASE("Hold, Blackout, Panic and an armed take have colours of their own", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  const std::string plain = "#3c404d";
+  const std::string amber = "#f2b544";
+  const std::string white = "#f2f3f6";
+  CHECK(face(button(rack, "master.panic")) == "#7d1f27");
+  CHECK(face(button(rack, "strip1.hold")) == plain);
+  CHECK(face(button(rack, "master.hold"), true) == plain);
+
+  // Some on: an outline in the colour of the lamp. All on: the lamp.
+  REQUIRE(rack.press("strip1.hold"));
+  REQUIRE(rack.press("strip1.blackout"));
+  REQUIRE(rack.press("strip1.shuffle"));
+  settle(rack);
+  CHECK(face(button(rack, "strip1.hold")) == amber);
+  CHECK(face(button(rack, "strip1.blackout")) == white);
+  CHECK(face(button(rack, "strip1.shuffle")) == "#284cb8"); // the theme's own
+  CHECK(face(button(rack, "master.hold")) == plain);
+  CHECK(face(button(rack, "master.hold"), true) == amber);
+  CHECK(face(button(rack, "master.blackout"), true) == white);
+  CHECK(face(button(rack, "master.shuffle"), true) != plain);
+  const int height = button(rack, "master.hold")->height();
+  REQUIRE(rack.press("master.hold"));
+  settle(rack);
+  CHECK(face(button(rack, "master.hold")) == amber);
+  CHECK(button(rack, "master.hold")->height() == height); // the outline moves nothing
+  REQUIRE(rack.press("master.hold"));
+  settle(rack);
+  CHECK(face(button(rack, "master.hold")) == plain);
+  CHECK(face(button(rack, "master.hold"), true) == plain);
+
+  // Armed: pressing Take again fires now, and the button says so.
+  auto& s = host.strip(first).snapshot;
+  s.cueState = core::CueStateKind::Ready;
+  core::copySnapshotText(s.cuePreset, "Grid Pulse");
+  settle(rack);
+  CHECK(button(rack, "strip1.take")->text() == QStringLiteral("Take"));
+  CHECK(face(button(rack, "strip1.take")) == plain);
+  s.armed = true;
+  s.armedBoundaryNs = host.now + 1'000'000'000;
+  settle(rack);
+  CHECK(button(rack, "strip1.take")->text() == QStringLiteral("Take now"));
+  CHECK(button(rack, "strip1.take")->accessibleName() == QStringLiteral("Take now"));
+  CHECK(face(button(rack, "strip1.take")) == amber);
+  CHECK(shot(rack, "rack-state-colours"));
+  s.armed = false;
+  settle(rack);
+  CHECK(button(rack, "strip1.take")->text() == QStringLiteral("Take"));
+  CHECK(face(button(rack, "strip1.take")) == plain);
+}
 
 TEST_CASE("Every control of the rack is named, 28 px and themed, and every string is in the locale", "[dock]") {
   FakeHost host;
@@ -229,6 +469,8 @@ TEST_CASE("Every control of the rack is named, 28 px and themed, and every strin
   RackWidget rack(host);
   open(rack, 400, 900);
   REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  REQUIRE(rack.press("strip1.setup"));
   settle(rack);
 
   int controls = 0;
@@ -250,10 +492,10 @@ TEST_CASE("Every control of the rack is named, 28 px and themed, and every strin
   }
   CHECK(controls > 40);
 
-  // Fixed colours: only the tally's red and green and the amber of a failed source.
+  // Fixed colours: only those of docs/06 "Accessibility" (tally, failed source, and the state colours of D40).
   for (const auto* widget : rack.findChildren<QWidget*>()) {
     QString sheet = widget->styleSheet();
-    for (const char* allowed : {"#c62828", "#2e7d32", "#ffa000", "color: white"}) {
+    for (const char* allowed : {"#c62828", "#2e7d32", "#ffa000", "color: white", "#f2b544", "#f2f3f6", "#7d1f27", "#15161b", "#5fc98a"}) {
       sheet.remove(QString::fromUtf8(allowed));
     }
     INFO(widget->styleSheet().toStdString());
@@ -344,6 +586,8 @@ TEST_CASE("The open row's controls send their settings", "[dock]") {
   open(rack);
   REQUIRE(rack.press("strip1.more"));
   settle(rack);
+  REQUIRE(rack.press("strip1.setup"));
+  settle(rack);
 
   auto last = [&](const core::StripId& id) {
     core::AppliedCommand out;
@@ -389,6 +633,16 @@ TEST_CASE("The open row's controls send their settings", "[dock]") {
   REQUIRE(rack.press("strip1.rate4")); // the same star again clears it
   CHECK(last(first).args.number == 0.0);
 
+  REQUIRE(rack.press("strip1.favourite"));
+  CHECK(last(first).verb == core::Verb::Favourite);
+  CHECK(last(first).args.toggle == core::Toggle::On);
+  CHECK_FALSE(button(rack, "strip1.favourite")->isChecked()); // not until it is stored
+  host.strip(first).snapshot.liveFavourite = true;
+  settle(rack);
+  CHECK(button(rack, "strip1.favourite")->isChecked());
+  REQUIRE(rack.press("strip1.favourite"));
+  CHECK(last(first).args.toggle == core::Toggle::Off);
+
   // Follow: choose whom, then how many bars later.
   CHECK_FALSE(rack.set("strip1.followbars", 2)); // nobody followed yet
   REQUIRE(rack.set("strip1.follow", 1));
@@ -420,6 +674,30 @@ TEST_CASE("A linked strip passes transport on to its link", "[dock]") {
   CHECK(host.took() == std::vector<std::string>{"1:cue_next", "2:cue_next", "1:take", "2:take"});
   REQUIRE(rack.press("strip3.next"));
   CHECK(host.took() == std::vector<std::string>{"3:cue_next", "3:take"});
+}
+
+TEST_CASE("Ignore master is a lamp under More, with a badge on the row", "[dock]") {
+  FakeHost host;
+  const auto first = host.add("Overlay", 1);
+  host.add("Background", 2);
+  RackWidget rack(host);
+  open(rack);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  REQUIRE(rack.press("strip1.setup"));
+  settle(rack);
+  CHECK_FALSE(button(rack, "strip1.ignoremaster")->isChecked());
+  host.took();
+  REQUIRE(rack.press("strip1.ignoremaster"));
+  settle(rack);
+  CHECK(host.info(first).ignoreMaster);
+  CHECK(button(rack, "strip1.ignoremaster")->isChecked());
+  CHECK(allText(rack).contains(QStringLiteral("\u2298M")));
+  host.took();
+  REQUIRE(rack.press("master.hold"));
+  CHECK(host.took() == std::vector<std::string>{"2:hold"});
+  REQUIRE(rack.press("key.shift+esc"));
+  CHECK(host.took() == std::vector<std::string>{"1:panic", "2:panic"});
 }
 
 TEST_CASE("The dock's keys act on the selection", "[dock][keyboard]") {
@@ -474,6 +752,7 @@ TEST_CASE("Key events are read as docs/06 names them", "[dock][keyboard]") {
   CHECK(obs::keyPressOf(Qt::Key_Return, Qt::NoModifier, true).autoRepeat);
   CHECK(obs::keyPressOf(Qt::Key_F1, Qt::NoModifier, false).key == core::Key::Other);
   CHECK(obs::parseKeyName("ctrl+shift+esc")->ctrl);
+  CHECK(core::mapKey(*obs::parseKeyName("shift+esc"))->action == core::RackAction::Panic);
   CHECK_FALSE(obs::parseKeyName("meta+x").has_value());
 }
 
@@ -531,6 +810,12 @@ TEST_CASE("The clock line names the leader and the position", "[dock]") {
   settle(rack);
   CHECK(leader->currentData().toString() == QString::fromStdString(first));
   CHECK(allText(rack).contains(QStringLiteral("124.0")));
+  int lit = 0;
+  for (auto* widget : rack.findChildren<QWidget*>()) {
+    const auto* lamp = dynamic_cast<obs::BeatLamp*>(widget);
+    lit += lamp != nullptr && lamp->isOn() ? 1 : 0;
+  }
+  CHECK(lit == 1);
 }
 
 TEST_CASE("Pictures exist only for rows that draw one and can be seen", "[dock][thumbnails]") {
@@ -572,6 +857,91 @@ TEST_CASE("Pictures exist only for rows that draw one and can be seen", "[dock][
   CHECK(host.displaysAlive == 4);
   rack.stop();
   CHECK(host.displaysAlive == 0);
+}
+
+TEST_CASE("The open row shows what is up next, one row at a time", "[dock][thumbnails]") {
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  const auto second = host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack, 400, 1200);
+  CHECK(host.cuesMade == 0); // no row is open
+
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  CHECK(host.cuesAlive == 1);
+  CHECK(host.cueOf == first);
+  CHECK(host.lastCueFps == 15);
+  CHECK(host.displaysAlive == 2); // the LIVE pictures are separate
+
+  // Cues come and go; the picture is made once.
+  for (const auto state : {core::CueStateKind::Preparing, core::CueStateKind::Ready, core::CueStateKind::Empty}) {
+    host.strip(first).snapshot.cueState = state;
+    settle(rack);
+  }
+  CHECK(host.cuesMade == 1);
+  CHECK(shot(rack, "rack-cue-preview"));
+
+  REQUIRE(rack.press("strip2.more")); // opens this row and closes the other
+  settle(rack);
+  CHECK(host.cuesAlive == 1);
+  CHECK(host.cueOf == second);
+
+  // A higher picture rate does not speed the cue up; a lower one slows it down.
+  auto prefs = rack.viewPrefs();
+  prefs.thumbnailFps = 30;
+  rack.setViewPrefs(prefs);
+  settle(rack);
+  CHECK(host.lastFps == 30);
+  CHECK(host.lastCueFps == 15);
+  prefs.thumbnailFps = 5;
+  rack.setViewPrefs(prefs);
+  settle(rack);
+  CHECK(host.lastCueFps == 5);
+
+  rack.hide();
+  QApplication::processEvents();
+  CHECK(host.cuesAlive == 0);
+  rack.show();
+  settle(rack);
+  CHECK(host.cuesAlive == 1);
+  host.remove(second);
+  settle(rack);
+  CHECK(host.cuesAlive == 0);
+}
+
+TEST_CASE("The cue preview can be turned off for one source, and that is kept", "[dock][thumbnails]") {
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack, 400, 1200);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  CHECK(button(rack, "strip1.cuepreview")->isChecked());
+  REQUIRE(rack.press("strip1.cuepreview"));
+  settle(rack);
+  CHECK(host.cuesAlive == 0);
+  CHECK_FALSE(button(rack, "strip1.cuepreview")->isChecked());
+  CHECK(allText(rack).contains(host.text("MilkDOBS.Dock.CuePreview.off")));
+  CHECK(rack.viewPrefs().noCuePreview == std::set<core::StripId>{first});
+
+  REQUIRE(rack.press("strip2.more")); // only that source's
+  settle(rack);
+  CHECK(host.cuesAlive == 1);
+
+  // OBS loads the preferences first and then says that the collection has changed.
+  rack.reset();
+  CHECK(host.cuesAlive == 0);
+  settle(rack);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  CHECK(host.cuesAlive == 0);
+  rack.setViewPrefs({}); // a collection that never turned it off
+  settle(rack);
+  CHECK(host.cuesAlive == 1);
+  rack.stop();
+  CHECK(host.cuesAlive == 0);
 }
 
 TEST_CASE("A row scrolled out of view gives its picture back", "[dock][thumbnails]") {
@@ -682,7 +1052,7 @@ TEST_CASE("Rows say what the source says", "[dock]") {
 // The host scripts press controls by name: a renamed or hidden control must fail here, not in OBS.
 TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-scripts]") {
   for (const char* script : {"m6-dock.txt", "m6-dock-storm.txt", "m6-crossfade.txt", "m6-rack.txt",
-                             "m6-rack-reopen.txt"}) {
+                             "m6-rack-reopen.txt", "m6-dock-return.txt"}) {
     FakeHost host;
     host.add("Background", 1);
     host.add("Overlay", 2);

@@ -1,0 +1,33 @@
+# Run with -SecondWav (two sources). About 20 s. The floating dock must be all on screen: Windows paints nothing beyond
+# the edge, and a picture there waits until it is moved into view.
+# 1. A picture that comes back when an open row closes must be drawn at once.
+#    displays= must be 2 (rows closed), 2 (row open: its two pictures; row 2 is out of view), 2 (0.7 s after closing), 2 (once more).
+# 2. LIVE has the incoming preset's name from the first frame of a blend, not from its end (it did not, until session 18).
+#    In the last two stats of strip 1 live= must be the same new name; takes= is still 0 in the first of them.
+wait_live 90000
+dock show
+wait 1500
+dock press size.400x520
+wait 1500
+stats
+dock press strip1.more
+wait 1500
+stats
+dock press strip1.more
+wait 700
+stats
+dock press strip1.more
+wait 1500
+dock press strip1.more
+wait 700
+stats
+dock press master.quantize.now
+cmdat 1 cue_next
+wait 5000
+stats
+cmdat 1 take
+wait 400
+stats
+wait 3000
+stats
+quit

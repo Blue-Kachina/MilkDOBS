@@ -6,7 +6,7 @@ This guide describes what has passed its tests so far, on **Windows 11 x64 with 
 
 **Not covered yet:**
 - the controller dock (an early version is in the module, but its tests are not finished) and the library dock (not built);
-- ratings and tags;
+- ratings, tags and favourites;
 - Linux and macOS (not built);
 - zero-copy rendering (frames are read back and uploaded).
 
@@ -58,7 +58,11 @@ The source's properties have **Prev**, **Next**, **Random** and **Back**.
 - **MilkDOBS strip N: …** acts on the Nth visual: next, previous, take, cut, hold, blackout, shuffle.
 - Each source also has its own hotkeys.
 
-**Hold** pauses automatic changes. **Panic** cancels everything that is about to happen and holds every visual, without changing the picture.
+**Hold** pauses automatic changes. **Panic** cancels everything that is about to happen and holds every visual, without changing the picture. In the controller dock it is also Shift+Esc.
+
+**Linked visuals act as one.** A hotkey, button or remote command for one of them reaches all of them. To change one alone, unlink it first.
+
+**Ignore master** (in the dock, under More) makes the master controls skip a visual, for example a sponsor overlay. Its own buttons and Panic still work.
 
 **obs-websocket** (Stream Deck and similar): send a `CallVendorRequest` with vendor name `milkdobs`. The requests and events are listed in [07](07-control-api.md).
 

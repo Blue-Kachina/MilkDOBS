@@ -328,6 +328,8 @@ private:
   bool followLeader_ = false;
   bool reportShuffle_ = true;
   bool reportedHold_ = false;
+  bool liveFavourite_ = false;                 // of the last snapshot
+  std::optional<bool> reportedFavourite_ = false; // unset: the bus may be wrong, report again
   bool reportedBlackout_ = false;
   bool reportedActive_ = false;
   SourceStatus shownStatus_ = SourceStatus::Starting;
@@ -1375,7 +1377,10 @@ void VisualizerSource::publishSnapshot(std::int64_t v) {
   {
     const std::lock_guard lock(infoMutex_);
     core::copySnapshotText(s.livePreset, core::presetTitle(liveId_));
-    s.liveRating = static_cast<std::uint8_t>(LibraryStore::instance().ratingOf(liveId_)); // keyed by file name
+    const core::PresetInfo info = LibraryStore::instance().infoOf(liveId_); // keyed by file name
+    s.liveRating = static_cast<std::uint8_t>(info.rating);
+    s.liveFavourite = info.favourite;
+    liveFavourite_ = info.favourite;
   }
   core::copySnapshotText(s.cuePreset, director_ ? core::presetTitle(director_->cuePreset()) : std::string{});
   s.status = static_cast<std::uint8_t>(shownStatus_);
@@ -1402,12 +1407,15 @@ void VisualizerSource::syncBus() {
   if (reportShuffle_ && haveSettings_) {
     state.shuffle = settings_.text("selection") != "sequential";
   }
-  if (!state.shuffle && state.hold == reportedHold_ && state.blackout == reportedBlackout_) {
+  state.favourite = liveFavourite_;
+  if (!state.shuffle && state.hold == reportedHold_ && state.blackout == reportedBlackout_ &&
+      state.favourite == reportedFavourite_) {
     return;
   }
   if (bus.syncStrip(uuid_, state, appliedOrder_)) {
     reportShuffle_ = false;
     reportedHold_ = *state.hold;
+    reportedFavourite_ = state.favourite;
     reportedBlackout_ = *state.blackout;
   }
 }
@@ -1648,6 +1656,9 @@ void VisualizerSource::handleCommand(const core::AppliedCommand& command) {
   }
   if (!decksReady_ || !liveStarted_ || !director_) {
     reportShuffle_ = reportShuffle_ || command.verb == core::Verb::Shuffle;
+    if (command.verb == core::Verb::Favourite) {
+      reportedFavourite_.reset();
+    }
     blog(LOG_INFO, "[milkdobs] %s: %s ignored: the source is not playing yet", name_.c_str(),
          std::string(core::verbName(command.verb)).c_str());
     return;
@@ -1693,6 +1704,7 @@ void VisualizerSource::onAction(const core::DirectorAction& action) {
     queueSetting(action.text, action);
     break;
   case Kind::RateLive:
+  case Kind::FavouriteLive:
   case Kind::TagLive: {
     std::string live;
     {
@@ -1701,6 +1713,11 @@ void VisualizerSource::onAction(const core::DirectorAction& action) {
     }
     if (action.kind == Kind::RateLive) {
       LibraryStore::instance().rate(resolvePresetId(live), static_cast<int>(action.number));
+    } else if (action.kind == Kind::FavouriteLive) {
+      LibraryStore::instance().favourite(resolvePresetId(live), action.flag ? core::Toggle::On : core::Toggle::Off);
+      if (live.empty()) {
+        reportedFavourite_.reset(); // nothing to mark, but the bus has noted it
+      }
     } else {
       LibraryStore::instance().tag(resolvePresetId(live), action.text, action.flag);
     }
@@ -1967,6 +1984,10 @@ void VisualizerSource::commitTake(std::int64_t v, std::int64_t interval) {
   compose_.publish(cs);
   settleV_ = fireV + running_.blendNs + 2 * interval;
   preroll_ = Preroll::None; // the incoming deck keeps rendering: it is LIVE now
+  // LIVE has its new name from the first frame of the blend: a rating or a save meanwhile means the preset coming in.
+  const std::string incoming = presetId(slots_[static_cast<std::size_t>(1 - live_)].preset);
+  const std::lock_guard lock(infoMutex_);
+  liveId_ = incoming;
 }
 
 void VisualizerSource::finishTake(std::int64_t interval) {
@@ -2002,10 +2023,6 @@ void VisualizerSource::finishTake(std::int64_t interval) {
        running_.back ? "back" : std::string(core::quantizeName(running_.boundary.quantize)).c_str(),
        static_cast<long long>(running_.boundary.videoNs), static_cast<long long>(fired), static_cast<long long>(error),
        static_cast<long long>(late), measured ? "" : " (hidden: not measured)");
-  {
-    const std::lock_guard lock(infoMutex_);
-    liveId_ = presetId(newLive);
-  }
   if (shownStatus_ == SourceStatus::PresetFailed) {
     setPlaying();
   }

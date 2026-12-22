@@ -71,16 +71,16 @@ TEST_CASE("every key of docs/06 sends its commands to the selection or the maste
   }
 }
 
-TEST_CASE("PANIC needs Ctrl+Shift+Esc and reaches everything", "[keyboard]") {
+TEST_CASE("PANIC is Shift+Esc and reaches everything", "[keyboard]") {
   RackList rack; // nothing selected, nothing there
-  const auto action = mapKey(press(Key::Escape, true, true));
+  const auto action = mapKey(press(Key::Escape, false, true));
   REQUIRE(action.has_value());
   const auto commands = applyKey(*action, rack);
   REQUIRE(commands.size() == 1);
   CHECK(commands[0].verb == Verb::Panic);
   CHECK(std::holds_alternative<TargetAll>(commands[0].target));
-  CHECK_FALSE(mapKey(press(Key::Escape, true, false)));
-  CHECK_FALSE(mapKey(press(Key::Escape, false, true)));
+  CHECK_FALSE(mapKey(press(Key::Escape, true, false))); // Windows: the Start menu
+  CHECK_FALSE(mapKey(press(Key::Escape, true, true)));  // Windows: Task Manager
 }
 
 TEST_CASE("number keys select, Ctrl adds, and / goes to the search", "[keyboard]") {

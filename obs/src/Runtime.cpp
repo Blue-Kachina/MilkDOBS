@@ -12,6 +12,7 @@
 #include <limits>
 #include <utility>
 
+#include "dock/LibraryDock.Store.h"
 #include "logic/AdapterLogic.h"
 
 namespace milkdobs::obs {
@@ -80,6 +81,8 @@ Runtime::Runtime() {
       tapLeader_.tap(static_cast<std::int64_t>(os_gettime_ns()));
     } else if (strip.empty() && applied.verb == core::Verb::TempoScale) {
       tapLeader_.scale(applied.args.number);
+    } else if (strip.empty()) { // a preset by name: only queued here
+      LibraryStore::instance().edit(applied.verb, applied.args);
     }
   };
   bus_ = std::make_unique<core::ControlBus>(boundary, sink);

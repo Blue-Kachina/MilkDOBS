@@ -1,0 +1,10 @@
+# OBS quits while the cue preview is open and drawing. About 12 s. Run with -Presets obs\tests\host\presets, so that the
+# cue is presets\colour (four coloured quadrants). Pass: clean exit, and as many leaks as a run without the dock (1).
+wait_live 90000
+dock show
+wait 1500
+dock press strip1.more
+cmdat 1 cue_next
+wait 4000
+stats
+quit

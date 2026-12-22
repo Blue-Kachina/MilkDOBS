@@ -11,6 +11,7 @@ dock press key.right
 wait 4000
 # strip 2 follows strip 1, on Manual so that its own auto does not pick over the copies
 dock press strip2.more
+dock press strip2.setup
 dock set strip2.auto 0
 wait 500
 dock set strip2.follow 1

@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,6 +38,7 @@ struct ViewPrefs {
   core::ViewFilter filter = core::ViewFilter::All;
   bool programFirst = false;
   int thumbnailFps = core::kDefaultThumbnailFps;
+  std::set<core::StripId> noCuePreview{}; ///< Strips whose cue preview is turned off.
   bool operator==(const ViewPrefs&) const = default;
 };
 /// The persisted names of the view filter: "all", "program", "program_preview", "showing".
@@ -90,6 +92,10 @@ public:
   void rowAct(const core::StripId& id, core::RackAction action, const core::RackValue& value, const QString& label);
   void clickHeader(const core::StripId& id, core::SelectMode mode);
   void toggleOpen(const core::StripId& id);
+  void toggleCuePreview(const core::StripId& id);
+  /// The open row's second step. It stays as it is when another row is opened.
+  void toggleSetup();
+  [[nodiscard]] bool setupOpen() const noexcept { return setupOpen_; }
   /// Sends what the action means for `target`, and says what came of it unless `label` is empty.
   core::Result
   send(core::RackAction action, const core::Target& target, const core::RackValue& value, const QString& label);
@@ -106,6 +112,7 @@ protected:
 private:
   void buildMaster(QVBoxLayout* into);
   void buildMenu(QWidget* owner);
+  void applyViewPrefs();
   void refreshRows(std::int64_t nowNs);
   void layoutRows(const std::vector<core::StripId>& order);
   void refreshMaster(std::int64_t nowNs);
@@ -127,8 +134,10 @@ private:
   QWidget* rowsBox_ = nullptr;
   QLabel* empty_ = nullptr;
   ElidedLabel* message_ = nullptr;
+  std::int64_t messageNs_ = 0; // when it was said; 0: the resting line
+  bool setupOpen_ = false;
   QLabel* bpm_ = nullptr;
-  std::array<QLabel*, 4> beats_{};
+  std::array<BeatLamp*, 4> beats_{};
   QComboBox* leader_ = nullptr;
   QPushButton* shuffle_ = nullptr;
   QPushButton* hold_ = nullptr;

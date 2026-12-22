@@ -1,0 +1,45 @@
+# The cue preview in the open row (docs/06 "CUE state and thumbnail"). Run with -SecondWav (two sources), then
+# m6-cue-preview-reopen.txt with -KeepCollection. About 30 s. -Presets obs\tests\host\presets makes the cue known (colour\quadrants). The "test: stats" lines, in order, must say cue_previews=
+#  1 no row open:           0
+#  2 strip 1 open:          1
+#  3 strip 1, cue ready:    1   (picture 1: the preview; picture 2: LIVE, another preset; picture 3: LIVE after the cut,
+#                                the preset of picture 1)
+#  4 turned off:            0
+#  5 on again:              1
+#  6 strip 2 open instead:  1
+#  7 strip 2's turned off:  0   (this one is saved)
+# and repeats must not grow because of the preview. The log ends with the usual number of leaks.
+wait_live 90000
+dock show
+wait 2000
+stats
+dock press strip1.more
+wait 1500
+stats
+cmdat 1 cue_next
+wait 6000
+stats
+dock press cue.screenshot
+wait 1500
+screenshot
+wait 1500
+cmdat 1 cut
+wait 700
+screenshot
+wait 1500
+cmdat 1 cue_next
+wait 5000
+dock shot cue-open
+dock press strip1.cuepreview
+wait 700
+stats
+dock press strip1.cuepreview
+wait 700
+stats
+dock press strip2.more
+wait 700
+stats
+dock press strip2.cuepreview
+wait 700
+stats
+quit

@@ -69,6 +69,7 @@ struct DirectorAction {
     Back,         ///< Instant swap with the parked previous preset.
     RateLive,     ///< Rate the LIVE preset `number` (0-5).
     TagLive,      ///< Add (`flag`) or remove the tag in `text` on the LIVE preset.
+    FavouriteLive, ///< Make (`flag`) the LIVE preset a favourite, or no longer.
     ApplySetting, ///< Write `text` = `value` through the source's settings (UI thread).
   };
   Kind kind = Kind::CancelCue;
@@ -76,7 +77,7 @@ struct DirectorAction {
   std::string text;          ///< TagLive tag; ApplySetting key.
   std::string value;         ///< ApplySetting value.
   double number = 0.0;       ///< RateLive.
-  bool flag = false;         ///< TagLive: true to add.
+  bool flag = false;         ///< TagLive: true to add. FavouriteLive: true for a favourite.
   std::int64_t blendNs = 0;  ///< Take: 0 is a cut.
   TransitionKind curve = TransitionKind::Crossfade;
   bool burn = false;         ///< Take: burn LIVE's newest output into CUE first (continuity).

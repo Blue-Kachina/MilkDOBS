@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Small pieces the rack is built from. Colours come from OBS's theme (palette roles); the only fixed ones are the
-// tally red and green of docs/06 "Accessibility" and the amber of a source that failed.
+// Small pieces the rack is built from. Colours come from OBS's theme (palette roles); the only fixed ones are those
+// docs/06 "Accessibility" lists: tally, a failed source, and the state colours of D40.
 
 #pragma once
 
 #include <QAbstractSlider>
 #include <QDial>
 #include <QElapsedTimer>
+#include <QFrame>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
@@ -21,7 +22,19 @@ class QComboBox;
 namespace milkdobs::obs {
 
 inline constexpr int kSteps = 1000;   ///< Sliders and dials: 0-1 in this many steps.
-inline constexpr int kMinTarget = 28; ///< docs/06 "Minimum hit target", pixels.
+inline constexpr int kMinTarget = 28; ///< docs/06 "Minimum hit target", pixels, as drawn: without a theme's margins.
+inline constexpr int kButtonHeight = 32;
+inline constexpr int kStageHeight = 36; ///< What is pressed in a hurry: a row's transport, Take, Cut, Hold, Panic...
+inline constexpr int kMasterHeight = 48; ///< The master's transport.
+
+// State colours that OBS's themes have no role for (D40). The text says the same each time.
+inline constexpr const char* kAmber = "#f2b544";  ///< On hold; a take that is armed.
+inline constexpr const char* kWhite = "#f2f3f6";  ///< Blacked out.
+inline constexpr const char* kDanger = "#7d1f27"; ///< PANIC.
+inline constexpr const char* kInk = "#15161b";    ///< Text on amber and white.
+inline constexpr const char* kReady = "#8fd6a6";  ///< "Up next: ..., ready", on a dark theme.
+inline constexpr const char* kReadyOnLight = "#2e7d32";
+inline constexpr const char* kMeter = "#5fc98a";
 
 [[nodiscard]] QString qs(std::string_view text);
 
@@ -30,10 +43,47 @@ class ElidedLabel final : public QLabel {
 public:
   explicit ElidedLabel(QWidget* parent);
   void setLine(const QString& text);
+  /// Ready: green. Armed: a tag, dark on amber: something is about to happen here.
+  enum class Tone { Plain, Ready, Armed };
+  void setTone(Tone tone);
   [[nodiscard]] QSize minimumSizeHint() const override { return {0, QLabel::minimumSizeHint().height()}; }
 
 protected:
   void paintEvent(QPaintEvent* event) override;
+
+private:
+  Tone tone_ = Tone::Plain;
+};
+
+/// A rounded surface in colours mixed from the theme's palette: a row, the open row, or the groove that holds the
+/// buttons of one choice.
+class Card : public QFrame {
+public:
+  enum class Fill { Closed, Open, Groove };
+  enum class Edge { None, Selected, Failed };
+  Card(QWidget* parent, Fill fill);
+  void setFace(Fill fill, Edge edge);
+
+protected:
+  void paintEvent(QPaintEvent* event) override;
+
+private:
+  Fill fill_;
+  Edge edge_ = Edge::None;
+};
+
+/// One beat of the bar.
+class BeatLamp final : public QWidget {
+public:
+  explicit BeatLamp(QWidget* parent);
+  void setOn(bool on);
+  [[nodiscard]] bool isOn() const noexcept { return on_; }
+
+protected:
+  void paintEvent(QPaintEvent* event) override;
+
+private:
+  bool on_ = false;
 };
 
 /// A button whose text gives way, for a row's header (a source name can be anything).
@@ -56,22 +106,39 @@ protected:
   void keyPressEvent(QKeyEvent* event) override;
 };
 
-/// A dial that goes back to its default on a double-click.
+/// A dial that draws its value as an arc and goes back to its default on a double-click.
 class ResetDial final : public QDial {
 public:
   ResetDial(QWidget* parent, double fallback);
 
 protected:
+  void paintEvent(QPaintEvent* event) override;
   void mouseDoubleClickEvent(QMouseEvent* event) override;
 
 private:
   int fallback_;
 };
 
-/// A button of at least 28 pixels with a name for screen readers. `lights`: it stays lit while what it controls is on.
+/// A button of kButtonHeight (setLook changes that) with a name for screen readers. `lights`: it stays lit while what it controls is on.
 /// It takes the focus from Tab only, so that after a click the dock's keys still mean what docs/06 says.
 [[nodiscard]] QPushButton* makeButton(
     QWidget* parent, const QString& objectName, const QString& text, const QString& accessible, bool lights = false);
+/// What a button looks like. `Lit` is the theme's own look for a button that is on.
+enum class Lamp { Lit, Amber, White };
+struct ButtonLook {
+  int height = kButtonHeight; ///< As drawn. It does not give way when the rows overflow.
+  Lamp lamp = Lamp::Lit;      ///< Its colour while it is checked.
+  bool some = false;          ///< On for some of the sources it reaches, not all: an outline in the lamp's colour.
+  bool armed = false;         ///< Amber whether checked or not.
+  bool danger = false;        ///< PANIC.
+  bool primary = false;       ///< The main action: filled with the theme's highlight.
+  bool flat = false;          ///< No face of its own until it is on: part of a groove.
+};
+/// Cheap when nothing changed: the refresh timer calls it.
+void setLook(QPushButton* button, const ButtonLook& look);
+/// Icons are drawn, not files: they take the colour of the button's text.
+enum class Glyph { Previous, Next, Shuffle, Dice, Back, Blackout };
+void setGlyph(QPushButton* button, Glyph glyph);
 /// Name, tooltip, height and focus for a control that is not a button.
 void nameControl(QWidget* control, const QString& objectName, const QString& accessible);
 

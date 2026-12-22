@@ -72,9 +72,14 @@ public:
   void scan(std::vector<std::string> roots, std::string originalsRoot);
   void rate(std::string preset, int rating);
   void tag(std::string preset, std::string tag, bool add);
+  /// A toggle is resolved on the loader thread, after the edits queued before it.
+  void favourite(std::string preset, core::Toggle state);
+  /// A `rate`, `tag` or `favourite` that names its preset (docs/07); anything else is ignored.
+  void edit(core::Verb verb, const core::Args& args);
   void notePlayed(std::string preset);
   void notePrepared(std::string preset, float ms);
-  [[nodiscard]] int ratingOf(const std::string& preset) const;
+  [[nodiscard]] core::PresetInfo infoOf(const std::string& preset) const;
+  [[nodiscard]] int ratingOf(const std::string& preset) const { return infoOf(preset).rating; }
 
   /// What the loader has finished since the last call. The list's owner calls it.
   [[nodiscard]] LibraryChanges take();

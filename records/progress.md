@@ -2,14 +2,12 @@
 
 [Start](../README.md) / [Milestones](../docs/10-delivery.md) / [Trial form](trial-template.md)
 
-**Next action (after the overnight run, 22 Dec 2026):** read [the morning report](overnight/2026-12-21/MORNING.md): wire the cue preview into the dock, decide the zero-copy budget, and try the docks by hand. The status table below dates from session 7.
-1. **User decisions needed:**
-   - Is "Ignore master" wanted?
-   - Confirm the hotkey `_off` names (D17). They become contracts when shipped.
-   - Windows 11 slows a hidden or minimised OBS (finding 5b). Leave it to OBS, warn in the operator guide, or have the plugin ask Windows not to?
-2. **M4 exit:** run T25, find out whether capture timestamps include the source's sync offset (the open half of T15), and check the look effects by eye.
-3. **M5:** T21 with 3 sources, the websocket vendor API, OSC feedback, the leader's beat in the master snapshot, the stored half of T34.
-4. Leftovers: run the Windows CI job once the user pushes; explain the `video_render` p99 of 3.7 ms (a figure for the last 68 s only); the ~20-tick GPU stall at ticks 40823-40838 in `records/traces/m2-overnight-mitigated/deck-2s-slack1`.
+**Next action (22 Dec 2026):** finish the docks.
+1. **Done in session 16:** rating and tagging from the library. **Done in session 15:** favourites. **Done in session 14:** the cue preview in the open row. **Done in session 13:** PANIC on Shift+Esc (D36), a command to one strip reaches its link (D34), `ignore_master` (D37). The "experimental" label on zero-copy (D33) was already there. The package has not been rebuilt since.
+2. **Docks:** every planned feature is wired; the MilkDAWp2 import was dropped (D39). Left: T30-T33, T35, T36 and the manual VJ session.
+3. **Before the first public beta:** a short look at T80's memory growth (D38), T70 (install and uninstall), loading the packaged layout, preset folders with non-ASCII names.
+4. **Postponed by the user (D38):** smoother playback (T21 zero-copy, the repeats in T80, T20 with auto mode) and the hidden-OBS slowdown.
+5. **Leftovers:** the Windows CI job has never run; the look effects have not been checked by eye.
 
 | Gate | Status | Proof |
 |---|---|---|
@@ -18,15 +16,15 @@
 | M1 | **DONE (portable part)** | T01–T05 pass: 232 of 232 in Debug and in a from-scratch Release build. See the session entry. |
 | M2 | **ACCEPTED BY WAIVER (D30), not by its test** | At the spec's 2 s pace (session 4), deck mode has 79 non-heavy repeats in 492 switches (72 with GPU timestamps off). With opt-in delivery slack 1 it has **20**; one run, still not 0. Baseline shows the stall (400 non-heavy repeats, 245 of them during a load). T22 PASS, T23 PASS (session 3). The user waived the remaining storm on 21 Dec 2026, because the same test passes in OBS. |
 | M3 | **EXIT CHECKS MET, with two shortened** | T20 in OBS passes with slack 1, now the default (session 6, finding 6e). T10, T11 (collection, restart) and T65 work in OBS (session 7); T60-T62 (session 4). Shortened: T64 ran 25 deletions and about 470 attaches under ASan instead of 1,000 deletions; the Stats figures come from OBS's counters in the log, not from screenshots. |
-| M4 | **IMPLEMENTED, NOT QUALIFIED** | T12 and T14 PASS (session 5). T15: timing met (96 of 96 flashes within 0 to +1 frame); its sync-offset half is open. T20 with auto mode not met (10 unexplained). T25 not run. |
-| M5 | **PARTLY IMPLEMENTED** | Bus commands, leader, tap, global hotkeys and OSC input are in (session 5). T37 and T38 pass; T42 passes; T40 lacks the websocket; T50 functional with 2 sources. T21, T41, T51 and T52 not run. No websocket, no OSC feedback; the crossfader now changes the picture (session 7). |
-| M6 | **STARTED** | First slice of the controller dock (session 7). No thumbnails, cue preview, selection, links, keyboard map or library dock yet. T30-T36, T53 and the recorded manual VJ session not run. |
-| M7 | NOT STARTED | T21 (zero-copy), T24, T35 — first public beta |
+| M4 | **IMPLEMENTED, two checks open** | T12 (session 5), T14, T15 and T25 on Path R PASS (session 8). The source's sync offset is **not** applied to capture timestamps. Open: T20 with auto mode (10 unexplained in session 5, no later pass recorded) and looking at the effects by eye. |
+| M5 | **IMPLEMENTED, exit checks run** | Websocket, OSC input and feedback, clock leader, hotkeys and master snapshot are in (session 8). T37, T38, T40, T41, T42, T50 (3 sources), T51 and T52 PASS. T21 on readback is informational: 0 counted repeats, but `video_render` p99 is 2.2-3.2 ms against a 1 ms budget. |
+| M6 | **MOSTLY BUILT, NOT QUALIFIED** | Rack, links, follow, keyboard map, thumbnails and library dock are in (session 10); T34 levels and pixels match (session 8). The cue preview (session 14), favourites (session 15) and rating and tagging from the library (session 16) are wired. The MilkDAWp2 import and T53 were dropped by the user (D39). `ignore_master` is in (session 13). No recorded pass for T30-T33 or T36; the docks have not been tried by hand on a trial form, and the 20-minute VJ session is not done. |
+| M7 | **BUILT, EXIT NOT MET** | First public beta. Zero-copy with fallback (D33, off by default) and OBS-source textures are in (sessions 9-10). T24 PASS on NVIDIA. **T21 zero-copy FAIL:** `video_render` p99 222-1058 us against 100 us, 4 counted repeats. T35 has no recorded pass; texture orientation unproven; AMD and Intel untested. |
 | M8 | NOT STARTED | Linux T10–T25, T72 |
 | M9 | NOT STARTED | macOS CI build; labelled untested on hardware |
-| M10 | NOT STARTED | T70–T72, T80, installer dry run, support matrix |
+| M10 | **STARTED, T80 FAILS** | Zip and installer build, T71 static half PASS (sessions 9, 11). **T80 soak FAIL twice**; on the fixed build 917 counted repeats (893 in one 27 s burst) and private memory +4.6 % against 2 % (session 10). Not run: T70, T71's loading half, T72, the release workflow. No support matrix. |
 
-**"Implemented" is not "qualified".** No milestone after M1 has met its exit. The OBS adapter has run only in a portable OBS. The smoothness figures that exist (sessions 3 to 5) are failures against T20, not passes.
+**"Implemented" is not "qualified".** Table updated 22 Dec 2026, from sessions 1 to 16. T20 passes in the portable OBS with slack 1 (503 takes, 0 counted repeats, session 10); T21 zero-copy and T80 do not. Apart from one run in the user's own OBS 33.1.0, reported as working and not measured (session 11), the plugin has run only in a portable OBS.
 
 ### Baseline · 20 December 2026
 
@@ -761,6 +759,211 @@ No fix attempt was made for T21: the choice between a larger budget and dropping
 On the final build (`hosts/night-runs/w3/`): **T20 full storm PASS** (503 takes, 0 counted, lagged 0); T24, T25 (both paths), T40, T41, T50, T51 and the 25-take dock storm pass. `m6-rack`, `m6-rack-reopen`, `m6-dock`, `m6-library` run clean; thumbnail counters match the rows shown; texture input captures only while sampled (orientation not proven: the frame was a white flash). **T80 soak: FAIL** (`hosts/night-runs/soak/`, 3 sources, hybrid + shuffle, 2 h): 674 repeats after minute 10 (334 not excused by the T20 rule), private memory +8 % worst, video memory +2.9 % worst, handles flat, lagged 0. **Soak fix (`5df231c`, reviewed):** a deck skipped a tick before polling whether the GPU had finished. 15-minute reproduction, old vs fixed build: 1381 -> 507 repeats, counted 70 -> 6 (still not 0); T20 full storm after it: 0 counted, 503 takes. ctest 472/472. Morning report: [MORNING.md](overnight/2026-12-21/MORNING.md).
 
 **T80 re-run on `5df231c`** (`hosts/night-runs/soak2/`, `host-wave1.ps1 -Only t80`): **still FAIL**. 980 repeats after minute 10, 917 not excused by the T20 rule, 893 of those in one ~27 s burst at +6182 s (takes 216-217), past the frame trace capacity; 24 elsewhere (first run: 334). Private memory 2096 -> 2171 MB (worst +4.6 %), video memory 625 -> 632 MB (worst +2.0 %), handles flat, lagged 0, clean exit. No further fix attempted. Next: time takes 216-217 alone, raise `traceCapacity`, find the memory growth.
+
+---
+
+## Session 11 · 22 December 2026 (user present) · Package rebuilt on `ace1b96`
+
+**Intended outcome:** the zip and installer match the current code (the previous ones predate wave 3 and the soak fix). Pins unchanged (projectM `569b46e` + patch 0001, MSVC 14.38, portable SDK 31.1.1).
+
+**Commands run**
+- `records\overnight\2026-12-21\build.ps1 -Tree .` (Release, `build-night-release`): OK, ctest 472/472.
+- `tools\package\New-Package.ps1 -BuildDir .\build-night-release -ProjectMDir hosts\projectm\569b46e`: T71 static PASS (2 DLLs); zip and setup.exe built in `build-night-release\package`. The packaged `milkdobs.dll` has the same SHA-256 as the built one.
+- SHA-256: zip `3a235df5...494f`, setup `79d53416...8047`.
+
+**Not run:** install or uninstall (T70), loading the packaged layout in any OBS, T72, the release workflow.
+
+**User report (same day):** "Worked well in real OBS 33.1.0". This is the first reported run outside the portable OBS. It is an observation, not a trial: no log or metrics were collected, and whether the setup.exe or the zip was used, and which features were tried, were not stated. T70 (install and uninstall) and the [11](../docs/11-verification.md) gates stay open.
+
+**Next:** get the OBS log from that run (`[milkdobs]` lines) to confirm the version and load path.
+
+---
+
+## Session 12 · 22 December 2026 (user present) · Status table and open decisions (documents only)
+
+**Intended outcome:** the status table matches sessions 8 to 11, and the open decisions are answered. No code changed; nothing was built or tested.
+
+**Decided by the user:** D17 and D31-D35 confirmed (D33 and D34 with a choice); new D36 (PANIC is Shift+Esc), D37 (`ignore_master`), D38 (smoothness postponed, beta not blocked by it, a short look at the memory growth).
+
+**Changed files:** `docs/01`, `06`, `07`, `10`, and this file.
+
+**Next:** build D34, D36, D37 and the zero-copy label.
+
+---
+
+## Session 13 · 22 December 2026 (user present) · Links from every front end, Ignore master, PANIC key
+
+**Intended outcome:** build D34, D36 and D37. Pins unchanged.
+
+**Built**
+- **D34:** `ControlBus::resolve` adds the linked strips to a strip or a selection for the transport verbs, from every origin except `auto`. The dock's own expansion stays and gives the same strips.
+- **D37:** verb `ignore_master` (bus, websocket, OSC), a button under More, the badge ⊘M, and `ignore_master` in `milkdobs_controller_v1`.
+- **D36:** Shift+Esc is PANIC in the dock. Ctrl+Esc and Ctrl+Shift+Esc do nothing there.
+- **D33:** nothing to do; session 12 wrongly said the "experimental" label was missing.
+
+**Changed files:** `core` (ControlBus, RackModel, KeyboardMap, OscInput, RemoteJson, StripDirector and their tests), `obs` (FrontendHotkeys, TestHook, RackRowWidget, locale, dock tests, two new host scripts), `docs/01, 06, 07, 12`.
+
+| Check | Result |
+|---|---|
+| `records/overnight/2026-12-21/build.ps1 -Tree .`, Release and `-Config Debug` | ctest 476/476 and 442/442 |
+| `m6-link-master.txt`, two sources, portable OBS 33.0.3 | as expected: strip 2's hold hotkey moves both (0, 2, 0); with strip 2 ignoring the master, hold all gives 1 of 1; panic reaches both; one press of next takes on both |
+| `m6-link-master-reopen.txt` | links and Ignore master came back |
+| `m5-master.txt` (T37, T38) | hold 1, 2, 0 as before; clean exit |
+| `host-wave1.ps1 -Only t40` (T40, T41) | PASS, 0 failed checks |
+
+Logs: `hosts/night-runs/s13/`. All runs exited cleanly with 1 leak, as before.
+
+**Changed tests:** two target tests (`ControlBusTests`, `RemoteJsonTests`) used linked strips with `hold` and `cancel`, which now reach the link. They send `shuffle` instead; what they expect is unchanged. The PANIC test has the new key.
+
+**Not run:** T20 (no change to the rendering code), ASan, the keys and the button by hand, a linked pair through websocket or OSC in OBS (unit tests only). `audio_skipped_frames` rose to 131,904 in `m5-master.txt` after a blackout: seen before (morning report), still not explained.
+
+**Next:** wire the cue preview into the dock.
+
+## Session 14 · 22 December 2026 (user present) · Cue preview in the open row
+
+**Intended outcome:** show what is up next before it is taken (docs/06). Pins unchanged.
+
+**Built**
+- The open row has a 192 x 108 picture of its cue, at most 15 fps, through `DockHost::createCueDisplay`. The hidden source `milkdobs_cue_preview` lives exactly as long as the picture. The LIVE and the cue picture share one piece of code (`PictureSlot`).
+- A **Cue preview** button beside it turns it off for that source. Saved with the scene collection: `cue_preview_off` in `milkdobs_dock_v1` (new persisted name).
+- The picture stays, black, while there is no ready cue. `RackRow::cuePreview` no longer depends on the cue's state: making a picture for every cue would take OBS's graphics lock each time.
+- Test hook: `dock press cue.screenshot` saves OBS's own screenshot of the preview.
+
+**Changed files:** `core` RackModel and its test; `obs` ControllerDock, DockHost, RackRowWidget, RackWidget, locale, dock tests; five new host scripts `m6-cue-preview*.txt`; `docs/02, 04, 06`.
+
+| Check | Result |
+|---|---|
+| `records/overnight/2026-12-21/build.ps1`, Release and Debug | ctest 476/476 and 442/442. The two new dock tests are inside the one entry `dock_widgets` (Release only). |
+| `m6-cue-preview.txt`, two sources, portable OBS 33.0.3, `obs/tests/host/presets` | `cue_previews` 0, 1, 1, 0, 1, 1, 0 as written in the script; 0 repeats. The preview shows `quadrants` while `flash-on-beat` is LIVE; after the cut LIVE is `quadrants`. Seen in OBS's screenshots and in a picture of the dock window. |
+| `m6-cue-preview-reopen.txt` | the turned-off strip is still off; 0, 1, 0, 1. 3 leaks, as in earlier runs that change the collection (session 10's dock run). |
+| `m6-cue-preview-quit.txt` | quitting with the preview open: clean, 1 leak as before |
+| `m6-cue-preview-storm.txt`, 25 takes, recording; then the same seed (20261221) with the preview on and off | 0 counted repeats in all three (13, 4 and 10 excused as heavy presets), 0 lagged, 0 skipped |
+
+Logs and pictures: `hosts/night-runs/s14/`.
+
+**Not proven:** the cost of a preview. The storm takes each cue as soon as it is ready, so its preview draws only briefly. T35 is still to be run, and has to include a preview that stays open: it renders at LIVE's size, not at 480p (docs/04 corrected). Not run: T20 in full, ASan, the button by hand, zero-copy with a preview. `audio_skipped_frames` reached 1.4 million in all three storms, preview on or off: still not explained.
+
+**Next:** favourites, then rating and tagging presets that are not LIVE.
+
+## Session 15 · 22 December 2026 (user present) · Favourites
+
+**Intended outcome:** the library's Favourites tab can be filled (docs/06). Pins unchanged.
+
+**Built**
+- New verb `favourite` (bus, websocket, OSC; a persisted name). Without a preset it marks the LIVE preset of its targets; with one it marks that preset and needs no strip. The bus delivers a named preset once, with an empty strip id, and the Runtime queues it for the loader thread.
+- For LIVE presets the bus resolves a toggle once for the group, so each source reports whether its LIVE preset is a favourite (`StripSync::favourite`).
+- Controller: a heart beside the stars, and a heart after the preset's name. Library: a heart column that can be clicked, and a Favourite button for the chosen row. A double click on a heart does not cue.
+- Storage: the flag `f` that `preset-metadata.txt` already had. No format change.
+
+**Changed files:** `core` ControlBus, LibraryModel, OscInput, RackModel, RemoteJson, StripDirector and tests; `obs` Runtime, VisualizerSource, LibraryDock (Store, Widget, glue), RackRowWidget, locale and tests; two host scripts `m6-favourites*.txt`; `docs/06, 07, 12`.
+
+| Check | Result |
+|---|---|
+| `records/overnight/2026-12-21/build.ps1`, Release and Debug | ctest 479/479 and 444/444 |
+| `m6-favourites.txt`, portable OBS 33.0.3 | Favourites rows 0, 1, 2, 1, 2, 1, as the script says; clean exit, 1 leak as before, 0 repeats |
+| `m6-favourites-reopen.txt` | the favourite was still there after a restart; taken out again, the ratings file is byte for byte as before |
+
+Logs and pictures: `hosts/night-runs/s15/`.
+
+**To know:** like ratings, a favourite belongs to the file name, not the folder: two presets with the same file name share it. **Not run:** T20 (no change to the rendering code), ASan, the hearts by hand, `favourite` over websocket or OSC inside OBS (unit tests only). There is no hotkey or dock key for it.
+
+**Next:** rating and tagging presets that are not LIVE. `favourite` with a preset shows the way: `rate` and `tag` can take one too.
+
+## Session 16 · 22 December 2026 (user present) · Rating and tagging from the library
+
+**Intended outcome:** any preset can be rated and tagged, not only the LIVE one. Pins unchanged.
+
+**Built**
+- `rate` and `tag` take an optional preset, as `favourite` does (bus, websocket, OSC). `core::namedPreset` is the one place that says where a verb keeps it. Without a preset they still mean the LIVE one.
+- Library: a line for the chosen preset with the Favourite button (moved there), five stars and a tag box. The star it already has clears the rating.
+- The tag box sends only the difference (`core::libraryTags`), so a tag added elsewhere meanwhile is kept. Words being typed are not replaced by a list update, and they go to the preset they were typed for even if another row is chosen first.
+
+**Changed files:** `core` ControlBus, LibraryModel, OscInput, RemoteJson and tests; `obs` Runtime, TestHook, LibraryDock (Store, Widget, glue), locale and `LibraryDockTests`; two host scripts `m6-library-edit*.txt`; `docs/06, 07`.
+
+| Check | Result |
+|---|---|
+| `records/overnight/2026-12-21/build.ps1`, Release and Debug | ctest 480/480 and 445/445 |
+| `m6-library-edit.txt`, portable OBS 33.0.3 | Rated tab 0, 1, 2, 3 rows, as the script says; a search for the new tag finds its preset; clean exit, 1 leak as before, 0 repeats |
+| `m6-library-edit-reopen.txt` | all three still there after a restart; taken out again, the ratings file is byte for byte as before |
+
+Logs and pictures: `hosts/night-runs/s16/`.
+
+**Not run:** T20 (no change to the rendering code), ASan, the new controls by hand (Esc in the tag box has no test), the new websocket and OSC arguments inside OBS (unit tests only).
+
+**Next:** the dock tests T30-T33, T35 and T36, then the manual VJ session. The MilkDAWp2 import, planned until now, was dropped by the user the same day (D39).
+
+**Afterwards, at the user's request:** removed `MetadataImport.{h,cpp}`, `MetadataImportTests.cpp` and `PresetMetadata::entries()`, which only the import used. ctest Release 476/476, Debug 441/441: the 4 import tests fewer in each, nothing else. No host run (the plugin never called that code).
+
+---
+
+## Session 17 · 22 December 2026 (user present) · State colours and button sizes, after comparing the dock with the artboard
+
+**Intended outcome:** the first fixes from the comparison of the dock with the D23 artboard. The user agreed to fixed state colours (D40). Pins unchanged.
+
+**Built**
+- Hold and an armed take are amber, Blackout is white, PANIC is dark red. Shuffle keeps the theme's colour.
+- Master toggles get an outline while only some of the sources are on.
+- Take reads "Take now" while the take is armed; the row's countdown is an amber tag.
+- Buttons are drawn at a fixed height: 32 px, 36 px for what is pressed in a hurry, 48 px for the master's transport. Before, OBS's theme margins and an overflowing list made them 24 px.
+
+**Changed files:** `obs/src/dock` DockWidgets, RackRowWidget, RackWidget; locale; `RackWidgetTests.cpp` (two new cases, with the theme rules that matter); `docs/01, 06`. The new colours were added to the test's list of allowed ones, as D40 says.
+
+| Check | Result |
+|---|---|
+| New tests on the old code | failed as expected: 24 px and 32 px buttons, no colours, no "Take now" |
+| `records/overnight/2026-12-21/build.ps1`, Release and Debug | ctest 476/476 and 441/441 (the dock tests are one ctest entry) |
+| Portable OBS 33.0.3, the artboard's scene, 44 s | clean exit, 1 leak as before, 0 repeats; colours, outline, countdown and sizes seen in captures |
+
+Pictures: `hosts/night-runs/design/after/`; the comparison: `hosts/night-runs/design/REPORT.md`.
+
+**Not run:** T20 (no change to the rendering code), mouse and keyboard by hand, other OBS themes, display scaling. The Library dock's buttons were not changed.
+
+**Seen, not fixed:** the open row is now 564 px high (534 before), because its buttons no longer shrink. (Leftover pixels in a thumbnail, first reported here as a fault, were a mistake of the capture: see session 18.)
+
+**Next, from the comparison:** a background for rows and master, a shorter open row, the incoming preset's name during a blend, icons. Then the dock tests T30-T33, T35 and T36.
+
+---
+
+## Session 18 · 22 December 2026 (user present) · The rest of the comparison with the artboard
+
+**Intended outcome:** the leftover thumbnail pixels, then the remaining items of `hosts/night-runs/design/REPORT.md`. Pins unchanged.
+
+**The thumbnail was not a fault.** The floating dock in the captures was 1079-1099 px high at y = 465 on a 1080 px screen. Windows paints nothing beyond the edge, so everything there was stale until the capture itself made it paint. With the dock all on screen the unchanged code draws every returning picture within 0.7 s (`m6-dock-return.txt`). `SourceDisplay.cpp` was changed for a while and is back to what it was. The capture tool now moves the dock on screen.
+
+**Built**
+- LIVE takes the incoming preset's name when the blend starts, not when it ends (`VisualizerSource::commitTake`). Rating, Favourite, tags, `live_preset` over websocket and the saved preset follow it.
+- Rows, the open row and the master are surfaces; quantize and reach are two groups; Next all is the main action.
+- The row's name is beside its thumbnail (now 112 x 63). Closed row 118 px (was 144), open row 360 px (was 564): four sources fit with one open. Take, Cut, Back, Random, Favourite, side and Preview are beside the cue's picture; rating, audio, auto, link, ignore master and follow are behind "Settings".
+- Drawn icons, knob arcs, green meter, beat lamps, larger tempo, "Clock" before the leader, green "ready", a Blackout badge, a resting footer.
+
+**Changed files:** `obs/src/VisualizerSource.cpp`; `obs/src/dock` DockWidgets, RackRowWidget, RackWidget; locale; `RackWidgetTests.cpp` (two new cases); `m6-dock-return.txt` (new), `m6-rack.txt` (opens Settings first); `docs/01, 06`.
+
+| Check | Result |
+|---|---|
+| `records/overnight/2026-12-21/build.ps1`, Release and Debug | ctest 476/476 and 441/441 |
+| `m6-dock-return.txt`, portable OBS 33.0.3 | displays 2, 2, 2, 2; the new name is there 0.4 s after the take with `takes=0`; clean exit, 1 leak as before |
+| The artboard's scene, 43 s | clean exit, 1 leak as before, 0 repeats |
+
+**Not run:** T20 (the change in `commitTake` is one string copy on the worker thread), `m6-rack.txt` in OBS after its edit (its steps are checked by the dock tests), a rating given during a blend, mouse and keyboard by hand, other OBS themes, display scaling.
+
+**Left from the comparison, on purpose:** the full fault text is still cut off in the row (whole in its tooltip); Hybrid counts seconds; a Manual source has nothing cued after a take. The last two are how the engine works.
+
+**Next:** the dock tests T30-T33, T35 and T36, then the manual VJ session.
+
+---
+
+## Session 19 · 22 December 2026 (user present) · Package rebuilt with the dock work
+
+**Intended outcome:** an installer of the current working tree (uncommitted, sessions 13-18) for the user to try in the installed OBS 33.1.0. No code changed; pins unchanged.
+
+**Commands run**
+- `tools\package\New-Package.ps1 -BuildDir .\build-night-release -ProjectMDir hosts\projectm\569b46e`: T71 static PASS (2 DLLs), zip and setup.exe in `build-night-release\package`. No source file is newer than the packaged `milkdobs.dll`, which is the build that passed ctest 476/476 (SHA-256 `60c8e4d4...`).
+- The packaged DLL in the portable OBS 33.0.3, `m6-dock-return.txt`, 18 s: loaded, 0 repeats, clean exit, 1 leak as before (`hosts/night-runs/s18/package/`).
+- SHA-256: zip `13b9315b...cc0e`, setup `db1ed294...2c3a`. The previous package (`ace1b96`) is kept in `build-night-release\package-ace1b96`. Both say version 0.1.0-dev.
+
+**Not run:** the installer itself, install over the earlier copy, uninstall (T70); anything in OBS 33.1.0.
+
+**User report (same day):** "Worked well in real OBS". An observation, not a trial: no log or metrics, and T70 stays open.
 
 ---
 

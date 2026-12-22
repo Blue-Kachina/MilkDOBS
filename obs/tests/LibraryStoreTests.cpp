@@ -129,6 +129,39 @@ TEST_CASE("Scans and saves run on the loader thread; ratings survive a reopen", 
   CHECK(again.ratingOf(sea) == 2);
 }
 
+TEST_CASE("Favourites are kept beside ratings and survive a reopen", "[library]") {
+  TempDir dir;
+  dir.file("presets/Sea.milk");
+  dir.file("presets/Lotus.milk");
+  const std::string store = dir.utf8() + "/preset-metadata.txt";
+  const std::string sea = dir.utf8() + "/presets/Sea.milk";
+  obs::LibraryStore library;
+  library.open(store);
+  library.rate(sea, 3);
+  library.favourite(sea, core::Toggle::Toggle);
+  library.favourite("Lotus.milk", core::Toggle::On); // as a strip names it: the file name decides
+  library.favourite("Lotus.milk", core::Toggle::On);
+  library.close();
+
+  library.open(store);
+  library.scan({dir.utf8() + "/presets"}, "");
+  library.flush();
+  CHECK(library.infoOf(sea).favourite);
+  CHECK(library.infoOf(sea).rating == 3);
+  auto changes = library.take();
+  REQUIRE(changes.model);
+  core::LibraryQuery favourites;
+  favourites.tab = core::LibraryTab::Favourites;
+  CHECK(names(*changes.model, favourites) == std::vector<std::string>{"Lotus", "Sea"});
+
+  library.favourite(sea, core::Toggle::Toggle); // two toggles in a row are both done, in order
+  library.favourite(sea, core::Toggle::Toggle);
+  library.favourite(sea, core::Toggle::Toggle);
+  library.flush();
+  CHECK_FALSE(library.infoOf(sea).favourite);
+  CHECK(library.infoOf(sea).rating == 3);
+}
+
 TEST_CASE("Edits queued before close are saved", "[library]") {
   TempDir dir;
   const std::string store = dir.utf8() + "/preset-metadata.txt";
@@ -154,6 +187,7 @@ TEST_CASE("Workers, scans and the list use the store at the same time", "[librar
       for (int i = 0; i < 200; ++i) {
         const std::string id = dir.utf8() + "/p/preset" + std::to_string(i) + ".milk";
         library.rate(id, 1 + t % 5);
+        library.favourite(id, core::Toggle::Toggle);
         library.notePlayed(id);
         library.notePrepared(id, static_cast<float>(i));
         (void)library.ratingOf(id);

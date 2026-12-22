@@ -1,0 +1,18 @@
+# After m6-library-edit.txt, with -KeepCollection: 3 rated presets are still there, one of them tagged; then all of it is
+# taken out again (0 rows), so that the portable OBS is as it was. About 12 s. Rated, by name: flash-on-beat 5, grey 2,
+# quadrants 4.
+wait_live 90000
+dock press library.show
+wait 4000
+dock set library.tab 2
+dock press library.row2
+dock shot library.edit-3
+dock set library.tagedit
+dock press library.rate4
+dock press library.row1
+dock press library.rate2
+dock press library.row0
+dock press library.rate5
+wait 1000
+dock set library.tab 2
+quit

@@ -71,12 +71,14 @@ void onHotkey(void* data, obs_hotkey_id, obs_hotkey_t*, bool pressed) {
   }
 }
 
-void submit(core::Verb verb, core::Target target, std::string text, double number = 0.0) {
+void submit(core::Verb verb, core::Target target, std::string text, double number = 0.0,
+            std::optional<core::Toggle> toggle = std::nullopt) {
   core::Command command;
   command.verb = verb;
   command.target = std::move(target);
   command.args.text = std::move(text);
   command.args.number = number;
+  command.args.toggle = toggle;
   command.origin = core::Origin::Auto; // restored, not performed
   (void)Runtime::instance().bus().submit(command); // a strip that no longer exists is refused, which is right
 }
@@ -90,8 +92,12 @@ void saveMaster(obs_data_t* mine) {
   obs_data_t* groups = obs_data_create();
   obs_data_t* positions = obs_data_create();
   obs_data_t* links = obs_data_create();
+  obs_data_t* ignoring = obs_data_create();
   obs_data_t* follows = obs_data_create();
   for (const auto& strip : bus.strips()) {
+    if (strip.ignoreMaster) {
+      obs_data_set_bool(ignoring, strip.id.c_str(), true);
+    }
     if (strip.link != 0) {
       obs_data_set_int(links, strip.id.c_str(), strip.link);
     }
@@ -111,6 +117,8 @@ void saveMaster(obs_data_t* mine) {
   obs_data_set_obj(mine, "positions", positions);
   obs_data_set_obj(mine, "links", links);
   obs_data_set_obj(mine, "follows", follows);
+  obs_data_set_obj(mine, "ignore_master", ignoring);
+  obs_data_release(ignoring);
   obs_data_release(follows);
   obs_data_release(links);
   obs_data_release(positions);
@@ -164,6 +172,13 @@ void loadMaster(obs_data_t* mine) {
     submit(core::Verb::Group, core::TargetStrip{strip.id}, group.empty() ? "none" : group);
   }
   obs_data_release(groups);
+  // Always explicit: a collection that says nothing must not keep what the previous one had.
+  obs_data_t* ignoring = mine != nullptr ? obs_data_get_obj(mine, "ignore_master") : nullptr;
+  for (const auto& strip : Runtime::instance().bus().strips()) {
+    const bool on = ignoring != nullptr && obs_data_get_bool(ignoring, strip.id.c_str());
+    submit(core::Verb::IgnoreMaster, core::TargetStrip{strip.id}, {}, 0.0, on ? core::Toggle::On : core::Toggle::Off);
+  }
+  obs_data_release(ignoring);
   loadLinks(mine);
   const bool haveFade = mine != nullptr && obs_data_has_user_value(mine, "crossfade");
   submit(core::Verb::Crossfade, core::TargetAll{}, {}, haveFade ? obs_data_get_double(mine, "crossfade") : 0.5);

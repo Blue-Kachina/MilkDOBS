@@ -53,8 +53,10 @@ enum class RackAction : std::uint8_t {
   Rate,       ///< value.number: 0-5.
   AutoMode,   ///< value.text: "manual", "timed", "beat", "hybrid" or "energy".
   AudioInput, ///< value.text: the audio source's uuid.
+  IgnoreMaster,
+  Favourite, ///< The LIVE preset. value.number: 1 for a favourite, 0 for none.
 };
-inline constexpr RackAction kLastRackAction = RackAction::AudioInput;
+inline constexpr RackAction kLastRackAction = RackAction::Favourite;
 
 /// What a control with a value sends along.
 struct RackValue {
@@ -166,6 +168,7 @@ struct RackRow {
   std::uint32_t followOffsetBars = 0;
   std::string livePreset;
   std::uint8_t rating = 0;
+  bool favourite = false;
   CueLabel cueLabel = CueLabel::Empty;
   std::string cuePreset;
   Quantize quantize = Quantize::Bar;
@@ -175,6 +178,7 @@ struct RackRow {
   bool hold = false;
   bool blackout = false;
   bool shuffle = false;
+  bool ignoreMaster = false;
   bool failed = false;
   std::string statusText;
   float audioLevel = 0.0F;
@@ -183,7 +187,10 @@ struct RackRow {
   bool selected = false;
   bool open = false;
   bool thumbnail = false;  ///< The LIVE picture is drawn.
-  bool cuePreview = false; ///< At most one row at a time.
+  /// The open row's picture of its cue, unless turned off for this strip. It does not depend on the cue's state: the
+  /// picture stays, black, between two cues, because making one takes OBS's graphics lock.
+  bool cuePreview = false;
+  bool cuePreviewOff = false; ///< Turned off for this strip.
 };
 
 struct RackView {

@@ -44,7 +44,7 @@ tools/             mdo-bench (offline switch-storm benchmark), mdo-probe (GL/int
   1. `projectm_load_preset_data` with a hard cut (the compile happens here);
   2. texture callbacks served from the Runtime's texture cache;
   3. N warm-up frames (default 3) rendered off-screen while PCM is fed, so the driver's lazy compile and first-use costs are paid before anyone watches.
-- **READY** keeps rendering only if cue preview is enabled (low resolution, ≤ 15 fps). Otherwise it stays parked, still receiving PCM so its waveform history is current.
+- **READY** keeps rendering only while its cue preview is on screen (≤ 15 fps, at LIVE's size). Otherwise it stays parked, still receiving PCM so its waveform history is current.
 - **TAKE** at a boundary, at video time V:
   1. the CUE deck burns LIVE's latest frame into itself (`projectm_opengl_burn_texture`), so the feedback continues from the same picture;
   2. both decks render at full rate;

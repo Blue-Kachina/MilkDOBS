@@ -14,7 +14,7 @@ namespace milkdobs::core {
 
 namespace {
 
-constexpr std::array<std::pair<Verb, std::string_view>, 24> kVerbs{{
+constexpr std::array<std::pair<Verb, std::string_view>, 26> kVerbs{{
     {Verb::Cue, "cue"},
     {Verb::CueNext, "cue_next"},
     {Verb::CuePrev, "cue_prev"},
@@ -39,6 +39,8 @@ constexpr std::array<std::pair<Verb, std::string_view>, 24> kVerbs{{
     {Verb::TempoScale, "tempo_scale"},
     {Verb::Link, "link"},
     {Verb::Follow, "follow"},
+    {Verb::IgnoreMaster, "ignore_master"},
+    {Verb::Favourite, "favourite"},
 }};
 
 /// Set while this thread is inside a sink or subscriber, so a callback that
@@ -52,11 +54,25 @@ struct InsideGuard {
   InsideGuard& operator=(const InsideGuard&) = delete;
 };
 
-bool isToggle(Verb verb) noexcept { return verb == Verb::Hold || verb == Verb::Blackout || verb == Verb::Shuffle; }
+bool isToggle(Verb verb) noexcept {
+  return verb == Verb::Hold || verb == Verb::Blackout || verb == Verb::Shuffle || verb == Verb::IgnoreMaster ||
+         verb == Verb::Favourite;
+}
 
 /// The state `verb` toggles on a strip.
 bool& toggleOf(StripInfo& strip, Verb verb) noexcept {
-  return verb == Verb::Hold ? strip.hold : verb == Verb::Blackout ? strip.blackout : strip.shuffle;
+  switch (verb) {
+  case Verb::Hold:
+    return strip.hold;
+  case Verb::Blackout:
+    return strip.blackout;
+  case Verb::IgnoreMaster:
+    return strip.ignoreMaster;
+  case Verb::Favourite:
+    return strip.favourite;
+  default:
+    return strip.shuffle;
+  }
 }
 
 std::optional<CrossfadeGroup> parseGroup(std::string_view name) noexcept {
@@ -109,6 +125,36 @@ std::optional<Verb> parseVerb(std::string_view name) noexcept {
     }
   }
   return std::nullopt;
+}
+
+bool actsOnLink(Verb verb) noexcept {
+  switch (verb) {
+  case Verb::CueNext:
+  case Verb::CuePrev:
+  case Verb::CueRandom:
+  case Verb::Take:
+  case Verb::Cut:
+  case Verb::Back:
+  case Verb::Cancel:
+  case Verb::Hold:
+  case Verb::Blackout:
+    return true;
+  default:
+    return false;
+  }
+}
+
+const std::string& namedPreset(Verb verb, const Args& args) noexcept {
+  static const std::string none;
+  switch (verb) {
+  case Verb::Rate:
+  case Verb::Favourite:
+    return args.text;
+  case Verb::Tag:
+    return args.value;
+  default:
+    return none;
+  }
 }
 
 std::string_view reasonName(Reason reason) noexcept {
@@ -198,7 +244,7 @@ StripInfo* ControlBus::findLocked(const StripId& id) {
 }
 
 bool ControlBus::masterReaches(const StripInfo& strip) const noexcept {
-  return reach_ == MasterReach::All || strip.onProgram;
+  return !strip.ignoreMaster && (reach_ == MasterReach::All || strip.onProgram);
 }
 
 bool ControlBus::syncStrip(const StripId& id, const StripSync& state, std::uint64_t appliedOrder) {
@@ -213,6 +259,7 @@ bool ControlBus::syncStrip(const StripId& id, const StripSync& state, std::uint6
   strip->hold = state.hold.value_or(strip->hold);
   strip->blackout = state.blackout.value_or(strip->blackout);
   strip->shuffle = state.shuffle.value_or(strip->shuffle);
+  strip->favourite = state.favourite.value_or(strip->favourite);
   return true;
 }
 
@@ -271,8 +318,8 @@ MasterState ControlBus::master() const {
     out.leader = leader_.strip;
   }
   for (const auto& strip : strips_) {
-    ++out.strips;
-    out.onProgram += strip.onProgram ? 1U : 0U;
+    out.strips += strip.ignoreMaster ? 0U : 1U;
+    out.onProgram += strip.onProgram && !strip.ignoreMaster ? 1U : 0U;
     if (masterReaches(strip)) {
       ++out.reached;
       out.holdOn += strip.hold ? 1U : 0U;
@@ -405,7 +452,7 @@ bool ControlBus::argsValid(const Command& command) noexcept {
   }
 }
 
-ControlBus::Resolved ControlBus::resolve(const Target& target, Verb verb) const {
+ControlBus::Resolved ControlBus::resolve(const Target& target, Verb verb, Origin origin) const {
   Resolved out;
   const auto sortedIds = [&](std::vector<const StripInfo*> picked) {
     std::sort(picked.begin(), picked.end(), [](const StripInfo* a, const StripInfo* b) {
@@ -414,6 +461,20 @@ ControlBus::Resolved ControlBus::resolve(const Target& target, Verb verb) const 
     for (const auto* strip : picked) {
       out.ids.push_back(strip->id);
     }
+  };
+  // Linked strips act as one, whoever sends the command (D34).
+  const auto withLinks = [&](std::vector<const StripInfo*> picked) {
+    if (origin != Origin::Auto && actsOnLink(verb)) {
+      const std::size_t named = picked.size();
+      for (const auto& strip : strips_) {
+        const bool linked = strip.link != 0 && std::any_of(picked.begin(), picked.begin() + static_cast<std::ptrdiff_t>(named),
+                                                           [&](const StripInfo* p) { return p->link == strip.link; });
+        if (linked && std::find(picked.begin(), picked.end(), &strip) == picked.end()) {
+          picked.push_back(&strip);
+        }
+      }
+    }
+    return picked;
   };
   const bool master = std::holds_alternative<TargetMaster>(target);
   // take_all means every strip unless the master sends it, which respects its reach; panic never does.
@@ -446,7 +507,7 @@ ControlBus::Resolved ControlBus::resolve(const Target& target, Verb verb) const 
       out.reason = Reason::UnknownStrip;
       return out;
     }
-    out.ids.push_back(strip->id);
+    sortedIds(withLinks({strip}));
     return out;
   }
   if (const auto* many = std::get_if<TargetStrips>(&target)) {
@@ -465,7 +526,7 @@ ControlBus::Resolved ControlBus::resolve(const Target& target, Verb verb) const 
         picked.push_back(strip);
       }
     }
-    sortedIds(std::move(picked));
+    sortedIds(withLinks(std::move(picked)));
     return out;
   }
   if (const auto* link = std::get_if<TargetLink>(&target)) {
@@ -574,6 +635,25 @@ Result ControlBus::submit(const Command& command) {
     return result;
   }
 
+  if (!namedPreset(command.verb, command.args).empty()) {
+    // A preset by name belongs to no strip: the host's library gets it once, with an empty id, and resolves a toggle.
+    result.order = nextOrder_++;
+    AppliedCommand named;
+    named.verb = command.verb;
+    named.args = command.args;
+    if (command.verb == Verb::Favourite) {
+      named.args.toggle = command.args.toggle.value_or(Toggle::Toggle);
+    }
+    named.origin = command.origin;
+    named.order = result.order;
+    if (sink_) {
+      const InsideGuard guard;
+      sink_(StripId{}, named);
+    }
+    remember(result);
+    return result;
+  }
+
   // The crossfader reaches the strips in A and B; tempo_scale fixes the leader's grid. Neither uses the target.
   Resolved resolved;
   if (command.verb == Verb::Crossfade) {
@@ -583,7 +663,8 @@ Result ControlBus::submit(const Command& command) {
       }
     }
   } else {
-    resolved = resolve(command.verb == Verb::TempoScale ? Target{TargetLeader{}} : command.target, command.verb);
+    resolved = resolve(command.verb == Verb::TempoScale ? Target{TargetLeader{}} : command.target, command.verb,
+                       command.origin);
   }
   if (resolved.reason != Reason::None) {
     return fail(resolved.reason);

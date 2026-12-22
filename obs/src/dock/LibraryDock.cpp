@@ -106,6 +106,10 @@ QString cue(const std::string& preset, bool underCursor) {
   return libraryText("Sent").arg(result.targets.size());
 }
 
+bool edit(const core::Command& command) {
+  return Runtime::instance().bus().submit(command).outcome != core::Outcome::Rejected;
+}
+
 void refresh() {
   if (gLibrary == nullptr) {
     return;
@@ -146,6 +150,12 @@ void runTest(const std::string& verb, const std::string& text) {
     ok = true;
   } else if (verb == "press" && name == "library.cue") {
     ok = gLibrary->cueCurrent();
+  } else if (verb == "press" && (name == "library.favourite" || name.starts_with("library.rate"))) {
+    auto* button = gLibrary->findChild<QAbstractButton*>(QString::fromStdString(name));
+    ok = button != nullptr && button->isEnabled();
+    if (ok) {
+      button->click();
+    }
   } else if (verb == "press" && name.starts_with("library.row")) {
     const int row = std::atoi(name.c_str() + std::string_view("library.row").size());
     gLibrary->selectRow(row);
@@ -160,6 +170,14 @@ void runTest(const std::string& verb, const std::string& text) {
     gLibrary->findChild<QLineEdit*>(QStringLiteral("library.search"))
         ->setText(QString::fromStdString(value));
     ok = true;
+  } else if (verb == "set" && name == "library.tagedit") {
+    auto* box = gLibrary->findChild<QLineEdit*>(QStringLiteral("library.tagedit"));
+    ok = box->isEnabled();
+    if (ok) {
+      box->setText(QString::fromStdString(value));
+      box->setModified(true); // as typing does
+      ok = gLibrary->commitTags();
+    }
   } else if (verb == "set" && name == "library.tab") {
     gLibrary->findChild<QTabBar*>(QStringLiteral("library.tab"))
         ->setCurrentIndex(std::atoi(value.c_str()));
@@ -207,7 +225,7 @@ void createLibraryDock() {
   if (obs_frontend_get_main_window() == nullptr) {
     return;
   }
-  auto* library = new LibraryWidget({libraryText, cue});
+  auto* library = new LibraryWidget({libraryText, cue, edit});
   if (!obs_frontend_add_dock_by_id(
           "milkdobs_library", obs_module_text("MilkDOBS.Library.Title"), library)) { // persisted
     blog(LOG_WARNING, "[milkdobs] the library dock could not be added");

@@ -100,5 +100,14 @@ private:
 /// or the one strip under the cursor. Nothing without a preset or a strip.
 [[nodiscard]] std::optional<Command> libraryCue(const std::string& presetId,
                                                 const std::vector<StripId>& strips);
+/// The heart: make `presetId` a favourite, or no longer. It needs no strip. Nothing without a preset.
+[[nodiscard]] std::optional<Command> libraryFavourite(const std::string& presetId, bool on);
+/// The stars, 0-5, in the same way.
+[[nodiscard]] std::optional<Command> libraryRate(const std::string& presetId, int rating);
+/// The tag box: what turns the tags `before` into the text `after` ("ambient, slow"). At most two commands, one that
+/// removes and one that adds, so that a tag somebody else has added meanwhile is kept. None when nothing changed.
+[[nodiscard]] std::vector<Command> libraryTags(const std::string& presetId,
+                                               const std::vector<std::string>& before,
+                                               const std::string& after);
 
 } // namespace milkdobs::core

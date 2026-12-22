@@ -128,6 +128,12 @@ std::vector<Command> rackCommands(RackAction action, const Target& target, const
     case RackAction::AudioInput:
       set("audio_source_uuid", value.text);
       break;
+    case RackAction::IgnoreMaster:
+      add(Verb::IgnoreMaster, target, Toggle::Toggle);
+      break;
+    case RackAction::Favourite:
+      add(Verb::Favourite, target, value.number != 0.0 ? Toggle::On : Toggle::Off);
+      break;
   }
   return out;
 }
@@ -185,7 +191,7 @@ std::optional<Quantize> commonQuantize(const std::vector<StripInfo>& strips,
                                        MasterReach reach) noexcept {
   std::optional<Quantize> common;
   for (const auto& strip : strips) {
-    if (reach == MasterReach::Program && !strip.onProgram) {
+    if (strip.ignoreMaster || (reach == MasterReach::Program && !strip.onProgram)) {
       continue;
     }
     if (common && *common != strip.defaultQuantize) {
@@ -234,9 +240,11 @@ RackRow rowOf(const RackStrip& strip, bool removed) {
   row.hold = info.hold;
   row.blackout = info.blackout;
   row.shuffle = info.shuffle;
+  row.ignoreMaster = info.ignoreMaster;
   row.quantize = info.defaultQuantize;
   row.livePreset = s.livePreset;
   row.rating = s.liveRating;
+  row.favourite = s.liveFavourite;
   row.cuePreset = s.cuePreset;
   row.armedBoundaryNs = s.armedBoundaryNs;
   row.mode = info.hold ? ModeLabel::Hold : static_cast<ModeLabel>(static_cast<int>(s.mode) + 1);
@@ -289,7 +297,6 @@ void RackList::update(std::vector<RackStrip> strips, std::int64_t nowNs) {
   for (auto& old : strips_) {
     if (!present.contains(old.info.id)) {
       selected_.erase(old.info.id);
-      noCuePreview_.erase(old.info.id);
       if (open_ == old.info.id) {
         open_.reset();
       }
@@ -446,8 +453,8 @@ RackView RackList::view(std::int64_t nowNs) const {
       row.selected = selected_.contains(row.id);
       row.open = open_ == row.id;
       row.thumbnail = !out.compact || row.open;
-      row.cuePreview = row.open && !noCuePreview_.contains(row.id) &&
-                       strip->snapshot.cueState != CueStateKind::Empty;
+      row.cuePreviewOff = noCuePreview_.contains(row.id);
+      row.cuePreview = row.open && !row.cuePreviewOff;
       out.thumbnails += row.thumbnail ? 1 : 0;
     }
     out.rows.push_back(std::move(row));

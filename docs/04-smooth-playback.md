@@ -98,7 +98,7 @@ The transition curves (crossfade, additive bloom, luma wipe, zoom-through and RG
 
 ### 7. Keeping GPU time for LIVE
 
-- The CUE deck renders only while warming up, when cue preview is enabled (≤ 15 fps at ≤ 480p), or during a blend.
+- The CUE deck renders only while warming up, while its cue preview is on screen (≤ 15 fps), or during a blend. The preview renders at LIVE's size, not smaller: another size would reset projectM's feedback right before the take. T35 has to say whether that is affordable.
 - When the GPU is the bottleneck, **AdaptiveQuality per deck** lowers LIVE's resolution scale, never its frame rate. CUE's warm-up renders at LIVE's size, so the first frames after a take don't trigger a reallocation.
 - **Shader compiles and other GPU contexts:** drivers can serialise some of the work across contexts in the same process.
   - **T22 measures this directly:** LIVE's frame times while CUE compiles 200 presets in a row.

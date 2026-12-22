@@ -9,6 +9,7 @@
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -30,7 +31,7 @@ namespace milkdobs::obs {
 
 namespace {
 
-enum Column : int { Rating, Name, Tags, Prepare, Columns };
+enum Column : int { Favourite, Rating, Name, Tags, Prepare, Columns };
 
 QString qs(const std::string& text) {
   return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
@@ -53,9 +54,15 @@ public:
   [[nodiscard]] QVariant
   headerData(int section, Qt::Orientation orientation, int role) const override {
     static constexpr const char* kKeys[] = {
-        "Column.rating", "Column.name", "Column.tags", "Column.prepare"};
-    if (orientation != Qt::Horizontal || role != Qt::DisplayRole || section < 0 ||
-        section >= Columns) {
+        "Column.favourite", "Column.rating", "Column.name", "Column.tags", "Column.prepare"};
+    if (orientation != Qt::Horizontal || section < 0 || section >= Columns) {
+      return {};
+    }
+    if (section == Favourite && role == Qt::DisplayRole) {
+      return QStringLiteral("\u2665"); // the column is as narrow as its heart
+    }
+    if (role != Qt::DisplayRole &&
+        (section != Favourite || (role != Qt::AccessibleTextRole && role != Qt::ToolTipRole))) {
       return {};
     }
     return text_(kKeys[section]);
@@ -67,16 +74,23 @@ public:
       return {};
     }
     const core::LibraryRow row = library_->row(shown_[static_cast<std::size_t>(index.row())]);
+    if (role == Qt::ToolTipRole && index.column() == Favourite) {
+      return text_(row.info.favourite ? "Favourite.remove" : "Favourite.add");
+    }
     if (role == Qt::ToolTipRole) {
       return qs(row.folder.empty() ? row.name : row.folder + "/" + row.name);
     }
     switch (index.column()) {
+      case Favourite:
+        if (role == Qt::AccessibleTextRole) {
+          return text_(row.info.favourite ? "Favourite.yes" : "Favourite.no");
+        }
+        return row.info.favourite ? QStringLiteral("\u2665") : QStringLiteral("\u2661");
       case Rating:
         if (role == Qt::AccessibleTextRole) {
           return row.info.rating;
         }
-        return QString(row.info.rating, QChar(0x2605)) +
-               (row.info.favourite ? QStringLiteral(" \u2665") : QString());
+        return QString(row.info.rating, QChar(0x2605));
       case Name:
         return qs(row.name);
       case Tags:
@@ -111,6 +125,10 @@ public:
   [[nodiscard]] std::string presetAt(int row) const {
     return row >= 0 && row < rowCount() ? library_->row(shown_[static_cast<std::size_t>(row)]).id
                                         : std::string{};
+  }
+  [[nodiscard]] core::PresetInfo infoAt(int row) const {
+    return row >= 0 && row < rowCount() ? library_->row(shown_[static_cast<std::size_t>(row)]).info
+                                        : core::PresetInfo{};
   }
   [[nodiscard]] int rowOf(const std::string& preset) const {
     for (int row = 0; !preset.empty() && row < rowCount(); ++row) {
@@ -236,15 +254,50 @@ LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent)
   header->setStretchLastSection(false);
   header->setSectionResizeMode(
       Name, QHeaderView::Stretch); // fixed widths elsewhere: no measuring of every row
+  header->setMinimumSectionSize(20);
+  header->setSectionResizeMode(Favourite, QHeaderView::Fixed);
+  view_->setColumnWidth(Favourite, 28);
   view_->setColumnWidth(Rating, 80);
   view_->setColumnWidth(Tags, 140);
   view_->setColumnWidth(Prepare, 70);
   all->addWidget(view_, 1);
 
-  auto* foot = new QHBoxLayout;
+  auto* editor = new QHBoxLayout; // for the chosen preset
   message_ = new QLabel(this);
   message_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   count_ = new QLabel(text("Scanning"), this);
+  heart_ = new QToolButton(this);
+  heart_->setObjectName(QStringLiteral("library.favourite"));
+  heart_->setCheckable(true);
+  heart_->setMinimumHeight(28);
+  heart_->setText(text("Favourite"));
+  heart_->setToolTip(text("Favourite.Help"));
+  editor->addWidget(heart_);
+  for (std::size_t i = 0; i < stars_.size(); ++i) {
+    const int number = static_cast<int>(i) + 1;
+    auto* star = new QToolButton(this);
+    star->setObjectName(QStringLiteral("library.rate%1").arg(number));
+    star->setCheckable(true);
+    star->setMinimumHeight(28);
+    star->setAccessibleName(text("Rate").arg(number));
+    star->setToolTip(text("Rate").arg(number));
+    connect(star, &QToolButton::clicked, this, [this, number] {
+      updateEditor(); // they show what is stored, not what was pressed
+      rateCurrent(number);
+    });
+    editor->addWidget(star);
+    stars_[i] = star;
+  }
+  tagEdit_ = new QLineEdit(this);
+  tagEdit_->setObjectName(QStringLiteral("library.tagedit"));
+  tagEdit_->setAccessibleName(text("TagEdit"));
+  tagEdit_->setPlaceholderText(text("TagEdit"));
+  tagEdit_->setToolTip(text("TagEdit.Help"));
+  tagEdit_->setMinimumWidth(80);
+  editor->addWidget(tagEdit_, 1);
+  all->addLayout(editor);
+
+  auto* foot = new QHBoxLayout;
   foot->addWidget(message_, 1);
   foot->addWidget(count_);
   all->addLayout(foot);
@@ -252,7 +305,28 @@ LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent)
   connect(search_, &QLineEdit::textChanged, this, [this] { requery(false); });
   connect(tabs_, &QTabBar::currentChanged, this, [this] { requery(false); });
   connect(sort_, &QComboBox::currentIndexChanged, this, [this] { requery(false); });
-  connect(view_, &QTreeView::doubleClicked, this, [this] { cueCurrent(); });
+  connect(view_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
+    if (index.column() != Favourite) { // two quick clicks on a heart must not cue
+      cueCurrent();
+    }
+  });
+  connect(view_, &QTreeView::clicked, this, [this](const QModelIndex& index) {
+    if (index.column() == Favourite) {
+      toggleFavourite(index.row());
+    }
+  });
+  connect(heart_, &QToolButton::clicked, this, [this] {
+    updateEditor(); // it shows what is stored, not what was pressed
+    toggleFavourite(view_->currentIndex().row());
+  });
+  connect(tagEdit_, &QLineEdit::editingFinished, this, [this] { commitTags(); }); // Enter, or leaving the box
+  auto* undo = new QShortcut(QKeySequence(Qt::Key_Escape), tagEdit_);
+  undo->setContext(Qt::WidgetShortcut);
+  connect(undo, &QShortcut::activated, this, [this] {
+    tagEdit_->setModified(false);
+    updateEditor();
+  });
+  connect(view_->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] { updateEditor(); });
   for (const int key : {Qt::Key_Return, Qt::Key_Enter}) {
     auto* shortcut = new QShortcut(QKeySequence(key), view_);
     shortcut->setContext(Qt::WidgetShortcut);
@@ -265,6 +339,7 @@ LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent)
     cueCurrent();
   });
   buildTagMenu();
+  updateEditor();
 }
 
 LibraryWidget::~LibraryWidget() {
@@ -312,6 +387,71 @@ void LibraryWidget::requery(bool newModel) {
     selectRow(list_->rowOf(current));
   }
   updateCount();
+  updateEditor();
+}
+
+void LibraryWidget::updateEditor() {
+  const QModelIndex current = view_->currentIndex();
+  const core::PresetInfo info = list_->infoAt(current.row());
+  heart_->setEnabled(current.isValid());
+  heart_->setChecked(info.favourite);
+  for (std::size_t i = 0; i < stars_.size(); ++i) {
+    const bool lit = static_cast<int>(i) < info.rating;
+    stars_[i]->setEnabled(current.isValid());
+    stars_[i]->setChecked(lit);
+    stars_[i]->setText(lit ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
+  }
+  if (tagEdit_->isModified()) {
+    return; // being typed: a preset that goes live or a new scan must not take the words away
+  }
+  tagged_ = currentPreset();
+  tagsBefore_ = info.tags;
+  tagEdit_->setEnabled(current.isValid());
+  if (const QString tags = qs(core::PresetMetadata::joinTags(info.tags)); tagEdit_->text() != tags) {
+    tagEdit_->setText(tags); // also clears isModified()
+  }
+}
+
+bool LibraryWidget::toggleFavourite(int row) {
+  const std::string preset = list_->presetAt(row);
+  const bool on = !list_->infoAt(row).favourite;
+  const auto command = core::libraryFavourite(preset, on);
+  if (!command || !hooks_.edit(*command)) {
+    return false;
+  }
+  setMessage(hooks_.text(on ? "Favourite.added" : "Favourite.removed").arg(qs(core::presetTitle(preset))));
+  return true;
+}
+
+bool LibraryWidget::rateCurrent(int stars) {
+  const std::string preset = currentPreset();
+  const int rating = list_->infoAt(view_->currentIndex().row()).rating == stars ? 0 : stars;
+  const auto command = core::libraryRate(preset, rating);
+  if (!command || !hooks_.edit(*command)) {
+    return false;
+  }
+  setMessage(rating == 0 ? hooks_.text("Rate.cleared").arg(qs(core::presetTitle(preset)))
+                         : hooks_.text("Rate.set").arg(rating).arg(qs(core::presetTitle(preset))));
+  return true;
+}
+
+bool LibraryWidget::commitTags() {
+  if (!tagEdit_->isModified()) {
+    return false;
+  }
+  const std::string preset = tagged_;
+  const auto commands = core::libraryTags(preset, tagsBefore_, tagEdit_->text().toStdString());
+  tagEdit_->setModified(false);
+  bool sent = !commands.empty();
+  for (const auto& command : commands) {
+    sent = hooks_.edit(command) && sent;
+  }
+  if (sent) {
+    setMessage(hooks_.text("TagEdit.saved").arg(qs(core::presetTitle(preset))));
+  } else {
+    updateEditor(); // nothing to store: back to what is there
+  }
+  return sent;
 }
 
 void LibraryWidget::updateCount() {

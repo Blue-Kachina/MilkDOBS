@@ -203,4 +203,63 @@ std::optional<Command> libraryCue(const std::string& presetId, const std::vector
   return command;
 }
 
+namespace {
+
+Command presetCommand(Verb verb) {
+  Command command;
+  command.verb = verb;
+  command.origin = Origin::Dock;
+  return command;
+}
+
+} // namespace
+
+std::optional<Command> libraryFavourite(const std::string& presetId, bool on) {
+  if (presetId.empty()) {
+    return std::nullopt;
+  }
+  Command command = presetCommand(Verb::Favourite);
+  command.args.text = presetId;
+  command.args.toggle = on ? Toggle::On : Toggle::Off;
+  return command;
+}
+
+std::optional<Command> libraryRate(const std::string& presetId, int rating) {
+  if (presetId.empty()) {
+    return std::nullopt;
+  }
+  Command command = presetCommand(Verb::Rate);
+  command.args.text = presetId;
+  command.args.number = std::clamp(rating, 0, 5);
+  return command;
+}
+
+std::vector<Command> libraryTags(const std::string& presetId,
+                                 const std::vector<std::string>& before,
+                                 const std::string& after) {
+  std::vector<Command> out;
+  if (presetId.empty()) {
+    return out;
+  }
+  const auto wanted = PresetMetadata::parseTags(after);
+  const auto send = [&](const std::vector<std::string>& from, const std::vector<std::string>& without, Toggle state) {
+    std::vector<std::string> tags;
+    for (const auto& tag : from) {
+      if (std::find(without.begin(), without.end(), tag) == without.end()) {
+        tags.push_back(tag);
+      }
+    }
+    if (!tags.empty()) {
+      Command command = presetCommand(Verb::Tag);
+      command.args.text = PresetMetadata::joinTags(tags);
+      command.args.value = presetId;
+      command.args.toggle = state;
+      out.push_back(std::move(command));
+    }
+  };
+  send(before, wanted, Toggle::Off);
+  send(wanted, before, Toggle::On);
+  return out;
+}
+
 } // namespace milkdobs::core

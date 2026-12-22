@@ -1,0 +1,26 @@
+# Stars and tags for presets that are not LIVE, from the library's own controls and from the bus. Needs
+# MILKDOBS_TEST_SHOTS. One source, about 15 s; -Presets obs\tests\host\presets. Start without ratings on those presets.
+# LIVE is flash-on-beat all the time. The number of rows of the Rated tab in the "test: library" lines: 0, 1 (quadrants),
+# 2 (grey, by a command), 3 (`cmd rate` still means the LIVE preset). m6-library-edit-reopen.txt with -KeepCollection
+# then finds them again and takes them out.
+wait_live 90000
+dock press library.show
+wait 4000
+dock set library.tab 2
+dock set library.tab 0
+dock press library.row2
+dock press library.rate4
+dock set library.tagedit Calm, test card
+wait 1000
+dock shot library.edit-1
+dock set library.tab 2
+cmd rate 2 C:/any/folder/grey.milk
+wait 1000
+dock set library.tab 2
+cmd rate 5
+wait 1000
+dock set library.tab 2
+dock set library.search calm
+dock shot library.edit-2
+stats
+quit

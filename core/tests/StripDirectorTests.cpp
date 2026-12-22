@@ -636,6 +636,11 @@ TEST_CASE("rate and tag are forwarded for the LIVE preset", "[core][director]") 
   tag.args.toggle = Toggle::On;
   r.apply(tag);
   CHECK(r.actions.back().flag);
+  AppliedCommand heart = Rig::cmd(Verb::Favourite);
+  heart.args.toggle = Toggle::Off;
+  r.apply(heart);
+  CHECK(r.actions.back().kind == DirectorAction::Kind::FavouriteLive);
+  CHECK_FALSE(r.actions.back().flag);
 }
 
 // --- clock behaviour -------------------------------------------------------------------------

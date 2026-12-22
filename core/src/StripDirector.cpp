@@ -374,6 +374,13 @@ void StripDirector::apply(const AppliedCommand& applied) {
     act(a);
     break;
   }
+  case Verb::Favourite: { // the bus has resolved a toggle
+    DirectorAction a;
+    a.kind = DirectorAction::Kind::FavouriteLive;
+    a.flag = args.toggle.value_or(Toggle::On) != Toggle::Off;
+    act(a);
+    break;
+  }
   case Verb::Panic:
     disarm();
     clearCue(origin, true);
@@ -402,6 +409,7 @@ void StripDirector::apply(const AppliedCommand& applied) {
   case Verb::Group:       // kept by the bus
   case Verb::MasterReach: // handled by the bus
   case Verb::Link:        // kept by the bus
+  case Verb::IgnoreMaster: // kept by the bus
   case Verb::Follow:      // kept by the bus; FollowPlanner sends the copies
   case Verb::TempoScale:  // the strip's analysis owns the grid
     break;

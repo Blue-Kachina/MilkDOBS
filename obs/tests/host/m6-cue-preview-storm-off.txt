@@ -1,0 +1,18 @@
+# m6-cue-preview-storm.txt with the preview turned off in the open row: the comparison run.
+wait_live 90000
+dock show
+wait 1000
+dock press strip1.more
+wait 500
+dock press strip1.cuepreview
+wait 3000
+record start
+wait 2000
+obsstats storm-begin
+storm 25 2000 alternate
+wait 1500
+obsstats storm-end
+record stop
+wait 1500
+stats
+quit

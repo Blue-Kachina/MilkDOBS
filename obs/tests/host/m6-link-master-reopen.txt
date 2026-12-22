@@ -1,0 +1,5 @@
+# After m6-link-master.txt, with -KeepCollection: both slots are /link1 again and slot 2 is /ignores_master.
+wait_live 90000
+wait 1000
+stats
+quit

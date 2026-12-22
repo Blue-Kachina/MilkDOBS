@@ -53,8 +53,8 @@ std::optional<KeyAction> mapKey(const KeyPress& press) noexcept {
       if (plain) {
         return transport(RackAction::Cancel);
       }
-      return press.ctrl && press.shift ? transport(RackAction::Panic, KeyScope::Master)
-                                       : std::nullopt;
+      // Not with Ctrl: Windows takes Ctrl+Esc and Ctrl+Shift+Esc (D36).
+      return !press.ctrl ? transport(RackAction::Panic, KeyScope::Master) : std::nullopt;
     case Key::Slash: { // Shift is ignored: some layouts need it to type "/".
       if (press.ctrl) {
         return std::nullopt;

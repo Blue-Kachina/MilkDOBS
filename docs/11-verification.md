@@ -86,7 +86,7 @@
 | T50 | Save, close and re-open a collection with 3 configured sources mid-performance | Same LIVE preset, cue, mode, look, fade and audio input. |
 | T51 | Duplicate versus reference | A duplicate is independent; a reference shares decks and settings. |
 | T52 | Migration: a collection written by every earlier settings_version (fixtures kept in `tests/fixtures/collections/`) | Loads with the documented upgrades. Never crashes or loses settings silently. |
-| T53 | Importing MilkDAWp2 ratings and tags from a copy of its store | The counts match. The original store is never written. |
+| T53 | **Dropped (D39), not required.** Importing MilkDAWp2 ratings and tags from a copy of its store | The counts match. The original store is never written. |
 
 ## Faults
 

@@ -213,14 +213,25 @@ std::optional<Target> targetOf(std::string_view name, const std::vector<StripInf
   return std::nullopt;
 }
 
+/// The preset that may follow a verb's own arguments. Only text: controllers send numbers of their own.
+std::string presetAt(const std::vector<Arg>& args, std::size_t index) {
+  const auto* text = index < args.size() ? std::get_if<std::string>(&args[index]) : nullptr;
+  return text != nullptr ? *text : std::string{};
+}
+
 /// Fills `out` for `verb` from the arguments, in the order of docs/07's verb table. False: they make no sense.
 bool readArgs(Verb verb, const std::vector<Arg>& args, Args& out) {
   switch (verb) {
   case Verb::Hold:
   case Verb::Blackout:
   case Verb::Shuffle:
+  case Verb::IgnoreMaster:
     out.toggle = args.empty() ? std::optional(Toggle::Toggle) : toggleOf(args[0]);
     out.value = args.size() > 1 ? textOf(args[1]) : std::string{};
+    return out.toggle.has_value();
+  case Verb::Favourite: // the state, then a preset; without one, the LIVE preset
+    out.toggle = args.empty() ? std::optional(Toggle::Toggle) : toggleOf(args[0]);
+    out.text = presetAt(args, 1);
     return out.toggle.has_value();
   case Verb::Cue:
   case Verb::SetLeader:
@@ -264,6 +275,7 @@ bool readArgs(Verb verb, const std::vector<Arg>& args, Args& out) {
     }
     out.toggle = textOf(args[0]) == "add" ? Toggle::On : Toggle::Off;
     out.text = textOf(args[1]);
+    out.value = presetAt(args, 2);
     return !out.text.empty();
   case Verb::Follow: {
     out.text = args.empty() ? std::string{} : textOf(args[0]);
@@ -276,6 +288,9 @@ bool readArgs(Verb verb, const std::vector<Arg>& args, Args& out) {
   case Verb::TempoScale: {
     const auto number = args.empty() ? std::nullopt : numberOf(args[0]);
     out.number = number.value_or(0.0);
+    if (verb == Verb::Rate) {
+      out.text = presetAt(args, 1);
+    }
     return number.has_value();
   }
   case Verb::Cut:

@@ -82,6 +82,10 @@ void submitAll(core::Verb verb, const std::string& text, std::optional<bool> ble
     command.args.text = text.substr(0, space);
     command.args.value = space == std::string::npos ? std::string{} : text.substr(space + 1);
   }
+  if (verb == core::Verb::Rate) { // cmd rate <stars> [preset]
+    const auto space = text.find(' ');
+    command.args.text = space == std::string::npos ? std::string{} : text.substr(space + 1);
+  }
   command.args.number = std::strtod(text.c_str(), nullptr); // crossfade, tempo_scale, rate
   command.args.blend = blend;
   command.origin = core::Origin::Auto; // scripted: no front end of its own (docs/07 origins)
@@ -469,7 +473,8 @@ void run(std::string path) {
              m.shuffleOn);
         std::string slots;
         for (const auto& strip : Runtime::instance().bus().strips()) {
-          slots += " " + std::to_string(strip.position) + "=" + strip.id + "/" + std::string(core::crossfadeGroupName(strip.group));
+          slots += " " + std::to_string(strip.position) + "=" + strip.id + "/" + std::string(core::crossfadeGroupName(strip.group)) +
+                   "/link" + std::to_string(strip.link) + (strip.ignoreMaster ? "/ignores_master" : "");
         }
         const auto leader = Runtime::instance().bus().leaderClock();
         blog(LOG_INFO, "[milkdobs] test: controller crossfade=%.3f leader=%s slots:%s", m.crossfade,

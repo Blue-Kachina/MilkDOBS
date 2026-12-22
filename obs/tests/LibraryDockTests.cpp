@@ -5,6 +5,7 @@
 // "minimal" platform: no window reaches the desktop. MILKDOBS_TEST_PRESET_PACK=<folder> times that
 // folder as well (read only).
 
+#include <QAbstractButton>
 #include <QAbstractItemModel>
 #include <QApplication>
 #include <QComboBox>
@@ -79,6 +80,10 @@ void exercise(const std::string& folder, int expected) {
                              [&](const std::string& preset, bool) {
                                cued = preset;
                                return QString();
+                             },
+                             [&](const core::Command& command) {
+                               store.edit(command.verb, command.args);
+                               return true;
                              }});
   widget.resize(600, 500);
   widget.show();
@@ -151,8 +156,75 @@ void exercise(const std::string& folder, int expected) {
   });
   CHECK(update < kKeystrokeMs);
   CHECK(widget.currentPreset() == last);
+
+  // Hearts: a click in the first column or the button; a double click there does not cue.
+  auto* heart = widget.findChild<QAbstractButton*>("library.favourite");
+  REQUIRE(heart);
+  const auto sync = [&] {
+    store.flush();
+    widget.apply(store.take());
+  };
+  const std::string first = widget.presetAt(2); // `last` heads the list now: it was prepared
+  cued.clear();
+  REQUIRE(first != last);
+  emit view->clicked(model->index(2, 0));
+  emit view->doubleClicked(model->index(2, 0));
+  CHECK(cued.empty());
+  sync();
+  CHECK(store.infoOf(first).favourite);
+  CHECK(model->index(2, 0).data().toString() == QStringLiteral("\u2665"));
+  CHECK_FALSE(heart->isChecked()); // the current row is another one
+  heart->click();
+  sync();
+  CHECK(heart->isChecked());
+  CHECK(store.infoOf(last).favourite);
+  tabs->setCurrentIndex(static_cast<int>(core::LibraryTab::Favourites));
+  CHECK(widget.rows() == 2);
+  widget.selectRow(0);
+  heart->click();
+  sync();
+  CHECK(widget.rows() == 1);
+  CHECK_FALSE(heart->isEnabled()); // the row it stood for has left this tab
+  emit view->clicked(model->index(0, 1)); // the other columns only select
+  sync();
+  CHECK(widget.rows() == 1);
+
   tabs->setCurrentIndex(static_cast<int>(core::LibraryTab::Rated));
   CHECK(widget.rows() == 1);
+  tabs->setCurrentIndex(static_cast<int>(core::LibraryTab::All));
+
+  // Stars and tags of the chosen preset, whether or not it plays anywhere.
+  auto* box = widget.findChild<QLineEdit*>("library.tagedit");
+  auto* three = widget.findChild<QAbstractButton*>("library.rate3");
+  REQUIRE((box && three));
+  widget.selectRow(5);
+  const std::string chosen = widget.currentPreset();
+  three->click();
+  sync();
+  CHECK(widget.currentPreset() == chosen);
+  CHECK(store.infoOf(chosen).rating == 3);
+  CHECK(three->isChecked());
+  CHECK_FALSE(widget.findChild<QAbstractButton*>("library.rate4")->isChecked());
+  box->setText("Techno, calm");
+  box->setModified(true); // as typing does
+  store.rate(widget.presetAt(9), 1); // something else changes meanwhile
+  sync();
+  CHECK(box->text() == QStringLiteral("Techno, calm"));
+  widget.selectRow(6); // the words still belong to the preset they were typed for
+  emit box->editingFinished();
+  sync();
+  CHECK(store.infoOf(chosen).tags == std::vector<std::string>{"calm", "techno"});
+  CHECK(store.infoOf(widget.currentPreset()).tags.empty());
+  CHECK(box->text().isEmpty()); // row 6 has none
+  widget.selectRow(5);
+  CHECK(box->text().toStdString() == core::PresetMetadata::joinTags({"calm", "techno"}));
+  box->setText("calm");
+  box->setModified(true);
+  emit box->editingFinished();
+  three->click(); // the same star again clears it
+  sync();
+  CHECK(store.infoOf(chosen).tags == std::vector<std::string>{"calm"});
+  CHECK(store.infoOf(chosen).rating == 0);
   tabs->setCurrentIndex(static_cast<int>(core::LibraryTab::Recent));
   CHECK(widget.rows() == 1);
 

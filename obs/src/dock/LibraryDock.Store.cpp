@@ -346,6 +346,29 @@ void LibraryStore::tag(std::string preset, std::string tag, bool add) {
   });
 }
 
+void LibraryStore::favourite(std::string preset, core::Toggle state) {
+  if (preset.empty()) {
+    return;
+  }
+  post([this, preset = idOf(std::move(preset)), state] {
+    editMetadata(preset, [state](core::PresetInfo& info) {
+      info.favourite =
+          state == core::Toggle::Toggle ? !info.favourite : state == core::Toggle::On;
+    });
+  });
+}
+
+void LibraryStore::edit(core::Verb verb, const core::Args& args) {
+  const std::string& preset = core::namedPreset(verb, args);
+  if (verb == core::Verb::Rate) {
+    rate(preset, static_cast<int>(args.number));
+  } else if (verb == core::Verb::Tag) {
+    tag(preset, args.text, args.toggle.value_or(core::Toggle::On) != core::Toggle::Off);
+  } else if (verb == core::Verb::Favourite) {
+    favourite(preset, args.toggle.value_or(core::Toggle::Toggle));
+  }
+}
+
 void LibraryStore::notePlayed(std::string preset) {
   if (preset.empty()) {
     return;
@@ -372,9 +395,9 @@ void LibraryStore::notePrepared(std::string preset, float ms) {
   });
 }
 
-int LibraryStore::ratingOf(const std::string& preset) const {
+core::PresetInfo LibraryStore::infoOf(const std::string& preset) const {
   const std::lock_guard lock(mutex_);
-  return metadata_.get(preset).rating;
+  return metadata_.get(preset);
 }
 
 LibraryChanges LibraryStore::take() {
