@@ -308,8 +308,14 @@ TEST_CASE("The library list stays responsive with a pack of 9,795 presets", "[li
 }
 
 int main(int argc, char* argv[]) {
+#ifdef __APPLE__
+  // Qt's native Mac style needs the real desktop. OBS uses Fusion there too.
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  QApplication::setStyle(QStringLiteral("Fusion"));
+#else
   qputenv("QT_QPA_PLATFORM",
           "minimal"); // set here too, so that running the exe by hand opens no window
+#endif
   QApplication app(argc, argv);
   return Catch::Session().run(argc, argv);
 }

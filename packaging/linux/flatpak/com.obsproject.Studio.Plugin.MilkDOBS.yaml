@@ -24,6 +24,7 @@ cleanup:
   - /include
   - /lib/cmake
   - /lib/pkgconfig
+  - /share/glm
   - '*.a'
 modules:
   - name: glm

@@ -142,6 +142,13 @@ jobs:
             fi
           fi
 
+      - name: Where a dock test crashed
+        if: failure() && runner.os == 'macOS'
+        run: |
+          for test in milkdobs_dock_tests milkdobs_library_dock_tests; do
+            QT_QPA_PLATFORM=offscreen lldb --batch -o run -k 'bt 40' "build/obs/$test" 2>&1 | tail -n 60
+          done
+
       - name: Package
         run: |
           case "$RUNNER_OS" in Linux) os=linux ;; *) os=macos ;; esac

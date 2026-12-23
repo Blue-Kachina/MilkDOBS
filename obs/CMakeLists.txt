@@ -186,10 +186,11 @@ if(WIN32)
 elseif(APPLE) # milkdobs.plugin; packaging/macos/package.sh adds projectM, the data and the licences
   set_target_properties(milkdobs PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION plugin
     MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
-    CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 else() # OBS loads modules with RTLD_NOW: a missing symbol must fail here, not there
   target_link_options(milkdobs PRIVATE -Wl,--no-undefined)
+endif()
+if(NOT WIN32) # no folder of the build machine in it: OBS has already loaded libobs and Qt
   set_target_properties(milkdobs PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
                                             BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "")
 endif()
