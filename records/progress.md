@@ -1113,7 +1113,8 @@ Pictures: `hosts/night-runs/design/after/`; the comparison: `hosts/night-runs/de
 | CI, module on macOS arm64 | ctest 495 pass, 1 skipped; never loaded in OBS |
 | Release dry run 51247617614 | **failed** at packaging (two source archives matched one filter); fixed, run 51266325098 green, including T70 and T71's "module loaded" on a clean runner |
 | T20 in portable OBS 33.0.3 | 503 takes, 0 counted repeats (47 excused), OBS lagged 0 and skipped 0 |
-| T10, T11, T24, T25 (Path R), T41/T42, T50, T51, T65 | PASS |
+| T10, T11, T24, T25 (Path R), T41, T50, T51, T65 | PASS |
+| T42 OSC flood (no judge; read from the log) | 99,997 messages sent, 5,506 applied, the rest dropped by the rate limit; 0 repeats; clean exit |
 | m3-smoke in 33.0.3 and 33.1.0-beta1, m6-dock, cue-preview quit | clean exit |
 | T30 | FAIL, then PASS. The extra leaks were OBS's own, one per collection loaded with `--disable-missing-files-check`; the next run failed on a collection left by the first, and the script now removes it |
 | T31 | PASS; projectors by hand |
@@ -1122,6 +1123,9 @@ Pictures: `hosts/night-runs/design/after/`; the comparison: `hosts/night-runs/de
 | T35 | PASS: the dock adds 1.4 % GPU open, 0.9 % with a preview |
 | Preset textures the right way up; a preset folder with non-ASCII names | PASS |
 | Memory over 600 takes | levels off near 1.2 GB; the idle and no-visualizer runs are flat. Not a MilkDOBS leak |
+| T80, 2 h (`hosts/night-runs/o2-final`) | **FAIL**: 97 repeats after minute 10 (session 10: 980); private memory 2119 -> 2201 MB, worst +6.2 %; video memory and handles flat; lagged 0; 1 leak |
+| Packaged module through `OBS_PLUGINS_PATH` in portable 33.0.3 | **not tested**: never loaded, as in session 9, so the runner stopped its own OBS after 300 s |
+| Look effects (`m5-look-targets.txt`) | first run black because the whole pack starts on a fade-to-black preset; re-run on `presets/steady` (`hosts/night-runs/o2-look`) draws every picture at the right size with no errors. Glow visible; trails, blur and kaleidoscope **not judgeable** on flat colour |
 | `New-Package.ps1` to `build-night-release/package-night2` | setup `579cecc3...5bcc`, zip `fa69d84e...6af2`; the DLL is the tested one |
 
 **T33's cause (from the log, not fixed):** the leader's bar grid moved by one beat during the run. It read bar 7 beat 1, then 30.00 s later (64 beats) bar 23 beat 2. `BeatClock` picks the downbeat again every 4 beats from bass energy with no hysteresis, and the click track has no stronger beat. The follower counts bars on the grid as it is.

@@ -1,13 +1,11 @@
 # Overnight run 2 state
 
-Updated: 23 Dec 2026 02:05
+Updated: 23 Dec 2026 04:50
 
 ## Now
-- 2b done (`hosts/night-runs/o2-2b/results.txt`, T65 in `o2-2b-t65`): T20 PASS (0 counted), all else PASS or clean except **T33 FAIL** (second and last run; cause: downbeat re-pick moved the grid a beat). Recorded in progress.md session 25.
-- Package built: `build-night-release/package-night2`.
-- **Running** (started about 02:45, background): t34, pkg, then T80 (2 h) into `hosts/night-runs/o2-final`. Keep the machine quiet; no wave until it ends.
-- After it: add the T80 result and look pictures to `MORNING.md` (draft written) and progress.md; wave 3 docs (`wave.js`, packages `["docs"]`) once the quota has reset (about 04:10); push once.
-- Quota 02:40: 5-hour 89 %, week 57 %.
+- 04:50: all host runs are over. T80 FAIL (97 repeats, private memory +6.2 %), package load not tested, look pictures partial. In MORNING.md and progress.md session 25.
+- Wave 3 docs (`wave.js`, packages `["docs"]`) running. After it: review verdict, merge, push `overnight2/main` once.
+- Quota 04:45: 5-hour 1 %, week 57 %.
 
 ## Done
 - **1b** (`hosts/night-runs/o2-1b/results.txt`): PASS dockstorm (0 counted), smoke, dock, T31 (projectors by hand), T35 (+1.4 %), texture direction, non-ASCII folder (re-judged after a printing fix in the judge). T30 FAIL then PASS; T32 FAIL then PASS (re-judged on the first log); T33 FAIL, re-run in 2b. `dock-fix` changed test scripts only.

@@ -54,7 +54,7 @@ Test 't34' {
   Grep t34l 'picture_level=|leader clock'
   Run m6-crossfade.txt t34p @{Presets = "$h\presets\steady"; TimeoutSeconds = 180 }
   Grep t34p 'picture_level=|screenshot|Saved'
-  Run m5-look-targets.txt look @{TimeoutSeconds = 180 }
+  Run m5-look-targets.txt look @{Presets = "$h\presets\steady"; TimeoutSeconds = 180 }
   Grep look 'could not|screenshot|Saved'
 }
 Test 't40' {
