@@ -30,6 +30,8 @@ public:
 
   [[nodiscard]] std::uint32_t position() const noexcept { return position_; }
   [[nodiscard]] const core::StripId& stripId() const noexcept { return id_; }
+  [[nodiscard]] QString titleText() const; ///< "<position>  <name>", as the header says it.
+  [[nodiscard]] QString tallyText() const; ///< As the tally label says it.
 
   /// `compact`: nine rows or more are visible (docs/06 "Scale behaviour").
   void present(const core::RackRow& row, const core::StripSnapshot& snapshot, bool compact, std::int64_t nowNs);

@@ -5,6 +5,7 @@
 // pictures go to dock-shots, for people to look at. LibraryDockTests.cpp times it with a full pack.
 
 #include <QAbstractButton>
+#include <QAccessible>
 #include <QApplication>
 #include <QComboBox>
 #include <QFile>
@@ -316,4 +317,114 @@ TEST_CASE("every control of the library can be hit, reached and named", "[librar
     CHECK(f.tree().heartRect(f.list().indexOf(i)).width() >= obs::kMinTarget);
   }
   CHECK(f.widget->minimumSizeHint().width() <= 420); // docs/06: the docks open at 420
+}
+
+// docs/11 T36, the part that needs no person: what a screen reader is told (QAccessible), and the keyboard.
+namespace {
+
+/// What Tab visits in `window`, in order.
+std::vector<QWidget*> libraryTabStops(QWidget& window) {
+  std::vector<QWidget*> out;
+  for (QWidget* w = window.nextInFocusChain(); w != &window; w = w->nextInFocusChain()) {
+    if ((w->focusPolicy() & Qt::TabFocus) != 0 && w->focusProxy() == nullptr && w->isVisibleTo(&window) &&
+        w->isEnabled()) {
+      out.push_back(w);
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+TEST_CASE("T36: every Tab stop of the library has a name and a state a screen reader can say", "[library][dock][t36]") {
+  Fixture f;
+  f.fill();
+  f.choose(idOf("Particles/Blobby", "geite' - bornless"));
+  for (const bool panel : {false, true}) {
+    f.widget->showFolders(panel);
+    QApplication::processEvents();
+    const auto stops = libraryTabStops(*f.widget);
+    CHECK(stops.size() >= (panel ? 4U : 18U));
+    for (auto* control : stops) {
+      INFO(control->metaObject()->className() << " " << control->objectName().toStdString());
+      QAccessibleInterface* face = QAccessible::queryAccessibleInterface(control);
+      REQUIRE(face != nullptr);
+      CHECK_FALSE(face->text(QAccessible::Name).isEmpty());
+      CHECK(face->state().focusable);
+      if (auto* b = qobject_cast<QAbstractButton*>(control); b != nullptr && b->isCheckable()) {
+        CHECK(face->state().checkable);
+        CHECK(static_cast<bool>(face->state().checked) == b->isChecked());
+      } else if (auto* combo = qobject_cast<QComboBox*>(control)) {
+        CHECK(face->text(QAccessible::Value) == combo->currentText());
+      }
+    }
+  }
+}
+
+TEST_CASE("T36: a preset's row and a folder's row say in words what they show", "[library][dock][t36]") {
+  Fixture f;
+  f.fill();
+  const std::string bornless = idOf("Particles/Blobby", "geite' - bornless");
+  f.choose(bornless);
+  const QString row = f.tree().currentIndex().data(Qt::AccessibleTextRole).toString();
+  CHECK(row.contains("bornless"));
+  CHECK(row.contains("Favourite"));
+  CHECK(row.contains("4 stars"));
+
+  f.widget->showFolders(true);
+  auto* list = f.find<QListWidget>("library.folders");
+  REQUIRE(list->count() > 1);
+  const auto said = [&](int i) {
+    QAccessibleInterface* face = QAccessible::queryAccessibleInterface(list);
+    REQUIRE(face != nullptr);
+    QAccessibleInterface* item = face->child(i);
+    REQUIRE(item != nullptr);
+    return std::pair(item->text(QAccessible::Name), static_cast<bool>(item->state().checked));
+  };
+  CHECK(said(0).second); // in use
+  const std::string name = list->item(0)->data(Qt::AccessibleTextRole).toString().toStdString();
+  CHECK_FALSE(said(0).first.isEmpty());
+  REQUIRE(f.widget->toggleFolder(list->item(0)->text().isEmpty() ? name.substr(0, name.find(',')) : name));
+  CHECK_FALSE(said(0).second);
+}
+
+TEST_CASE("T36: Tab goes through the library from the top down", "[library][dock][t36]") {
+  Fixture f;
+  f.fill();
+  f.choose(idOf("Particles/Blobby", "geite' - bornless"));
+  for (const bool panel : {false, true}) {
+    f.widget->showFolders(panel);
+    QApplication::processEvents();
+    QWidget* last = nullptr;
+    for (auto* w : libraryTabStops(*f.widget)) {
+      if (last != nullptr) {
+        const QPoint a = last->mapTo(f.widget, last->rect().center());
+        const QPoint b = w->mapTo(f.widget, w->rect().center());
+        const bool sameLine = std::abs(b.y() - a.y()) <= obs::kMinTarget / 2;
+        INFO(last->objectName().toStdString() << " then " << w->objectName().toStdString());
+        CHECK((sameLine ? b.x() > a.x() : b.y() > a.y()));
+      }
+      last = w;
+    }
+  }
+}
+
+TEST_CASE("T36: the keyboard cues, marks a favourite and searches without a mouse", "[library][dock][t36]") {
+  Fixture f;
+  f.fill();
+  f.choose(idOf("Particles/Blobby", "geite' - bornless"));
+  const auto type = [](QWidget* to, int key) {
+    QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier);
+    QApplication::sendEvent(to, &down);
+    QKeyEvent up(QEvent::KeyRelease, key, Qt::NoModifier);
+    QApplication::sendEvent(to, &up);
+  };
+  type(&f.tree(), Qt::Key_Return);
+  CHECK(f.cued.size() == 1);
+  type(f.find("library.favourite"), Qt::Key_Space); // the rows' hearts are for the mouse: this is the keyboard's
+  CHECK_FALSE(f.edits.empty());
+  auto* search = f.find<QLineEdit>("library.search");
+  search->setText("plasmic");
+  type(search, Qt::Key_Return);
+  CHECK(f.cued.size() == 2);
 }

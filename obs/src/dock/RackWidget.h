@@ -67,6 +67,19 @@ public:
   void stop();
   /// Another scene collection: no ghosts, no selection, nothing open; rows and pictures are dropped now.
   void reset();
+  /// The collection that was open is being dropped: its view preferences go with it, then reset(). A collection with
+  /// preferences of its own sets them after this; a new one is never told anything, and so starts with the defaults.
+  void forgetCollection();
+
+  /// One row as it is on screen, for the test hook (T30, T31).
+  struct ShownRow {
+    core::StripId id;
+    std::uint32_t position = 0;
+    QString title;
+    QString tally;
+  };
+  [[nodiscard]] std::vector<ShownRow> shownRows() const; ///< In the order they are laid out, ghosts included.
+  [[nodiscard]] std::uint64_t ticks() const noexcept { return ticks_; } ///< refresh() calls so far: the "UI tick".
 
   /// What a key does while the dock has the focus. False when it is not one of the dock's keys.
   bool handleKey(const core::KeyPress& press);
@@ -86,6 +99,9 @@ public:
   void setViewPrefs(const ViewPrefs& prefs);
   /// Called each time the dock is shown.
   std::function<void()> onShow;
+
+  /// Installed on the dock's buttons: Qt would use Left and Right to move the focus, docs/06 has them as Prev and Next.
+  bool eventFilter(QObject* watched, QEvent* event) override;
 
   // ---- For the rows ----
   [[nodiscard]] DockHost& host() noexcept { return host_; }
@@ -131,6 +147,8 @@ private:
   void applyViewPrefs();
   void refreshRows(std::int64_t nowNs);
   void layoutRows(const std::vector<core::StripId>& order);
+  /// Tab goes through the header, the rows as laid out, then the transport; Qt's own order is that of creation.
+  void orderTabs();
   void refreshMaster(std::int64_t nowNs);
   void report(const core::Result& result, const QString& label);
   void dropRows();
@@ -156,6 +174,7 @@ private:
   QLabel* empty_ = nullptr;
   ElidedLabel* message_ = nullptr;
   std::int64_t messageNs_ = 0; // when it was said; 0: the resting line
+  std::uint64_t ticks_ = 0;
   bool setupOpen_ = false;
   QPushButton* tempo_ = nullptr; // the readout; it opens the popover
   Card* tempoBox_ = nullptr;

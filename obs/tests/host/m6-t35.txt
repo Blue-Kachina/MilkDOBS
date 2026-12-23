@@ -1,0 +1,38 @@
+# docs/11 T35: 8 strips with thumbnails at 15 fps against the dock closed, and once more with a cue preview kept open.
+# Run through t35-gpu.ps1, which samples the GPU while it runs (-Sources 8). About 3 min. Judged by summarize-host.py t35.
+# With 8 rows visible each thumbnail draws at setting * 4 / 8, so 15 fps each is the setting 30.
+wait_live 180000
+dock show
+wait 3000
+# A preset cued by hand waits on strip 1 in every window; only an open row draws its preview.
+dock press library.show
+wait 1500
+dock press strip1.select
+dock press library.row1
+dock press library.cue
+wait 5000
+dock press library.hide
+dock hide
+wait 10000
+obsstats closed-begin
+wait 30000
+obsstats closed-end
+dock show
+dock press size.1880x1000
+dock press menu.fps.30
+wait 10000
+obsstats open-begin
+wait 30000
+obsstats open-end
+dock press strip1.more
+wait 10000
+obsstats preview-begin
+wait 30000
+obsstats preview-end
+dock press strip1.more
+dock hide
+wait 10000
+obsstats closed2-begin
+wait 30000
+obsstats closed2-end
+quit

@@ -229,6 +229,11 @@ RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_
   all->addWidget(scroll_, 1);
 
   buildBar(all);
+  for (auto* button : findChildren<QAbstractButton*>()) {
+    if (!tempoBox_->isAncestorOf(button)) { // in its popover the arrows move between its three buttons
+      button->installEventFilter(this);
+    }
+  }
   arrange();
 
   timer_.setInterval(kRefreshMs);
@@ -467,6 +472,7 @@ void RackWidget::arrange() {
   barGrid_->setColumnStretch(0, 1);
   barGrid_->setColumnStretch(1, columns == 2 ? 1 : 0);
   bar_->setMaximumWidth(columns * kGroupWidth + (columns - 1) * kGroupGap);
+  orderTabs();
 }
 
 /// What has no place in the rack: the view filter, the floating switch and the thumbnail rate.
@@ -523,6 +529,7 @@ void RackWidget::refresh() {
   list_.update(strips_, nowNs);
   refreshRows(nowNs);
   refreshMaster(nowNs);
+  ++ticks_;
 }
 
 void RackWidget::refreshRows(std::int64_t nowNs) {
@@ -598,6 +605,48 @@ void RackWidget::layoutRows(const std::vector<core::StripId>& order) {
   }
   order_ = order;
   columns_ = columns;
+  orderTabs();
+}
+
+void RackWidget::orderTabs() {
+  if (bar_ == nullptr || rowsBox_ == nullptr) {
+    return;
+  }
+  const QWidget* card = bar_->parentWidget();
+  const bool buttonsLead = barColumns_ == 2; // see arrange()
+  std::vector<QWidget*> head;
+  std::map<const QWidget*, std::vector<QWidget*>> byRow;
+  std::array<std::vector<QWidget*>, 2> transport;
+  for (QWidget* w = nextInFocusChain(); w != this; w = w->nextInFocusChain()) {
+    if ((w->focusPolicy() & Qt::TabFocus) == 0 || w->focusProxy() != nullptr) {
+      continue;
+    }
+    if (card->isAncestorOf(w)) {
+      transport[barGroups_[1]->isAncestorOf(w) == buttonsLead ? 0 : 1].push_back(w);
+    } else if (rowsBox_->isAncestorOf(w)) {
+      for (const auto& [id, row] : rows_) {
+        if (row->isAncestorOf(w)) {
+          byRow[row].push_back(w);
+          break;
+        }
+      }
+    } else if (isAncestorOf(w)) { // docked, the chain is all of OBS's window: its widgets stay where they are
+      head.push_back(w);
+    }
+  }
+  std::vector<QWidget*> all = std::move(head);
+  for (const auto& id : order_) {
+    if (const auto it = rows_.find(id); it != rows_.end()) {
+      const auto& stops = byRow[it->second];
+      all.insert(all.end(), stops.begin(), stops.end());
+    }
+  }
+  for (const auto& group : transport) {
+    all.insert(all.end(), group.begin(), group.end());
+  }
+  for (std::size_t i = 1; i < all.size(); ++i) {
+    setTabOrder(all[i - 1], all[i]);
+  }
 }
 
 void RackWidget::refreshMaster(std::int64_t nowNs) {
@@ -698,6 +747,21 @@ void RackWidget::reset() {
   message_->setLine({});
   messageNs_ = 0;
   empty_->setVisible(true);
+}
+
+void RackWidget::forgetCollection() {
+  prefs_ = {};
+  reset();
+}
+
+std::vector<RackWidget::ShownRow> RackWidget::shownRows() const {
+  std::vector<ShownRow> out;
+  for (const auto& id : order_) {
+    if (const auto it = rows_.find(id); it != rows_.end()) {
+      out.push_back({id, it->second->position(), it->second->titleText(), it->second->tallyText()});
+    }
+  }
+  return out;
 }
 
 // ---- Commands ---------------------------------------------------------------------------------------------------
@@ -833,6 +897,17 @@ void RackWidget::keyPressEvent(QKeyEvent* event) {
   } else {
     QWidget::keyPressEvent(event);
   }
+}
+
+bool RackWidget::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::KeyPress) {
+    const auto* key = static_cast<QKeyEvent*>(event);
+    if ((key->key() == Qt::Key_Left || key->key() == Qt::Key_Right) &&
+        handleKey(keyPressOf(key->key(), key->modifiers(), key->isAutoRepeat()))) {
+      return true;
+    }
+  }
+  return QWidget::eventFilter(watched, event);
 }
 
 void RackWidget::showEvent(QShowEvent* event) {

@@ -23,6 +23,7 @@
 #include "Runtime.h"
 #include "dock/RackWidget.h"
 #include "dock/SourceDisplay.h"
+#include "dock/TallyWatch.h"
 #include "logic/AdapterLogic.h"
 
 namespace milkdobs::obs {
@@ -212,6 +213,13 @@ private:
 std::unique_ptr<ObsDockHost> gHost;
 QPointer<RackWidget> gRack; // OBS's window owns the widget
 
+/// Test hook, T31 "within 1 UI tick": sampled far faster than the rack ticks, on the thread the rack is on.
+struct Watching {
+  TallyWatch watch;
+  QTimer timer;
+};
+std::unique_ptr<Watching> gWatch;
+
 QDockWidget* dockOf(QWidget* widget) {
   for (QWidget* w = widget != nullptr ? widget->parentWidget() : nullptr; w != nullptr; w = w->parentWidget()) {
     if (auto* dock = qobject_cast<QDockWidget*>(w)) {
@@ -327,12 +335,15 @@ void onFrontendEvent(enum obs_frontend_event event, void*) {
     return;
   }
   switch (event) {
-    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
-    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
-    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING: // before the old collection is saved: keep its preferences
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:  // after the new one has loaded its own
       gRack->reset(); // pictures hold their sources, and the old rows are not this collection's
       break;
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP: // after the save, before the next load, which a new one has not
+      gRack->forgetCollection();
+      break;
     case OBS_FRONTEND_EVENT_EXIT:
+      gWatch.reset();
       gRack->stop();
       break;
     default:
@@ -341,6 +352,97 @@ void onFrontendEvent(enum obs_frontend_event event, void*) {
 }
 
 // ---- Test hook ----------------------------------------------------------------------------------------------------
+
+/// What OBS says of a strip's source now, in the row's words; empty when there is no such source.
+QString tallyByObs(const core::StripId& id, bool* active = nullptr, bool* showing = nullptr) {
+  obs_source_t* source = obs_get_source_by_uuid(id.c_str());
+  if (source == nullptr || obs_source_removed(source)) {
+    obs_source_release(source);
+    return {};
+  }
+  const bool isActive = obs_source_active(source);
+  const bool isShowing = obs_source_showing(source);
+  obs_source_release(source);
+  if (active != nullptr) {
+    *active = isActive;
+  }
+  if (showing != nullptr) {
+    *showing = isShowing;
+  }
+  const auto tally = core::tallyOf(isActive, isShowing);
+  return gHost->text(tally == core::StripSnapshot::Tally::Program   ? "MilkDOBS.Dock.Program"
+                     : tally == core::StripSnapshot::Tally::Preview ? "MilkDOBS.Dock.Preview"
+                                                                    : "MilkDOBS.Dock.Off");
+}
+
+/// T30, T31: every row as it is on screen next to what OBS says, and the dock's preferences.
+void logRows(const std::string& label) {
+  int ghosts = 0;
+  int rows = 0;
+  for (const auto& row : gRack->shownRows()) {
+    bool active = false;
+    bool showing = false;
+    const QString truth = tallyByObs(row.id, &active, &showing);
+    truth.isEmpty() ? ++ghosts : ++rows;
+    blog(LOG_INFO, "[milkdobs] test: row [%s] pos=%u uuid=%s ghost=%d shown=%s obs=%s active=%d showing=%d title=%s",
+         label.c_str(), row.position, row.id.c_str(), truth.isEmpty() ? 1 : 0, row.tally.toUtf8().constData(),
+         truth.isEmpty() ? "-" : truth.toUtf8().constData(), active ? 1 : 0, showing ? 1 : 0,
+         row.title.toUtf8().constData());
+  }
+  std::vector<std::string> sources;
+  obs_enum_sources(
+      [](void* param, obs_source_t* source) {
+        const char* id = obs_source_get_unversioned_id(source);
+        if (id != nullptr && std::strcmp(id, "milkdobs_visualizer") == 0 && !obs_source_removed(source)) {
+          static_cast<std::vector<std::string>*>(param)->push_back(obs_source_get_uuid(source));
+        }
+        return true;
+      },
+      &sources);
+  std::string uuids;
+  for (const auto& uuid : sources) {
+    uuids += (uuids.empty() ? "" : ",") + uuid;
+  }
+  const ViewPrefs prefs = gRack->viewPrefs();
+  const core::MasterState master = gHost->master();
+  blog(LOG_INFO,
+       "[milkdobs] test: rows [%s] rows=%d ghosts=%d view=%s program_first=%d fps=%d preview_off=%zu reach=%s "
+       "crossfade=%.3f studio=%d sources=%s",
+       label.c_str(), rows, ghosts, std::string(viewFilterName(prefs.filter)).c_str(), prefs.programFirst ? 1 : 0,
+       prefs.thumbnailFps, prefs.noCuePreview.size(), std::string(core::masterReachName(master.reach)).c_str(),
+       master.crossfade, obs_frontend_preview_program_mode_active() ? 1 : 0, uuids.c_str());
+}
+
+void sampleTally() {
+  if (gRack == nullptr || gWatch == nullptr) {
+    return;
+  }
+  for (const auto& row : gRack->shownRows()) {
+    const QString truth = tallyByObs(row.id);
+    if (!truth.isEmpty()) {
+      gWatch->watch.sample(row.id, truth.toStdString(), row.tally.toStdString(), gRack->ticks());
+    }
+  }
+}
+
+bool watchTally(bool on) {
+  if (on) {
+    gWatch = std::make_unique<Watching>();
+    gWatch->timer.setTimerType(Qt::PreciseTimer);
+    QObject::connect(&gWatch->timer, &QTimer::timeout, &sampleTally);
+    gWatch->timer.start(2);
+    return true;
+  }
+  if (gWatch == nullptr) {
+    return false;
+  }
+  const TallyWatch::Result result = gWatch->watch.result();
+  blog(LOG_INFO, "[milkdobs] test: watch changes=%llu max_lag_ticks=%llu behind=%llu ticks=%llu",
+       static_cast<unsigned long long>(result.changes), static_cast<unsigned long long>(result.maxLag),
+       static_cast<unsigned long long>(result.behind), static_cast<unsigned long long>(gRack->ticks()));
+  gWatch.reset();
+  return true;
+}
 
 /// "size.900x700": floats the dock at that size, to see the columns of a wide one.
 bool resizeDock(const std::string& size) {
@@ -353,6 +455,9 @@ bool resizeDock(const std::string& size) {
   }
   dock->setFloating(true);
   dock->resize(width, height);
+  if (const QScreen* screen = dock->screen()) { // all of it on the screen, or rows off its edge draw no pictures (T35)
+    dock->move(screen->availableGeometry().topLeft() + QPoint(16, 8));
+  }
   return true;
 }
 
@@ -367,6 +472,16 @@ void runTest(const std::string& verb, const std::string& text) {
       dock->show();
       ok = true;
     }
+  } else if (verb == "hide") {
+    if (auto* dock = dockOf(gRack.data())) {
+      dock->hide();
+      ok = true;
+    }
+  } else if (verb == "rows") {
+    logRows(text);
+    ok = true;
+  } else if (verb == "watch") {
+    ok = watchTally(text == "on");
   } else if (verb == "shot") {
     const QString folder = qEnvironmentVariable("MILKDOBS_TEST_SHOTS");
     ok = !folder.isEmpty() && gRack->grab().save(folder + QStringLiteral("/%1.png").arg(qs(text)));
@@ -416,6 +531,7 @@ void destroyControllerDock() {
   }
   obs_frontend_remove_save_callback(onSaveLoad, nullptr);
   obs_frontend_remove_event_callback(onFrontendEvent, nullptr);
+  gWatch.reset();
   if (gRack != nullptr) {
     gRack->stop(); // OBS closed without its exit event; the code behind the widget is about to go
     delete gRack.data();

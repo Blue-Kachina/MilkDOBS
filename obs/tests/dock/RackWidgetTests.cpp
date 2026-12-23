@@ -7,14 +7,19 @@
 // Images of the rack are written to MILKDOBS_SHOT_DIR.
 
 #include <QAbstractSlider>
+#include <QAccessible>
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QMainWindow>
+#include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPixmap>
@@ -36,6 +41,7 @@
 
 #include "dock/RackRowWidget.h"
 #include "dock/RackWidget.h"
+#include "dock/TallyWatch.h"
 #include "milkdobs/core/ControlBus.h"
 
 using namespace milkdobs;
@@ -237,6 +243,42 @@ QPushButton* button(RackWidget& rack, const char* name) {
 bool shot(RackWidget& rack, const char* name) {
   return rack.grab().save(QStringLiteral(MILKDOBS_SHOT_DIR "/%1.png").arg(QString::fromUtf8(name)));
 }
+
+/// A key pressed and let go, handed straight to the widget: no input reaches the desktop. No modifiers: Qt keeps those
+/// of a sent event, and the next test's click would be a Ctrl+click.
+void type(QWidget* to, int key, const QString& text = {}) {
+  QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier, text);
+  QApplication::sendEvent(to, &down);
+  QKeyEvent up(QEvent::KeyRelease, key, Qt::NoModifier, text);
+  QApplication::sendEvent(to, &up);
+}
+
+/// What Tab visits in `window`, in order: its focus chain, without what is hidden, disabled or takes no Tab.
+std::vector<QWidget*> tabStops(QWidget& window) {
+  std::vector<QWidget*> out;
+  for (QWidget* w = window.nextInFocusChain(); w != &window; w = w->nextInFocusChain()) {
+    if ((w->focusPolicy() & Qt::TabFocus) != 0 && w->focusProxy() == nullptr && w->isVisibleTo(&window) &&
+        w->isEnabled()) {
+      out.push_back(w);
+    }
+  }
+  return out;
+}
+
+/// Two strips, the first one open with its setup and a cue waiting: every control the rack has.
+struct Opened {
+  FakeHost host;
+  core::StripId first;
+  core::StripId second;
+  RackWidget rack;
+  Opened() : first(host.add("Background", 1)), second(host.add("Overlay", 2)), rack(host) {
+    open(rack, 400, 2000);
+    cueWaits(host, rack, first);
+    REQUIRE(rack.press("strip1.more"));
+    REQUIRE(rack.press("strip1.setup"));
+    settle(rack);
+  }
+};
 
 QString allText(RackWidget& rack) {
   QString out;
@@ -1263,6 +1305,71 @@ TEST_CASE("The cue preview can be turned off for one source, and that is kept", 
   CHECK(host.cuesAlive == 0);
 }
 
+// docs/11 T30: "preferences scoped to each collection". OBS drops a collection (CLEANUP) before it loads the next one,
+// and tells a module nothing when the next one is new, so it is the drop that has to forget.
+TEST_CASE("A collection that is dropped takes its view preferences with it", "[dock]") {
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2, false);
+  host.strip(first).snapshot.tally = core::StripSnapshot::Tally::None;
+  RackWidget rack(host);
+  open(rack);
+  const obs::ViewPrefs mine{core::ViewFilter::Program, true, 30, {first}};
+  rack.setViewPrefs(mine);
+  rack.reset(); // the new collection has loaded its own: they stay
+  CHECK(rack.viewPrefs() == mine);
+
+  rack.forgetCollection();
+  CHECK(rack.viewPrefs() == obs::ViewPrefs{});
+  settle(rack);
+  CHECK(rack.shownRows().size() == 2); // nothing is filtered out any more
+}
+
+TEST_CASE("The rack says what each row shows, and counts its ticks", "[dock]") {
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack);
+  host.strip(first).snapshot.tally = core::StripSnapshot::Tally::None;
+  rack.refresh();
+  const auto rows = rack.shownRows();
+  REQUIRE(rows.size() == 2);
+  CHECK(rows[0].id == first);
+  CHECK(rows[0].position == 1);
+  CHECK(rows[0].title == QStringLiteral("1  Background"));
+  CHECK(rows[0].tally == host.text("MilkDOBS.Dock.Off"));
+
+  const auto before = rack.ticks();
+  host.strip(first).snapshot.tally = core::StripSnapshot::Tally::Program;
+  CHECK(rack.shownRows()[0].tally == host.text("MilkDOBS.Dock.Off")); // not until the next tick
+  rack.refresh();
+  CHECK(rack.ticks() == before + 1);
+  CHECK(rack.shownRows()[0].tally == host.text("MilkDOBS.Dock.Program"));
+}
+
+TEST_CASE("The tally watch counts the ticks until a row agrees with OBS", "[dock]") {
+  obs::TallyWatch watch;
+  watch.sample("a", "Off", "Off", 1);
+  CHECK(watch.result().changes == 0);
+  watch.sample("a", "PGM", "Off", 1); // switched between two ticks
+  CHECK(watch.result().behind == 1);
+  watch.sample("a", "PGM", "PGM", 2);
+  CHECK(watch.result().changes == 1);
+  CHECK(watch.result().maxLag == 1);
+  CHECK(watch.result().behind == 0);
+
+  watch.sample("a", "PVW", "PGM", 5);
+  watch.sample("a", "PVW", "PGM", 6);
+  watch.sample("a", "Off", "PGM", 7); // another change does not restart the count
+  watch.sample("a", "Off", "Off", 8);
+  CHECK(watch.result().changes == 3);
+  CHECK(watch.result().maxLag == 3);
+
+  watch.sample("b", "Off", "PGM", 8); // wrong without a change
+  CHECK(watch.result().behind == 1);
+}
+
 TEST_CASE("A row scrolled out of view gives its picture back", "[dock][thumbnails]") {
   FakeHost host;
   for (std::uint32_t i = 1; i <= 8; ++i) {
@@ -1369,12 +1476,282 @@ TEST_CASE("Rows say what the source says", "[dock]") {
 }
 
 // The host scripts press controls by name: a renamed or hidden control must fail here, not in OBS.
+// docs/11 T36, the part that needs no person: what a screen reader is told (QAccessible), and the keyboard.
+TEST_CASE("T36: every control of the rack has a name and a state a screen reader can say", "[dock][t36]") {
+  Opened o;
+  std::vector<QWidget*> controls = tabStops(o.rack);
+  auto* popover = o.rack.findChild<QWidget*>(QStringLiteral("master.tempo.popover"));
+  REQUIRE(popover != nullptr);
+  for (auto* w : popover->findChildren<QWidget*>()) {
+    // Its own window only: a combo box's list is another.
+    if (w->window() == popover && (w->focusPolicy() & Qt::TabFocus) != 0 && w->focusProxy() == nullptr) {
+      controls.push_back(w);
+    }
+  }
+  CHECK(controls.size() > 40);
+  for (auto* control : controls) {
+    INFO(control->metaObject()->className() << " " << control->objectName().toStdString());
+    CHECK_FALSE(control->objectName().isEmpty());
+    QAccessibleInterface* face = QAccessible::queryAccessibleInterface(control);
+    REQUIRE(face != nullptr);
+    CHECK_FALSE(face->text(QAccessible::Name).isEmpty());
+    CHECK(face->state().focusable);
+    if (auto* b = qobject_cast<QPushButton*>(control); b != nullptr && b->isCheckable()) {
+      CHECK(face->state().checkable);
+      CHECK(static_cast<bool>(face->state().checked) == b->isChecked());
+    } else if (auto* combo = qobject_cast<QComboBox*>(control)) {
+      CHECK(face->text(QAccessible::Value) == combo->currentText());
+    } else if (qobject_cast<QAbstractSlider*>(control) != nullptr || qobject_cast<QSpinBox*>(control) != nullptr) {
+      REQUIRE(face->valueInterface() != nullptr);
+      CHECK(face->valueInterface()->currentValue().isValid());
+    }
+  }
+  std::vector<QMenu*> menus{button(o.rack, "master.more")->menu()};
+  for (std::size_t i = 0; i < menus.size(); ++i) {
+    for (auto* action : menus[i]->actions()) {
+      CHECK((action->isSeparator() || !action->text().isEmpty()));
+      if (action->menu() != nullptr) {
+        menus.push_back(action->menu());
+      }
+    }
+  }
+  CHECK(menus.size() > 1);
+}
+
+TEST_CASE("T36: a row says its tally and state in words", "[dock][t36]") {
+  Opened o;
+  const auto described = [&](const char* header) {
+    return QAccessible::queryAccessibleInterface(button(o.rack, header))->text(QAccessible::Description);
+  };
+  CHECK(described("strip1.select").startsWith(o.host.text("MilkDOBS.Dock.Program")));
+  o.host.strip(o.second).snapshot.tally = core::StripSnapshot::Tally::Preview;
+  settle(o.rack);
+  CHECK(described("strip2.select") == o.host.text("MilkDOBS.Dock.Preview"));
+  o.host.strip(o.second).snapshot.tally = core::StripSnapshot::Tally::None;
+  settle(o.rack);
+  CHECK(described("strip2.select") == o.host.text("MilkDOBS.Dock.Off"));
+
+  // Blackout and "ignores master" are badges on a row: the header says them too.
+  REQUIRE(o.rack.press("strip1.blackout"));
+  REQUIRE(o.rack.press("strip1.ignoremaster"));
+  o.host.strip(o.first).snapshot.blackout = true;
+  settle(o.rack);
+  CHECK(described("strip1.select").contains(o.host.text("MilkDOBS.Dock.Blackout")));
+  CHECK(described("strip1.select").contains(o.host.text("MilkDOBS.Dock.IgnoreMaster")));
+}
+
+/// Where a control is: 0 the header, a strip's number its row, 100 the transport.
+int tabZone(const QString& name) {
+  if (name.startsWith(QStringLiteral("strip"))) {
+    return name.mid(5, name.indexOf(QLatin1Char('.')) - 5).toInt();
+  }
+  return name.startsWith(QStringLiteral("master.reach")) || name == QStringLiteral("master.more") ? 0 : 100;
+}
+
+TEST_CASE("T36: Tab goes through the header, the rows as they are laid out, then the transport", "[dock][t36]") {
+  Opened o;
+  const auto check = [&](const std::vector<int>& rows) {
+    std::vector<int> seen;
+    std::string walk;
+    QWidget* last = nullptr;
+    for (auto* w : tabStops(o.rack)) {
+      const int z = tabZone(w->objectName());
+      walk += w->objectName().toStdString() + " ";
+      if (seen.empty() || seen.back() != z) {
+        seen.push_back(z);
+      }
+      if (last != nullptr && tabZone(last->objectName()) == z && z != 100) {
+        // Within a header or a row: down, or to the right on the same line.
+        const QPoint a = last->mapTo(&o.rack, last->rect().center());
+        const QPoint b = w->mapTo(&o.rack, w->rect().center());
+        const bool sameLine = std::abs(b.y() - a.y()) <= obs::kMinTarget / 2;
+        INFO(last->objectName().toStdString() << " then " << w->objectName().toStdString());
+        CHECK((sameLine ? b.x() > a.x() : b.y() > a.y()));
+      }
+      last = w;
+    }
+    std::vector<int> want{0};
+    want.insert(want.end(), rows.begin(), rows.end());
+    want.push_back(100);
+    INFO(walk);
+    CHECK(seen == want);
+  };
+  check({1, 2});
+
+  o.host.add("Third", 3); // a source that appears later
+  settle(o.rack);
+  check({1, 2, 3});
+
+  o.host.strip(o.first).snapshot.tally = core::StripSnapshot::Tally::None;
+  auto prefs = o.rack.viewPrefs();
+  prefs.programFirst = true;
+  o.rack.setViewPrefs(prefs);
+  settle(o.rack);
+  check({2, 3, 1});
+}
+
+// OBS docks the rack in its main window, and the rack then shares that window's focus chain.
+TEST_CASE("T36: a docked rack keeps its Tab stops together, apart from the rest of the window", "[dock][t36]") {
+  FakeHost host;
+  host.add("Background", 1);
+  QMainWindow window;
+  window.setAttribute(Qt::WA_DontShowOnScreen);
+  const auto other = [](const char* name) {
+    auto* button = new QPushButton;
+    button->setObjectName(QString::fromLatin1(name));
+    return button;
+  };
+  const auto dock = [&](Qt::DockWidgetArea area, QWidget* content) {
+    auto* docked = new QDockWidget(&window);
+    docked->setWidget(content);
+    window.addDockWidget(area, docked);
+  };
+  window.setCentralWidget(other("obs.central"));
+  dock(Qt::LeftDockWidgetArea, other("obs.mixer"));
+  auto* rack = new RackWidget(host); // the window's from here on
+  dock(Qt::RightDockWidgetArea, rack);
+  dock(Qt::BottomDockWidgetArea, other("obs.controls"));
+  window.resize(1600, 2000);
+  window.show();
+  settle(*rack);
+
+  const auto check = [&](const std::vector<int>& rows) {
+    const auto stops = tabStops(window);
+    const auto inRack = [&](std::size_t i) {
+      const QWidget* w = stops[i % stops.size()];
+      return w == rack || rack->isAncestorOf(w);
+    };
+    std::string walk;
+    std::vector<std::size_t> starts; // where Tab comes into the rack: the chain is a circle
+    std::vector<std::string> others;
+    for (std::size_t i = 0; i < stops.size(); ++i) {
+      walk += stops[i]->objectName().toStdString() + " ";
+      if (!inRack(i)) {
+        others.push_back(stops[i]->objectName().toStdString());
+      } else if (!inRack(i + stops.size() - 1)) {
+        starts.push_back(i);
+      }
+    }
+    INFO(walk);
+    CHECK(others.size() == 3);
+    REQUIRE(starts.size() == 1);
+    CHECK(stops[starts[0]] == rack); // its own stop, then what is in it
+    std::vector<int> seen;
+    for (std::size_t i = starts[0] + 1; i < starts[0] + stops.size() && inRack(i); ++i) {
+      const int z = tabZone(stops[i % stops.size()]->objectName());
+      if (seen.empty() || seen.back() != z) {
+        seen.push_back(z);
+      }
+    }
+    std::vector<int> want{0};
+    want.insert(want.end(), rows.begin(), rows.end());
+    want.push_back(100);
+    CHECK(seen == want);
+  };
+  check({1});
+
+  host.add("Overlay", 2); // added after docking: Qt puts its controls at the end of the window's chain
+  settle(*rack);
+  check({1, 2});
+}
+
+/// The widget that gives a person at the keyboard this action, or the key that does. A new action has to be added here.
+std::vector<const char*> keyboardRoute(core::RackAction action) {
+  using A = core::RackAction;
+  switch (action) {
+    case A::Prev: return {"strip1.prev", "master.prev"};
+    case A::Next: return {"strip1.next", "master.next"};
+    case A::Random: return {"strip1.random", "master.random"};
+    case A::Back: return {"strip1.back"};
+    case A::Take: return {"strip1.take"};
+    case A::Cut: return {"strip1.cut"};
+    case A::TakeAll: return {"master.takeall"};
+    case A::Shuffle: return {"strip1.shuffle", "master.shuffle"};
+    case A::Hold: return {"strip1.hold", "master.hold"};
+    case A::Blackout: return {"strip1.blackout", "master.blackout"};
+    case A::Tap: return {"master.tap"};
+    case A::Panic: return {"master.panic"};
+    case A::Cancel: return {"strip1.cancel"};
+    case A::HalfTempo: return {"master.half"};
+    case A::DoubleTempo: return {"master.double"};
+    case A::Quantize: return {"master.quantize"};
+    case A::ReachAll: return {"master.reach.all"};
+    case A::ReachOnAir: return {"master.reach.program"};
+    case A::Crossfade: return {"master.crossfade"};
+    case A::Fade: return {"strip1.fade"};
+    case A::Macro: return {"strip1.macro1", "strip1.macro8"};
+    case A::Group: return {"strip1.side"};
+    case A::Leader: return {"master.leader"};
+    case A::Link: return {"strip1.link"};
+    case A::Follow: return {"strip1.follow", "strip1.followbars"};
+    case A::Rate: return {"strip1.rate1", "strip1.rate5"};
+    case A::AutoMode: return {"strip1.auto"};
+    case A::AudioInput: return {"strip1.audio"};
+    case A::IgnoreMaster: return {"strip1.ignoremaster"};
+    case A::Favourite: return {"strip1.favourite"};
+  }
+  return {};
+}
+
+TEST_CASE("T36: every action of the rack can be had from the keyboard", "[dock][t36]") {
+  Opened o;
+  auto* popover = o.rack.findChild<QWidget*>(QStringLiteral("master.tempo.popover"));
+  for (int i = 0; i <= static_cast<int>(core::RackAction::Favourite); ++i) {
+    const auto route = keyboardRoute(static_cast<core::RackAction>(i));
+    REQUIRE_FALSE(route.empty());
+    for (const char* name : route) {
+      auto* w = o.rack.findChild<QWidget*>(QString::fromLatin1(name));
+      INFO("action " << i << ": " << name);
+      REQUIRE(w != nullptr);
+      CHECK((w->focusPolicy() & Qt::TabFocus) != 0);
+      // In the popover: Tab goes round inside it once its button has opened it.
+      CHECK((popover->isAncestorOf(w) || w->isVisibleTo(&o.rack)));
+    }
+  }
+  // The popover and the menu open from a Tab stop.
+  CHECK((button(o.rack, "master.tempo")->focusPolicy() & Qt::TabFocus) != 0);
+  CHECK(button(o.rack, "master.more")->menu() != nullptr);
+  CHECK((button(o.rack, "master.more")->focusPolicy() & Qt::TabFocus) != 0);
+}
+
+TEST_CASE("T36: a focused button takes Space, and the dock's other keys still work from it", "[dock][t36]") {
+  Opened o;
+  REQUIRE(o.rack.press("select.2"));
+  o.host.took();
+  type(button(o.rack, "strip1.hold"), Qt::Key_Space); // presses that button: not TAKE on the selection
+  CHECK(o.host.took() == std::vector<std::string>{"1:hold"});
+  type(button(o.rack, "strip1.hold"), Qt::Key_Right); // Next, on what is selected: using strip 1 selected it
+  CHECK(o.host.took() == std::vector<std::string>{"1:cue_next", "1:take"});
+  type(button(o.rack, "strip1.prev"), Qt::Key_2, QStringLiteral("2"));
+  CHECK(o.rack.selection() == std::vector<core::StripId>{o.second});
+  type(button(o.rack, "master.prev"), Qt::Key_1, QStringLiteral("1"));
+  CHECK(o.rack.selection() == std::vector<core::StripId>{o.first});
+}
+
+TEST_CASE("T36: a macro dial goes back to its default from the keyboard too", "[dock][t36]") {
+  Opened o;
+  auto* dial = o.rack.findChild<QAbstractSlider*>(QStringLiteral("strip1.macro1"));
+  REQUIRE(dial != nullptr);
+  const int fallback = dial->value();
+  dial->setValue(fallback + 100);
+  type(dial, Qt::Key_Delete);
+  CHECK(dial->value() == fallback);
+}
+
 TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-scripts]") {
-  for (const char* script : {"m6-dock.txt", "m6-dock-storm.txt", "m6-crossfade.txt", "m6-rack.txt",
-                             "m6-rack-reopen.txt", "m6-dock-return.txt", "m6-dock-float.txt"}) {
+  struct Script {
+    const char* name;
+    std::uint32_t strips; // the sources its run has
+  };
+  for (const auto& [script, strips] :
+       {Script{"m6-dock.txt", 2}, Script{"m6-dock-storm.txt", 2}, Script{"m6-crossfade.txt", 2}, Script{"m6-rack.txt", 2},
+        Script{"m6-rack-reopen.txt", 2}, Script{"m6-dock-return.txt", 2}, Script{"m6-dock-float.txt", 2},
+        Script{"m6-t30.txt", 12}, Script{"m6-t31.txt", 3}, Script{"m6-t32.txt", 4}, Script{"m6-t33.txt", 3},
+        Script{"m6-t35.txt", 8}}) {
     FakeHost host;
-    host.add("Background", 1);
-    host.add("Overlay", 2);
+    for (std::uint32_t i = 1; i <= strips; ++i) {
+      host.add("Source " + std::to_string(i), i);
+    }
     RackWidget rack(host);
     open(rack);
     QFile file(QStringLiteral(MILKDOBS_HOST_SCRIPTS "/") + QString::fromUtf8(script));
@@ -1391,6 +1768,9 @@ TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-
       }
       const std::string control = words[2].toStdString();
       INFO(script << ": " << raw.trimmed().toStdString());
+      if (control.starts_with("library.")) {
+        continue; // the library dock's own steps (TestHook sends them there)
+      }
       if (words[1] == QStringLiteral("press") && !control.starts_with("size.")) {
         CHECK(rack.press(control));
         ++steps;
@@ -1402,7 +1782,15 @@ TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-
       settle(rack); // a script waits, or the next queued task runs after a tick
     }
     INFO(script);
-    CHECK((steps > 0 || QString::fromUtf8(script) == QStringLiteral("m6-dock-storm.txt")));
+    CHECK((steps > 0 || QString::fromUtf8(script) == QStringLiteral("m6-dock-storm.txt") ||
+           QString::fromUtf8(script) == QStringLiteral("m6-t31.txt")));
+    if (QString::fromUtf8(script) == QStringLiteral("m6-t33.txt")) { // what the host run then measures is set up
+      const auto first = core::StripId("uuid-1");
+      CHECK(host.info(first).link == 1);
+      CHECK(host.info("uuid-2").link == 1);
+      CHECK(host.info("uuid-3").follow == first);
+      CHECK(host.info("uuid-3").followOffsetBars == 2);
+    }
   }
 }
 

@@ -1,0 +1,63 @@
+# docs/11 T31: tally with Studio mode on and off, nested scenes, a group, and a source hidden in Program.
+# Projectors open a window on the desktop and are done by hand (README.md). Run with -Sources 3. About 45 s.
+# Judged by summarize-host.py t31. Every "dock rows" label is a state the judge knows.
+wait_live 90000
+dock show
+wait 3000
+dock press size.500x1000
+dock watch on
+wait 1000
+dock rows direct
+scene new Nest
+scene new Other
+scene add Nest|MilkDOBS2
+scene remove M3|MilkDOBS2
+scene add M3|Nest
+scene group M3|MilkDOBS3|Grp
+wait 1500
+dock rows nested
+scene program Other
+wait 1500
+dock rows other
+scene program Nest
+wait 1500
+dock rows nest
+scene program M3
+wait 1000
+scene hide M3|MilkDOBS
+wait 1500
+dock rows hidden
+scene show M3|MilkDOBS
+scene hide M3|Nest
+wait 1500
+dock rows nest-hidden
+scene show M3|Nest
+scene hide M3|Grp
+wait 1500
+dock rows group-hidden
+scene show M3|Grp
+wait 1500
+dock rows shown
+scene program Other
+wait 1000
+scene studio on
+wait 1500
+scene preview M3
+wait 1500
+dock rows studio-preview
+scene preview Nest
+wait 1500
+dock rows studio-nest
+scene program M3
+wait 1000
+scene preview Other
+wait 1500
+dock rows studio-program
+scene studio off
+wait 1500
+dock rows studio-off
+scene program Other
+wait 1500
+dock rows off
+dock watch off
+quit

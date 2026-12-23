@@ -195,10 +195,10 @@ void runTest(const std::string& verb, const std::string& text) {
   const std::string name = text.substr(0, space);
   const std::string value = space == std::string::npos ? std::string{} : text.substr(space + 1);
   bool ok = false;
-  if (verb == "press" && name == "library.show") {
+  if (verb == "press" && (name == "library.show" || name == "library.hide")) {
     for (QWidget* w = gLibrary->parentWidget(); w != nullptr; w = w->parentWidget()) {
       if (auto* dock = qobject_cast<QDockWidget*>(w)) {
-        dock->show();
+        dock->setVisible(name == "library.show");
         ok = true;
         break;
       }

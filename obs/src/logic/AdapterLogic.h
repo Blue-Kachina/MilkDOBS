@@ -190,7 +190,8 @@ struct ScriptStep {
     Hotkey,     ///< hotkey <name>: runs that hotkey's callback through OBS, without any key press
     Resources,  ///< resources [label]: log this process's threads, handles, GDI and USER objects, memory and VRAM (T65)
     Collection, ///< collection <name>: switch to that scene collection, made empty if there is none (T11)
-    Dock,       ///< dock show | shot <name> | press <control> | set <control> <0-1>: the controller dock's own widgets
+    Dock,       ///< dock show | hide | shot <name> | press <control> | set <control> <0-1> | rows <label> | watch on|off
+    Scene,      ///< scene <verb> ...: scenes, groups, visibility and Studio mode through the frontend API (T30, T31)
     Churn,      ///< churn <count> <max lifetime ms>: create a private MilkDOBS source, release it while it starts (T65)
     Settings,   ///< settings [label]: log every strip's persisted settings as OBS would save them (T50, T51, T52)
     Duplicate,  ///< duplicate <position> copy|ref: OBS's Duplicate, or a second scene item for the same source (T51)
@@ -207,6 +208,14 @@ struct ParsedScript {
   std::vector<ScriptStep> steps;
   std::vector<std::string> errors; ///< "line N: ..." for every line that was not understood (it is skipped).
 };
+
+/// "<part of a preset id>:<ms>", the value of MILKDOBS_TEST_SLOW_CUE: the cue of a matching preset is reported READY
+/// that much late, so a host test can have a strip that is not ready at its boundary (T32). `ms` is 0 when not understood.
+struct SlowCue {
+  std::string preset;
+  std::int64_t ms = 0;
+};
+[[nodiscard]] SlowCue parseSlowCue(std::string_view value);
 
 /// Blank lines and lines starting with '#' are ignored. Never throws.
 [[nodiscard]] ParsedScript parseScript(std::string_view text);
