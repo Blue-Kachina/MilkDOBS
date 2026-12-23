@@ -630,7 +630,7 @@ void RackWidget::orderTabs() {
           break;
         }
       }
-    } else {
+    } else if (isAncestorOf(w)) { // docked, the chain is all of OBS's window: its widgets stay where they are
       head.push_back(w);
     }
   }

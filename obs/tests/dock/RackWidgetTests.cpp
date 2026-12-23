@@ -11,12 +11,14 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMainWindow>
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -1538,25 +1540,27 @@ TEST_CASE("T36: a row says its tally and state in words", "[dock][t36]") {
   CHECK(described("strip1.select").contains(o.host.text("MilkDOBS.Dock.IgnoreMaster")));
 }
 
+/// Where a control is: 0 the header, a strip's number its row, 100 the transport.
+int tabZone(const QString& name) {
+  if (name.startsWith(QStringLiteral("strip"))) {
+    return name.mid(5, name.indexOf(QLatin1Char('.')) - 5).toInt();
+  }
+  return name.startsWith(QStringLiteral("master.reach")) || name == QStringLiteral("master.more") ? 0 : 100;
+}
+
 TEST_CASE("T36: Tab goes through the header, the rows as they are laid out, then the transport", "[dock][t36]") {
   Opened o;
-  const auto zone = [](const QString& name) {
-    if (name.startsWith(QStringLiteral("strip"))) {
-      return name.mid(5, name.indexOf(QLatin1Char('.')) - 5).toInt();
-    }
-    return name.startsWith(QStringLiteral("master.reach")) || name == QStringLiteral("master.more") ? 0 : 100;
-  };
   const auto check = [&](const std::vector<int>& rows) {
     std::vector<int> seen;
     std::string walk;
     QWidget* last = nullptr;
     for (auto* w : tabStops(o.rack)) {
-      const int z = zone(w->objectName());
+      const int z = tabZone(w->objectName());
       walk += w->objectName().toStdString() + " ";
       if (seen.empty() || seen.back() != z) {
         seen.push_back(z);
       }
-      if (last != nullptr && zone(last->objectName()) == z && z != 100) {
+      if (last != nullptr && tabZone(last->objectName()) == z && z != 100) {
         // Within a header or a row: down, or to the right on the same line.
         const QPoint a = last->mapTo(&o.rack, last->rect().center());
         const QPoint b = w->mapTo(&o.rack, w->rect().center());
@@ -1584,6 +1588,71 @@ TEST_CASE("T36: Tab goes through the header, the rows as they are laid out, then
   o.rack.setViewPrefs(prefs);
   settle(o.rack);
   check({2, 3, 1});
+}
+
+// OBS docks the rack in its main window, and the rack then shares that window's focus chain.
+TEST_CASE("T36: a docked rack keeps its Tab stops together, apart from the rest of the window", "[dock][t36]") {
+  FakeHost host;
+  host.add("Background", 1);
+  QMainWindow window;
+  window.setAttribute(Qt::WA_DontShowOnScreen);
+  const auto other = [](const char* name) {
+    auto* button = new QPushButton;
+    button->setObjectName(QString::fromLatin1(name));
+    return button;
+  };
+  const auto dock = [&](Qt::DockWidgetArea area, QWidget* content) {
+    auto* docked = new QDockWidget(&window);
+    docked->setWidget(content);
+    window.addDockWidget(area, docked);
+  };
+  window.setCentralWidget(other("obs.central"));
+  dock(Qt::LeftDockWidgetArea, other("obs.mixer"));
+  auto* rack = new RackWidget(host); // the window's from here on
+  dock(Qt::RightDockWidgetArea, rack);
+  dock(Qt::BottomDockWidgetArea, other("obs.controls"));
+  window.resize(1600, 2000);
+  window.show();
+  settle(*rack);
+
+  const auto check = [&](const std::vector<int>& rows) {
+    const auto stops = tabStops(window);
+    const auto inRack = [&](std::size_t i) {
+      const QWidget* w = stops[i % stops.size()];
+      return w == rack || rack->isAncestorOf(w);
+    };
+    std::string walk;
+    std::vector<std::size_t> starts; // where Tab comes into the rack: the chain is a circle
+    std::vector<std::string> others;
+    for (std::size_t i = 0; i < stops.size(); ++i) {
+      walk += stops[i]->objectName().toStdString() + " ";
+      if (!inRack(i)) {
+        others.push_back(stops[i]->objectName().toStdString());
+      } else if (!inRack(i + stops.size() - 1)) {
+        starts.push_back(i);
+      }
+    }
+    INFO(walk);
+    CHECK(others.size() == 3);
+    REQUIRE(starts.size() == 1);
+    CHECK(stops[starts[0]] == rack); // its own stop, then what is in it
+    std::vector<int> seen;
+    for (std::size_t i = starts[0] + 1; i < starts[0] + stops.size() && inRack(i); ++i) {
+      const int z = tabZone(stops[i % stops.size()]->objectName());
+      if (seen.empty() || seen.back() != z) {
+        seen.push_back(z);
+      }
+    }
+    std::vector<int> want{0};
+    want.insert(want.end(), rows.begin(), rows.end());
+    want.push_back(100);
+    CHECK(seen == want);
+  };
+  check({1});
+
+  host.add("Overlay", 2); // added after docking: Qt puts its controls at the end of the window's chain
+  settle(*rack);
+  check({1, 2});
 }
 
 /// The widget that gives a person at the keyboard this action, or the key that does. A new action has to be added here.
