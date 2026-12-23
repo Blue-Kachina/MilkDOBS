@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ported from MilkDAWp2 core/tests/BeatClockTests.cpp@9941b15
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -85,6 +86,54 @@ TEST_CASE("BeatClock ignores an onset far outside the correction window", "[core
   auto result = clock.processHop(kHopSize, tempo, farOnset);
 
   CHECK(result.nextBeatSample == predictedBeat);
+}
+
+namespace {
+/// Runs `beats` beats with an on-grid onset of strength[beatIndex % 4] on each
+/// and returns the state after the last one.
+BeatClockState runBeats(BeatClock& clock, std::uint64_t& samplePos, BeatClockState state, int beats,
+                        const std::array<float, 4>& strength) {
+  const TempoEstimate tempo{120.0f, 1.0f};
+  for (int beat = 0; beat < beats; ++beat) {
+    const auto target = state.nextBeatSample;
+    const auto phase = static_cast<std::size_t>(state.beatIndex % 4);
+    while (samplePos < target) {
+      samplePos += kHopSize;
+      std::optional<Onset> onset;
+      if (samplePos >= target) {
+        onset = Onset{target, strength[phase]};
+      }
+      state = clock.processHop(samplePos, tempo, onset);
+    }
+  }
+  return state;
+}
+
+/// The beat-mod-4 phase the clock currently counts as beat 1 of the bar.
+std::uint64_t downbeatOf(const BeatClockState& state) {
+  return (state.beatIndex + 4 - state.beatInBar) % 4;
+}
+} // namespace
+
+TEST_CASE("BeatClock keeps its downbeat when another beat is only slightly stronger",
+          "[core][BeatClock]") {
+  BeatClock clock(kSampleRate, kHopSize);
+  std::uint64_t samplePos = 0;
+  auto state = clock.processHop(samplePos, TempoEstimate{120.0f, 1.0f}, std::nullopt);
+  const auto initial = downbeatOf(state);
+
+  // Near-equal beats, as on a click track: beat 2 leads by a few percent.
+  state = runBeats(clock, samplePos, state, 64, {5.0f, 5.0f, 5.2f, 5.0f});
+  CHECK(downbeatOf(state) == initial);
+}
+
+TEST_CASE("BeatClock still moves its downbeat to a clearly stronger beat", "[core][BeatClock]") {
+  BeatClock clock(kSampleRate, kHopSize);
+  std::uint64_t samplePos = 0;
+  auto state = clock.processHop(samplePos, TempoEstimate{120.0f, 1.0f}, std::nullopt);
+
+  state = runBeats(clock, samplePos, state, 64, {5.0f, 5.0f, 8.0f, 5.0f});
+  CHECK(downbeatOf(state) == 2);
 }
 
 TEST_CASE("BeatClock's downbeat heuristic favors the consistently louder beat phase",

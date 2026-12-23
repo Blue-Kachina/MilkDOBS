@@ -1134,6 +1134,21 @@ Pictures: `hosts/night-runs/design/after/`; the comparison: `hosts/night-runs/de
 
 ---
 
+## Session 26 · 23 December 2026 · The clock holds its downbeat
+
+**Intended outcome:** fix T33's cause from session 25 (the user asked). `core/src/BeatClock.cpp`: the downbeat moves only when another beat is more than 20 % stronger (D47). Two tests in `core/tests/BeatClockTests.cpp`; the near-equal one failed before the fix.
+
+| Check | Result |
+|---|---|
+| `build.ps1`, Release and Debug | ctest 504/504 and 458/458 |
+| Beat averages on `click-128.wav`, four loops (temporary print, removed) | largest over smallest 1.18 at worst, 1.08 at the end |
+| T33, portable OBS 33.0.3 (`hosts/night-runs/downbeat`) | PASS, 12/12; follows at 3.756, 3.752 and 3.749 s against 3.750 |
+| `New-Package.ps1` to `build-night-release/package-night3` | setup `b3274b64...aac4`, zip `a9ad99c0...b990`; the DLL is the T33 one (`99b5f595...`) |
+
+**Not run:** other host tests on this build, CI (not pushed), real music.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.

@@ -2,7 +2,7 @@
 
 ## Before you do anything
 - **T20 passed** on the final build (503 takes, 0 counted repeats, OBS lagged 0 frames), so by the plan `overnight2/main` is fit to merge. `main` was not touched, nothing was tagged or published.
-- New package: `build-night-release/package-night2/MilkDOBS-0.1.0-dev-windows-x64-setup.exe` (and the zip beside it). Its DLL is the tested one.
+- New package, with the downbeat fix: `build-night-release/package-night3/MilkDOBS-0.1.0-dev-windows-x64-setup.exe` (and the zip beside it). Its DLL is the one T33 ran; the other tests ran the build before the fix.
 
 ## What works now
 - The open dock tests: T30, T31 (projectors by hand), T32, T35 (+1.4 % GPU). Preset textures are the right way up, and a preset folder with non-ASCII names loads.
@@ -14,7 +14,7 @@
 
 ## What failed
 - **T80 soak (2 h): still fails**, but far better. 97 repeated frames after minute 10 (last run: 980), video memory and handles flat, OBS lagged 0. Private memory drifts up: 2119 MB at minute 10, 2201 MB at minute 120, worst sample +6.2 % against a limit of 2 %.
-- **T33, one check of twelve.** A follower copied a preset 3.29 s after its source instead of 3.75 s. The leader's bar grid moved by one beat during the run: the downbeat is picked again every 4 beats with nothing to stop it flipping, and the test's click track has no stronger beat. On real music this may show as a quantized take landing a beat early or late once in a while. Not changed.
+- **T33** failed one check overnight (the clock moved its downbeat). Fixed on the morning of 23 December at your request (D47): all twelve checks pass.
 
 ## Not shown either way
 - **The packaged folder has not been loaded by OBS on this machine.** Portable OBS never picked it up from `OBS_PLUGINS_PATH` (same on 21 December). The release dry run does load it, on a clean runner. Check it when you install.
@@ -26,7 +26,6 @@ Zero-copy (T21), Linux on real hardware, T72 (Flatpak), macOS in OBS, the second
 ## Decisions waiting for you
 - **D45** (proposed): `ListPresets` returns stored tags only; `lastPrepareMs` counts since OBS started; frame traces only in test runs.
 - **D46** (proposed): Linux and macOS are readback only, macOS from 13.3, built on `macos-15`; thread priorities do nothing there.
-- **Downbeat:** should the clock keep its downbeat unless another beat is clearly stronger? I recommend yes; it is the cause of the T33 failure.
 - A new scene collection inherits the tap leader and the controller hotkeys. Should it?
 - T32's text mentions a "slip together" switch that does not exist. Build it, or drop it from docs/11?
 - Before publishing Linux or macOS packages: `THIRD_PARTY_NOTICES.md` names only the Windows files.

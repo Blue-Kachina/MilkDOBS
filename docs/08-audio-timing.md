@@ -77,6 +77,8 @@ projectM is given only the frames between the previous `audioEnd` and this one, 
 - `N bars` = the next downbeat whose bar index is divisible by N;
 - `drop` = the next Energy-mode drop event, or never.
 
+The downbeat is the beat of the four with the most bass-onset strength on average. The clock keeps the one it has unless another is more than 20 % stronger, because moving it moves every bar boundary.
+
 Beat times live in audio time. They are mapped to video time with the same timestamp index plus `visual_offset_ms`, so a take **looks** as if it lands on the beat the viewer hears.
 
 **The clock leader** (one per Runtime) can be:

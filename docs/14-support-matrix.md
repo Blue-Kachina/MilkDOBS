@@ -29,20 +29,19 @@ Linux and macOS use readback only. The module is built against the OBS 31.1.1 SD
 | T24, fallback from zero-copy; T25 on readback | Pass |
 | T30 (sources and collections), T32 (take all) | Pass, each after a failed first run whose cause was in the test or left over from it |
 | T31 (tally) | Automated part passes. The projector step is manual and not recorded. |
-| T33 (links and follow) | **Fails one check** of twelve (see below) |
+| T33 (links and follow) | Pass, all twelve checks, after the downbeat fix (D47); it failed one check before |
 | T34 (crossfader) | Levels and pixels match; stacked sources match the calculated colours |
 | T35 (dock cost) | Pass: the dock adds 1.4 % GPU when open, 0.9 % with a cue preview |
 | T36 (keyboard and screen reader) | Widget tests pass. The Narrator pass has not been run. |
 | T21, zero-copy, three sources | **Fails** (see below) |
 | T80, two-hour soak | **Fails** (see below) |
 
-The package built after these runs has not been loaded by OBS on the reference PC: portable OBS did not pick it up, so that check is open. Its DLL is the tested one.
+The package built after these runs has not been loaded by OBS on the reference PC: portable OBS did not pick it up, so that check is open. The other results predate the downbeat fix, a change to the beat clock only; T33 was run on it.
 
 ## Known issues
 
 - **T80 soak fails.** Three sources for two hours: 97 repeated frames after minute 10. OBS's private memory went from 2119 to 2201 MB between minute 10 and minute 120, with the worst sample 6.2 % up against a limit of 2 %. Video memory and handles stayed flat and OBS lagged 0 frames. A separate 600-take run levelled off, and did not point to a leak in MilkDOBS.
 - **T21 zero-copy fails.** `video_render` p99 was 222 to 1058 µs against a limit of 100 µs, with 4 counted repeats. Zero-copy stays experimental and off by default. It was not re-run with the latest build.
-- **A follower can be one beat early (T33).** The clock picks the downbeat again every 4 beats and can move it, so a take on a bar may land a beat early or late. It was seen on a click track with no stronger beat.
 - **Look effects are not judged by eye.** Glow is visible; trails, blur and kaleidoscope cannot be seen on the flat test presets.
 - **Textures beside a preset folder with a non-ASCII path** may not be found. This comes from reading the code and has not been tested. The presets themselves load.
 - A new scene collection keeps the tap-tempo clock leader and the controller's master hotkeys from the previous one.
