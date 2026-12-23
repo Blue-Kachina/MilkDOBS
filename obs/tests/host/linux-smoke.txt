@@ -1,0 +1,22 @@
+# A short run in a real OBS under Xvfb (packaging/linux/smoke-test.sh). It proves that things work, not how smoothly.
+wait_live 120000
+wait 2000
+stats
+dock show
+dock press library.show
+wait 2000
+dock press strip1.more
+wait 2000
+dock shot smoke-controller
+dock shot library.smoke
+obsstats smoke
+cmd cue_next
+wait 4000
+cmd take
+wait 4000
+stats
+screenshot
+screenshot program
+resources end
+wait 2000
+quit
