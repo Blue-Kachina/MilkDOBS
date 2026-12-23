@@ -1,0 +1,15 @@
+# A preset folder with names outside ASCII: both presets load, and two takes go there and back. Run through
+# app-fixes-unicode.ps1. The second take finds its deck parked for about 4 s (audio_skipped_frames). About 30 s.
+wait_live 90000
+wait 3000
+stats
+screenshot
+cmd cue_next
+cmd take
+wait 4000
+stats
+cmd cue_next
+cmd take
+wait 4000
+stats
+quit
