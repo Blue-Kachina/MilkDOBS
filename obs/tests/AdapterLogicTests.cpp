@@ -466,3 +466,54 @@ TEST_CASE("parseScript reads the T50-T52 steps: settings and duplicate", "[obs][
   CHECK(parsed.steps[2].a == 2);
   CHECK(parsed.steps[2].text == "ref");
 }
+
+TEST_CASE("parseScript reads the T30, T31 and T35 steps: scenes, Studio mode and the dock's state", "[obs][script]") {
+  const auto parsed = obs::parseScript("scene new Other\n"
+                                       "scene add Nest|MilkDOBS2\n"
+                                       "scene remove M3|MilkDOBS2\n"
+                                       "scene hide M3|MilkDOBS\n"
+                                       "scene show M3|MilkDOBS\n"
+                                       "scene source M3|Added one\n"
+                                       "scene group M3|MilkDOBS3|Grp\n"
+                                       "scene program M3\n"
+                                       "scene preview Nest\n"
+                                       "scene studio on\n"
+                                       "dock hide\n"
+                                       "dock rows after the switch\n"
+                                       "dock watch on\n"
+                                       "dock watch off\n");
+  CHECK(parsed.errors.empty());
+  REQUIRE(parsed.steps.size() == 14);
+  CHECK(parsed.steps[0].kind == obs::ScriptStep::Kind::Scene);
+  CHECK(parsed.steps[0].verb == "new");
+  CHECK(parsed.steps[0].text == "Other");
+  CHECK(parsed.steps[5].text == "M3|Added one");
+  CHECK(parsed.steps[6].verb == "group");
+  CHECK(parsed.steps[10].kind == obs::ScriptStep::Kind::Dock);
+  CHECK(parsed.steps[10].verb == "hide");
+  CHECK(parsed.steps[11].text == "after the switch");
+
+  const auto bad = obs::parseScript("scene new\n"
+                                    "scene new a|b\n"
+                                    "scene add M3\n"
+                                    "scene add M3|\n"
+                                    "scene group M3|x\n"
+                                    "scene studio maybe\n"
+                                    "scene delete M3\n"
+                                    "dock hide now\n"
+                                    "dock rows\n"
+                                    "dock watch\n"
+                                    "dock watch 1\n");
+  CHECK(bad.steps.empty());
+  CHECK(bad.errors.size() == 11);
+}
+
+TEST_CASE("parseSlowCue reads MILKDOBS_TEST_SLOW_CUE", "[obs][script]") {
+  CHECK(obs::parseSlowCue("grey:2500").preset == "grey");
+  CHECK(obs::parseSlowCue("grey:2500").ms == 2500);
+  CHECK(obs::parseSlowCue("D:\\p\\grey.milk:10").preset == "D:\\p\\grey.milk");
+  for (const char* bad : {"", "grey", "grey:", ":5", "grey:0", "grey:x", "grey:999999"}) {
+    CAPTURE(bad);
+    CHECK(obs::parseSlowCue(bad).ms == 0);
+  }
+}

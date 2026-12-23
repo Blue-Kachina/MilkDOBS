@@ -378,6 +378,81 @@ void changeAudio(const std::string& verb, const std::string& text) {
       task, false);
 }
 
+/// T30, T31: scenes, groups, visibility and Studio mode, as a user changes them, on the UI thread. See parseScript.
+void changeScene(const std::string& verb, const std::string& text) {
+  struct Task {
+    std::string verb;
+    std::string text;
+  } task{verb, text};
+  obs_queue_task(
+      OBS_TASK_UI,
+      [](void* param) {
+        const Task& t = *static_cast<const Task*>(param);
+        std::vector<std::string> names;
+        for (std::size_t at = 0;;) {
+          const auto bar = t.text.find('|', at);
+          names.push_back(t.text.substr(at, bar - at));
+          if (bar == std::string::npos) {
+            break;
+          }
+          at = bar + 1;
+        }
+        bool done = false;
+        if (t.verb == "studio") {
+          obs_frontend_set_preview_program_mode(t.text == "on");
+          done = obs_frontend_preview_program_mode_active() == (t.text == "on");
+        } else if (t.verb == "new") {
+          obs_scene_t* scene = obs_scene_create(names[0].c_str()); // OBS lists it, and holds it
+          done = scene != nullptr;
+          obs_scene_release(scene);
+        } else if (obs_source_t* owner = obs_get_source_by_name(names[0].c_str())) {
+          obs_scene_t* scene = obs_scene_from_source(owner);
+          if (t.verb == "program") {
+            obs_frontend_set_current_scene(owner);
+            done = scene != nullptr;
+          } else if (t.verb == "preview") {
+            obs_frontend_set_current_preview_scene(owner);
+            done = scene != nullptr && obs_frontend_preview_program_mode_active();
+          } else if (scene != nullptr && t.verb == "add") {
+            obs_source_t* source = obs_get_source_by_name(names[1].c_str());
+            done = source != nullptr && obs_scene_add(scene, source) != nullptr;
+            obs_source_release(source);
+          } else if (scene != nullptr && t.verb == "source") {
+            const auto strips = Runtime::instance().bus().strips();
+            obs_source_t* first = strips.empty() ? nullptr : obs_get_source_by_uuid(strips.front().id.c_str());
+            obs_data_t* settings = obs_data_create();
+            if (first != nullptr) { // the same preset folder and audio as the others
+              obs_data_t* theirs = obs_source_get_settings(first);
+              obs_data_apply(settings, theirs);
+              obs_data_release(theirs);
+              obs_source_release(first);
+            }
+            obs_source_t* made = obs_source_create("milkdobs_visualizer_v1", names[1].c_str(), settings, nullptr);
+            obs_data_release(settings);
+            done = made != nullptr && obs_scene_add(scene, made) != nullptr; // the scene keeps it alive
+            obs_source_release(made);
+          } else if (scene != nullptr) {
+            obs_sceneitem_t* item = obs_scene_find_source_recursive(scene, names[1].c_str());
+            if (item == nullptr) {
+              done = false;
+            } else if (t.verb == "remove") {
+              obs_sceneitem_remove(item);
+              done = true;
+            } else if (t.verb == "hide" || t.verb == "show") {
+              obs_sceneitem_set_visible(item, t.verb == "show");
+              done = true;
+            } else if (t.verb == "group") {
+              done = obs_scene_insert_group(scene, names[2].c_str(), &item, 1) != nullptr;
+            }
+          }
+          obs_source_release(owner);
+        }
+        blog(done ? LOG_INFO : LOG_WARNING, "[milkdobs] test: scene %s %s %s", t.verb.c_str(), t.text.c_str(),
+             done ? "done" : "FAILED");
+      },
+      &task, true);
+}
+
 void run(std::string path) {
   std::ifstream in(std::filesystem::path(path), std::ios::binary);
   std::ostringstream text;
@@ -504,6 +579,9 @@ void run(std::string path) {
       break;
     case ScriptStep::Kind::Settings:
       logSettings(step.text);
+      break;
+    case ScriptStep::Kind::Scene:
+      changeScene(step.verb, step.text);
       break;
     case ScriptStep::Kind::Duplicate:
       duplicateStrip(step.a, step.text == "ref");

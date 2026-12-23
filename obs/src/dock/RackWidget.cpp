@@ -523,6 +523,7 @@ void RackWidget::refresh() {
   list_.update(strips_, nowNs);
   refreshRows(nowNs);
   refreshMaster(nowNs);
+  ++ticks_;
 }
 
 void RackWidget::refreshRows(std::int64_t nowNs) {
@@ -703,6 +704,16 @@ void RackWidget::reset() {
 void RackWidget::forgetCollection() {
   prefs_ = {};
   reset();
+}
+
+std::vector<RackWidget::ShownRow> RackWidget::shownRows() const {
+  std::vector<ShownRow> out;
+  for (const auto& id : order_) {
+    if (const auto it = rows_.find(id); it != rows_.end()) {
+      out.push_back({id, it->second->position(), it->second->titleText(), it->second->tallyText()});
+    }
+  }
+  return out;
 }
 
 // ---- Commands ---------------------------------------------------------------------------------------------------

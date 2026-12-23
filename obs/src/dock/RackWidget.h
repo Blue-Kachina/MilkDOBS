@@ -71,6 +71,16 @@ public:
   /// preferences of its own sets them after this; a new one is never told anything, and so starts with the defaults.
   void forgetCollection();
 
+  /// One row as it is on screen, for the test hook (T30, T31).
+  struct ShownRow {
+    core::StripId id;
+    std::uint32_t position = 0;
+    QString title;
+    QString tally;
+  };
+  [[nodiscard]] std::vector<ShownRow> shownRows() const; ///< In the order they are laid out, ghosts included.
+  [[nodiscard]] std::uint64_t ticks() const noexcept { return ticks_; } ///< refresh() calls so far: the "UI tick".
+
   /// What a key does while the dock has the focus. False when it is not one of the dock's keys.
   bool handleKey(const core::KeyPress& press);
   /// A preset dropped on a row: cue it there.
@@ -159,6 +169,7 @@ private:
   QLabel* empty_ = nullptr;
   ElidedLabel* message_ = nullptr;
   std::int64_t messageNs_ = 0; // when it was said; 0: the resting line
+  std::uint64_t ticks_ = 0;
   bool setupOpen_ = false;
   QPushButton* tempo_ = nullptr; // the readout; it opens the popover
   Card* tempoBox_ = nullptr;

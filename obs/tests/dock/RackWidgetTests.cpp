@@ -36,6 +36,7 @@
 
 #include "dock/RackRowWidget.h"
 #include "dock/RackWidget.h"
+#include "dock/TallyWatch.h"
 #include "milkdobs/core/ControlBus.h"
 
 using namespace milkdobs;
@@ -1280,7 +1281,52 @@ TEST_CASE("A collection that is dropped takes its view preferences with it", "[d
   rack.forgetCollection();
   CHECK(rack.viewPrefs() == obs::ViewPrefs{});
   settle(rack);
-  CHECK(rack.findChild<QPushButton*>(QStringLiteral("strip1.next")) != nullptr); // nothing is filtered out
+  CHECK(rack.shownRows().size() == 2); // nothing is filtered out any more
+}
+
+TEST_CASE("The rack says what each row shows, and counts its ticks", "[dock]") {
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack);
+  host.strip(first).snapshot.tally = core::StripSnapshot::Tally::None;
+  rack.refresh();
+  const auto rows = rack.shownRows();
+  REQUIRE(rows.size() == 2);
+  CHECK(rows[0].id == first);
+  CHECK(rows[0].position == 1);
+  CHECK(rows[0].title == QStringLiteral("1  Background"));
+  CHECK(rows[0].tally == host.text("MilkDOBS.Dock.Off"));
+
+  const auto before = rack.ticks();
+  host.strip(first).snapshot.tally = core::StripSnapshot::Tally::Program;
+  CHECK(rack.shownRows()[0].tally == host.text("MilkDOBS.Dock.Off")); // not until the next tick
+  rack.refresh();
+  CHECK(rack.ticks() == before + 1);
+  CHECK(rack.shownRows()[0].tally == host.text("MilkDOBS.Dock.Program"));
+}
+
+TEST_CASE("The tally watch counts the ticks until a row agrees with OBS", "[dock]") {
+  obs::TallyWatch watch;
+  watch.sample("a", "Off", "Off", 1);
+  CHECK(watch.result().changes == 0);
+  watch.sample("a", "PGM", "Off", 1); // switched between two ticks
+  CHECK(watch.result().behind == 1);
+  watch.sample("a", "PGM", "PGM", 2);
+  CHECK(watch.result().changes == 1);
+  CHECK(watch.result().maxLag == 1);
+  CHECK(watch.result().behind == 0);
+
+  watch.sample("a", "PVW", "PGM", 5);
+  watch.sample("a", "PVW", "PGM", 6);
+  watch.sample("a", "Off", "PGM", 7); // another change does not restart the count
+  watch.sample("a", "Off", "Off", 8);
+  CHECK(watch.result().changes == 3);
+  CHECK(watch.result().maxLag == 3);
+
+  watch.sample("b", "Off", "PGM", 8); // wrong without a change
+  CHECK(watch.result().behind == 1);
 }
 
 TEST_CASE("A row scrolled out of view gives its picture back", "[dock][thumbnails]") {

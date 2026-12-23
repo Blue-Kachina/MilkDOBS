@@ -324,9 +324,40 @@ ParsedScript parseScript(std::string_view text) {
       step.kind = ScriptStep::Kind::Dock;
       step.verb = std::string(nextWord(rest));
       step.text = std::string(rest);
-      const bool bare = step.verb == "show";
-      if ((!bare && step.verb != "shot" && step.verb != "press" && step.verb != "set") || step.text.empty() != bare) {
-        fail("expected: dock show | shot <name> | press <control> | set <control> <0-1>");
+      const bool bare = step.verb == "show" || step.verb == "hide";
+      const bool named = step.verb == "shot" || step.verb == "press" || step.verb == "set" || step.verb == "rows";
+      const bool watch = step.verb == "watch" && (step.text == "on" || step.text == "off");
+      if ((!bare && !named && !watch) || step.text.empty() != bare) {
+        fail("expected: dock show | hide | shot <name> | press <control> | set <control> <0-1> | rows <label> | watch on|off");
+        continue;
+      }
+    } else if (word == "scene") {
+      step.kind = ScriptStep::Kind::Scene;
+      step.verb = std::string(nextWord(rest));
+      step.text = std::string(rest);
+      const auto parts = [&] { // "a|b|c": how many non-empty parts, 0 when one is empty
+        std::size_t count = 0;
+        std::string_view left = rest;
+        while (true) {
+          const auto bar = left.find('|');
+          if (left.substr(0, bar).empty()) {
+            return std::size_t{0};
+          }
+          ++count;
+          if (bar == std::string_view::npos) {
+            return count;
+          }
+          left.remove_prefix(bar + 1);
+        }
+      }();
+      const auto& v = step.verb;
+      const bool one = (v == "new" || v == "program" || v == "preview") && parts == 1;
+      const bool two = (v == "add" || v == "remove" || v == "hide" || v == "show" || v == "source") && parts == 2;
+      const bool group = v == "group" && parts == 3;
+      const bool studio = v == "studio" && (step.text == "on" || step.text == "off");
+      if (!one && !two && !group && !studio) {
+        fail("expected: scene new|program|preview <scene> | add|remove|hide|show <scene>|<item> | source <scene>|<name> | "
+             "group <scene>|<item>|<group> | studio on|off");
         continue;
       }
     } else if (word == "obsstats") {
@@ -356,6 +387,17 @@ ParsedScript parseScript(std::string_view text) {
     result.steps.push_back(std::move(step));
   }
   return result;
+}
+
+SlowCue parseSlowCue(std::string_view value) {
+  SlowCue out;
+  const auto colon = value.rfind(':');
+  if (colon != std::string_view::npos && colon > 0 && parseInt(value.substr(colon + 1), out.ms, 1, 60'000)) {
+    out.preset = std::string(value.substr(0, colon));
+  } else {
+    out.ms = 0;
+  }
+  return out;
 }
 
 std::string_view statusName(SourceStatus status) noexcept {

@@ -78,6 +78,21 @@ std::uint32_t testSeed() {
   return seed;
 }
 
+/// MILKDOBS_TEST_SLOW_CUE (a test hook for T32): "<part of a preset id>:<ms>", see parseSlowCue.
+const SlowCue& testSlowCue() {
+  static const SlowCue slow = [] {
+    char* value = nullptr;
+    std::size_t length = 0;
+    SlowCue out;
+    if (_dupenv_s(&value, &length, "MILKDOBS_TEST_SLOW_CUE") == 0 && value != nullptr) {
+      out = parseSlowCue(value);
+      std::free(value);
+    }
+    return out;
+  }();
+  return slow;
+}
+
 /// MILKDOBS_TEST_INTEROP_FAIL (a test hook for T24): makes zero-copy fail at the named step.
 struct InteropTestFault {
   engine::InteropFault engine = engine::InteropFault::None;
@@ -236,6 +251,7 @@ private:
   [[nodiscard]] bool stepPreroll(engine::Deck& incoming, bool burn);
   void stopPreroll(engine::Deck& incoming);
   void cueFailed(const std::string& reason);
+  [[nodiscard]] bool heldForTest(const Slot& slot, std::int64_t v);
   void commitTake(std::int64_t v, std::int64_t interval);
   void finishTake(std::int64_t interval);
   void queueSetting(const std::string& key, const core::DirectorAction& action);
@@ -315,6 +331,8 @@ private:
   PendingTake running_;      // on screen now, until settleV_
   std::int64_t settleV_ = 0; // when the outgoing deck stops contributing (0: no take is running)
   Preroll preroll_ = Preroll::None;
+  std::uint64_t heldToken_ = 0; // MILKDOBS_TEST_SLOW_CUE: the load whose READY is being held back
+  std::int64_t heldUntilV_ = 0;
   Clock::time_point prerollSince_{};
   std::uint64_t publishedBefore_ = 0;
   std::uint32_t snapshotBefore_ = 0;
@@ -1873,7 +1891,7 @@ void VisualizerSource::stepDecks(std::int64_t v, std::int64_t interval) {
   } else {
     stopPreroll(incoming);
   }
-  if (!cueReported_ && !pending_.active && (fresh || !imminent)) {
+  if (!cueReported_ && !pending_.active && (fresh || !imminent) && !heldForTest(slot, v)) {
     // With a boundary this close, READY means "with frames in hand": otherwise the take slips one boundary (docs/04).
     cueReported_ = true;
     const engine::LoadRecord load = incoming.lastLoad();
@@ -1884,6 +1902,21 @@ void VisualizerSource::stepDecks(std::int64_t v, std::int64_t interval) {
   if (pending_.active && fresh) {
     commitTake(v, interval);
   }
+}
+
+/// True while a test holds this load's READY back (testSlowCue); always false without the variable.
+bool VisualizerSource::heldForTest(const Slot& slot, std::int64_t v) {
+  const SlowCue& slow = testSlowCue();
+  if (slow.ms == 0 || slot.preset.find(slow.preset) == std::string::npos) {
+    return false;
+  }
+  if (heldToken_ != slot.token) {
+    heldToken_ = slot.token;
+    heldUntilV_ = v + slow.ms * 1'000'000;
+    blog(LOG_INFO, "[milkdobs] %s: test: READY of %s held back %lld ms (MILKDOBS_TEST_SLOW_CUE)", name_.c_str(),
+         slot.preset.c_str(), static_cast<long long>(slow.ms));
+  }
+  return v < heldUntilV_;
 }
 
 void VisualizerSource::cueFailed(const std::string& reason) {

@@ -654,6 +654,14 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
   summary_->setLine(summary.join(QStringLiteral(" \u00B7 ")));
 }
 
+QString RackRowWidget::titleText() const {
+  return header_->accessibleName();
+}
+
+QString RackRowWidget::tallyText() const {
+  return tally_->text();
+}
+
 void RackRowWidget::present(const core::RackRow& row,
                             const core::StripSnapshot& snapshot,
                             bool compact,
