@@ -2,12 +2,16 @@ include(${CMAKE_SOURCE_DIR}/cmake/FetchCatch2.cmake)
 
 # Engine tests need a GL 3.3 context. Where none exists (a headless CI runner), the GL cases report
 # SKIPPED with the reason instead of passing silently. DeckTests also skips without MILKDOBS_TEST_PROJECTM_DLL (an
-# environment variable: the patched projectM-4.dll).
+# environment variable: the path of the patched projectM library).
 add_executable(milkdobs_engine_tests
   FramePublisherTests.cpp
   DeckTests.cpp
-  InteropPublisherTests.cpp
+  GlContextTests.cpp
+  TestEnv.h
 )
+if(WIN32)
+  target_sources(milkdobs_engine_tests PRIVATE InteropPublisherTests.cpp)
+endif()
 milkdobs_test_no_crash_dialogs(milkdobs_engine_tests)
 
 target_link_libraries(milkdobs_engine_tests PRIVATE

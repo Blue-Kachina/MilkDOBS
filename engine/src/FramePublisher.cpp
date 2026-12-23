@@ -8,6 +8,8 @@
 #include <chrono>
 #include <cstring>
 
+#include "Platform.h"
+
 namespace milkdobs::engine {
 
 FrameTarget::FrameTarget(const GlApi& gl, int width, int height)
@@ -162,7 +164,7 @@ bool FramePublisher::signalled(const Slot& slot, std::uint64_t waitNs) {
   if (slot.order == submitted_ && waitNs > 0 && result == glc::kTimeoutExpired) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::nanoseconds(waitNs);
     do {
-      YieldProcessor();
+      spinPause();
       result = gl_.clientWaitSync(slot.sync, 0, 0);
     } while (result == glc::kTimeoutExpired && std::chrono::steady_clock::now() < deadline);
   }

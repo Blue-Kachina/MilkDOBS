@@ -310,15 +310,15 @@ struct FakeGpu {
   static inline double nextDoneAt = 0.0;     // of the frame submitted next
   static inline std::vector<double> doneAt;  // by fence, in submit order
 
-  static GLsync_ WINAPI fence(GLenum, GLbitfield) {
+  static GLsync_ MILKDOBS_GL_CALL fence(GLenum, GLbitfield) {
     // One context finishes its frames in order.
     doneAt.push_back(doneAt.empty() ? nextDoneAt : std::max(nextDoneAt, doneAt.back()));
     return reinterpret_cast<GLsync_>(static_cast<std::uintptr_t>(doneAt.size()));
   }
-  static GLenum WINAPI wait(GLsync_ sync, GLbitfield, std::uint64_t) {
+  static GLenum MILKDOBS_GL_CALL wait(GLsync_ sync, GLbitfield, std::uint64_t) {
     return doneAt[reinterpret_cast<std::uintptr_t>(sync) - 1] <= now ? glc::kAlreadySignaled : glc::kTimeoutExpired;
   }
-  static void WINAPI remove(GLsync_) {}
+  static void MILKDOBS_GL_CALL remove(GLsync_) {}
 };
 
 struct PacedResult {

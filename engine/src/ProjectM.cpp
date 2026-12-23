@@ -6,30 +6,15 @@
 
 #include <algorithm>
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
+#include "Platform.h"
 
 namespace milkdobs::engine {
 
 namespace {
 
-std::wstring widen(const std::string& text) {
-  const int size = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
-  std::wstring out(static_cast<std::size_t>(size > 0 ? size - 1 : 0), L'\0');
-  if (size > 1) {
-    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, out.data(), size);
-  }
-  return out;
-}
-
 template <typename Fn>
-void bind(HMODULE module, Fn& out, const char* name, std::string& missing) {
-  out = reinterpret_cast<Fn>(GetProcAddress(module, name));
+void bind(void* module, Fn& out, const char* name, std::string& missing) {
+  out = reinterpret_cast<Fn>(librarySymbol(module, name));
   if (out == nullptr) {
     missing += std::string(missing.empty() ? "" : ", ") + name;
   }
@@ -39,11 +24,10 @@ void bind(HMODULE module, Fn& out, const char* name, std::string& missing) {
 
 ProjectMLibrary::LoadResult ProjectMLibrary::load(const std::string& dllPath) {
   LoadResult result;
-  HMODULE module = LoadLibraryExW(widen(dllPath).c_str(), nullptr,
-                                  LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+  std::string error;
+  void* module = openLibrary(dllPath, error);
   if (module == nullptr) {
-    result.unavailableReason = "projectM could not be loaded from " + dllPath + " (error " +
-                               std::to_string(GetLastError()) + ")";
+    result.unavailableReason = "projectM could not be loaded from " + dllPath + " (" + error + ")";
     return result;
   }
   std::unique_ptr<ProjectMLibrary> lib(new ProjectMLibrary());
@@ -91,14 +75,14 @@ ProjectMLibrary::LoadResult ProjectMLibrary::load(const std::string& dllPath) {
 
 ProjectMLibrary::~ProjectMLibrary() {
   if (module_ != nullptr) {
-    FreeLibrary(static_cast<HMODULE>(module_));
+    closeLibrary(module_);
   }
 }
 
 std::unique_ptr<ProjectMInstance> ProjectMInstance::create(std::shared_ptr<const ProjectMLibrary> library,
                                                            const Settings& settings, std::string& error) {
   const auto& fn = library->functions();
-  // Null load proc: projectM's own resolver (glad + wglGetProcAddress) resolves against the context that
+  // Null load proc: projectM's own resolver (glad + the current context's GetProcAddress) resolves against the context that
   // is current now. Only the first create in the process initialises the resolver (docs/04 T23).
   ProjectMHandle handle = fn.createWithOpenGlLoadProc(nullptr, nullptr);
   if (handle == nullptr) {

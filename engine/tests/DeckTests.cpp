@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 
+#include "TestEnv.h"
 #include "milkdobs/engine/Deck.h"
 #include "milkdobs/engine/GlContext.h"
 #include "milkdobs/engine/ProjectM.h"
@@ -24,17 +25,6 @@ using namespace milkdobs::engine;
 namespace {
 
 constexpr std::int64_t kInterval = 16'666'667;
-
-std::string envValue(const char* name) {
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) {
-    return {};
-  }
-  std::string out(value);
-  std::free(value);
-  return out;
-}
 
 bool waitFor(const std::function<bool()>& done, int ms = 5000) {
   const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);

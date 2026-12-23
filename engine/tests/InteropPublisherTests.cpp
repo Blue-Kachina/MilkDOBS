@@ -18,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+#include "TestEnv.h"
 #include "milkdobs/core/FrameMailbox.h"
 #include "milkdobs/engine/Deck.h"
 #include "milkdobs/engine/FramePublisher.h"
@@ -211,17 +212,6 @@ void submitColour(const GlApi& gl, FramePublisher& publisher, std::uint64_t numb
 }
 
 std::uint64_t numberIn(const std::uint8_t* pixel) { return pixel[0] + 256ULL * pixel[1]; }
-
-std::string envValue(const char* name) {
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) {
-    return {};
-  }
-  std::string out(value);
-  std::free(value);
-  return out;
-}
 
 bool waitFor(const std::function<bool()>& done, int ms = 20000) {
   const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);

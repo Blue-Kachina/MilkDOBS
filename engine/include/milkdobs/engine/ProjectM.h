@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Adapted from MilkDAWp2 engine/ProjectMLibrary.h and ProjectMInstance.h (JUCE removed; Win32 loader).
+// Adapted from MilkDAWp2 engine/ProjectMLibrary.h and ProjectMInstance.h (JUCE removed).
 
 #pragma once
 
@@ -67,7 +67,7 @@ public:
     std::string unavailableReason;                  // empty when library is non-null
   };
 
-  /// Loads `dllPath` (an absolute path; the DLL's own directory is searched for its dependencies).
+  /// Loads `dllPath` (an absolute path; the library's own directory is searched for its dependencies).
   /// Names every missing symbol in the reason, and says so when the stock projectM (no patch 0001) is found.
   [[nodiscard]] static LoadResult load(const std::string& dllPath);
 
