@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 The MilkDOBS contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<component type="addon">
+  <id>com.obsproject.Studio.Plugin.MilkDOBS</id>
+  <extends>com.obsproject.Studio</extends>
+  <name>MilkDOBS</name>
+  <summary>projectM visualizer with live preset switching</summary>
+  <url type="homepage">https://github.com/Blue-Kachina/MilkDOBS</url>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+</component>

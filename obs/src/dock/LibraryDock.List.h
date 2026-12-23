@@ -60,6 +60,7 @@ public:
   /// True when a badge changed.
   bool setPlaying(LibraryPlaying playing);
   [[nodiscard]] core::LibraryGroup group() const noexcept { return group_; }
+  using QAbstractItemModel::sort; // the overload below does not replace it
   [[nodiscard]] core::LibrarySort sort() const noexcept { return sort_; }
 
   // ---- By row

@@ -1,8 +1,13 @@
-# Builds the core and the engine and runs the CTest suite on every push and pull request.
+# Builds the core and the engine and runs the CTest suite on every push and pull request. On Linux and macOS it also builds
+# the OBS module and packages it: a tarball and a plugin bundle, as artifacts.
 #
 # Windows runs without projectM and mostly without GL (the runner has no GL 3.3), so its GL tests skip there; they run on
 # the reference machine. Linux runs all of them on Mesa's llvmpipe and fails if one skips: that proves correctness, never
 # speed. macOS runs what the runner's OpenGL allows and prints the reason for each skip.
+#
+# What the packages have been through: Linux is started in a real OBS on a virtual X11 display with llvmpipe
+# (packaging/linux/smoke-test.sh), nothing more. macOS is only built: untested on hardware. The Flatpak extension is built
+# when the last commit's message has [flatpak] in it, because it downloads the whole OBS Flatpak.
 name: ci
 
 on:
@@ -38,7 +43,7 @@ jobs:
         run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
       # mdo-probe needs a GPU and the patched projectM DLL; it runs on the reference machine, not here.
 
-  engine:
+  posix:
     strategy:
       fail-fast: false
       matrix:
@@ -46,21 +51,31 @@ jobs:
           - os: ubuntu-24.04
             triplet: x64-linux-dynamic
             library: libprojectM-4.so
+            package: linux-x86_64
           - os: macos-15 # GitHub has retired macos-14
             triplet: arm64-osx-dynamic
             library: libprojectM-4.dylib
+            package: macos-arm64-untested
+    name: ${{ matrix.package }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash # with pipefail
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install OpenGL
+      - name: Install OpenGL, Qt and what libobs needs
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy libgl-dev libopengl-dev libegl-dev libegl-mesa0 libgl1-mesa-dri
+          sudo apt-get install -qy --no-install-recommends \
+            libgl-dev libopengl-dev libegl-dev libegl-mesa0 libgl1-mesa-dri ninja-build \
+            qt6-base-dev qt6-base-private-dev \
+            extra-cmake-modules libavcodec-dev libavdevice-dev libavformat-dev libavutil-dev libswresample-dev \
+            libswscale-dev libjansson-dev uthash-dev zlib1g-dev uuid-dev libglib2.0-dev libpulse-dev libdrm-dev \
+            libwayland-dev libxkbcommon-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-xinput-dev libxcb-randr0-dev \
+            libxcb-shm0-dev libxcb-xfixes0-dev libxcb-composite0-dev libxcb-xinerama0-dev
 
       # The patched projectM (docs/09). It only changes with the overlay, so it is kept, also when a later step fails.
       - name: Restore projectM
@@ -86,8 +101,27 @@ jobs:
           path: ${{ runner.temp }}/pm/installed
           key: ${{ steps.projectm.outputs.cache-primary-key }}
 
+      # The oldest OBS we support, from pinned sources. It only changes with the script.
+      - name: Restore the OBS SDK
+        id: sdk
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/obs-sdk
+          key: obs-sdk-${{ matrix.os }}-${{ hashFiles('packaging/get-obs-sdk.sh') }}
+      - name: Build the OBS SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: bash packaging/get-obs-sdk.sh "$RUNNER_TEMP/obs-sdk"
+      - name: Keep the OBS SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/obs-sdk
+          key: ${{ steps.sdk.outputs.cache-primary-key }}
+
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
+            -DMILKDOBS_BUILD_OBS=ON "-DMILKDOBS_OBS_SDK_DIR=$RUNNER_TEMP/obs-sdk"
       - name: Build
         run: cmake --build build --parallel 4 -- -k # every error in one run
       - name: Test
@@ -107,3 +141,58 @@ jobs:
               exit 1
             fi
           fi
+
+      - name: Where a dock test crashed
+        if: failure() && runner.os == 'macOS'
+        run: |
+          for test in milkdobs_dock_tests milkdobs_library_dock_tests; do
+            QT_QPA_PLATFORM=offscreen lldb --batch -o run -k 'bt 40' "build/obs/$test" 2>&1 | tail -n 60
+          done
+
+      - name: Package
+        run: |
+          case "$RUNNER_OS" in Linux) os=linux ;; *) os=macos ;; esac
+          bash packaging/$os/package.sh build "$RUNNER_TEMP/pm/installed/${{ matrix.triplet }}" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: milkdobs-${{ matrix.package }}
+          path: dist/MilkDOBS-*
+          if-no-files-found: error
+
+      # The OBS that the project's own Ubuntu repository has for this Ubuntu: newer than the one the module was built for.
+      - name: Install OBS
+        if: runner.os == 'Linux'
+        run: |
+          sudo add-apt-repository -y ppa:obsproject/obs-studio
+          sudo apt-get install -qy obs-studio xvfb python3-pil
+      - name: Smoke test in OBS (Xvfb, llvmpipe)
+        if: runner.os == 'Linux'
+        run: bash packaging/linux/smoke-test.sh dist/MilkDOBS-*.tar.gz smoke
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && !cancelled()
+        with:
+          name: smoke-test-log
+          path: smoke
+          if-no-files-found: ignore
+
+  flatpak:
+    if: contains(github.event.head_commit.message, '[flatpak]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Flatpak extension
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          id=com.obsproject.Studio.Plugin.MilkDOBS
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --repo="$RUNNER_TEMP/repo" \
+            "$RUNNER_TEMP/flatpak" "packaging/linux/flatpak/$id.yaml"
+          find "$RUNNER_TEMP/flatpak/files" -type f | sort
+          flatpak build-bundle --runtime "$RUNNER_TEMP/repo" "$id.flatpak" "$id" stable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: milkdobs-flatpak-untested
+          path: com.obsproject.Studio.Plugin.MilkDOBS.flatpak
+          if-no-files-found: error

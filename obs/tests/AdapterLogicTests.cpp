@@ -329,9 +329,20 @@ TEST_CASE("the look's targets are asked for before any frame that draws into the
 TEST_CASE("projectMCandidates: the override is exclusive, otherwise the subfolder comes first", "[obs][staging]") {
   CHECK(obs::projectMCandidates("C:/obs/obs-plugins/64bit", "D:/nope/projectM-4.dll") ==
         std::vector<std::string>{"D:/nope/projectM-4.dll"});
+#if defined(_WIN32)
   CHECK(obs::projectMCandidates("C:/obs/obs-plugins/64bit\\", "") ==
         std::vector<std::string>{"C:/obs/obs-plugins/64bit/milkdobs/projectM-4.dll",
                                  "C:/obs/obs-plugins/64bit/projectM-4.dll"});
+#elif defined(__APPLE__)
+  CHECK(obs::projectMCandidates("/p/milkdobs.plugin/Contents/MacOS/", "") ==
+        std::vector<std::string>{"/p/milkdobs.plugin/Contents/MacOS/../Frameworks/libprojectM-4.dylib",
+                                 "/p/milkdobs.plugin/Contents/MacOS/milkdobs/libprojectM-4.dylib",
+                                 "/p/milkdobs.plugin/Contents/MacOS/libprojectM-4.dylib"});
+#else
+  CHECK(obs::projectMCandidates("/app/plugins/lib/obs-plugins/", "") ==
+        std::vector<std::string>{"/app/plugins/lib/obs-plugins/milkdobs/libprojectM-4.so",
+                                 "/app/plugins/lib/obs-plugins/libprojectM-4.so"});
+#endif
   CHECK(obs::projectMCandidates("", "").empty());
 }
 

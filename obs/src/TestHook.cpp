@@ -7,17 +7,6 @@
 #include <obs-module.h>
 #include <util/platform.h>
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <tlhelp32.h>
-#include <dxgi1_4.h>
-#include <psapi.h>
-
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
@@ -31,6 +20,7 @@
 #include <vector>
 
 #include "ObsSettings.h"
+#include "OsSupport.h"
 #include "Runtime.h"
 #include "dock/ControllerDock.h"
 #include "dock/LibraryDock.h"
@@ -45,17 +35,6 @@ std::condition_variable gCv;
 bool gStop = false;
 bool gInstalled = false;
 std::thread gThread;
-
-std::string envOr(const char* name) {
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) {
-    return {};
-  }
-  std::string out(value);
-  std::free(value);
-  return out;
-}
 
 /// Waits `ms` or until the hook is stopped. Returns false when stopped.
 bool waitMs(std::int64_t ms) {
@@ -99,53 +78,8 @@ void submitAll(core::Verb verb, const std::string& text, std::optional<bool> ble
        result.targets.size());
 }
 
-std::size_t processThreads() {
-  HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-  if (snapshot == INVALID_HANDLE_VALUE) {
-    return 0;
-  }
-  THREADENTRY32 entry{};
-  entry.dwSize = sizeof(entry);
-  std::size_t count = 0;
-  const DWORD self = GetCurrentProcessId();
-  for (BOOL ok = Thread32First(snapshot, &entry); ok != FALSE; ok = Thread32Next(snapshot, &entry)) {
-    count += entry.th32OwnerProcessID == self ? 1 : 0;
-  }
-  CloseHandle(snapshot);
-  return count;
-}
-
-/// This process's video memory on the first adapter (the one OBS uses unless told otherwise), in MB; -1 if unknown.
-double processVideoMemoryMb() {
-  double mb = -1.0;
-  IDXGIFactory4* factory = nullptr;
-  if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
-    IDXGIAdapter1* adapter = nullptr;
-    if (SUCCEEDED(factory->EnumAdapters1(0, &adapter))) {
-      IDXGIAdapter3* adapter3 = nullptr;
-      if (SUCCEEDED(adapter->QueryInterface(IID_PPV_ARGS(&adapter3)))) {
-        DXGI_QUERY_VIDEO_MEMORY_INFO info{};
-        if (SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) {
-          mb = static_cast<double>(info.CurrentUsage) / 1048576.0;
-        }
-        adapter3->Release();
-      }
-      adapter->Release();
-    }
-    factory->Release();
-  }
-  return mb;
-}
-
 void logResources(const std::string& label) {
-  const HANDLE self = GetCurrentProcess();
-  DWORD handles = 0;
-  GetProcessHandleCount(self, &handles);
-  PROCESS_MEMORY_COUNTERS_EX memory{};
-  GetProcessMemoryInfo(self, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory));
-  blog(LOG_INFO, "[milkdobs] test: resources [%s] threads=%zu handles=%lu gdi=%lu user=%lu private_mb=%.1f vram_mb=%.1f",
-       label.c_str(), processThreads(), handles, GetGuiResources(self, GR_GDIOBJECTS), GetGuiResources(self, GR_USEROBJECTS),
-       static_cast<double>(memory.PrivateUsage) / 1048576.0, processVideoMemoryMb());
+  blog(LOG_INFO, "[milkdobs] test: resources [%s] %s", label.c_str(), processResources().c_str());
 }
 
 /// T11: switches scene collections on the UI thread, as the menu does.
@@ -609,19 +543,8 @@ void run(std::string path) {
       break;
     case ScriptStep::Kind::Quit:
       blog(LOG_INFO, "[milkdobs] test: quit");
-      // Ask on the UI thread for the main window's current handle (Qt may have re-created it since loading) and
-      // close it: a window message to OBS's own window, not input injection.
       obs_queue_task(
-          OBS_TASK_UI,
-          [](void*) {
-            auto* window = static_cast<HWND>(obs_frontend_get_main_window_handle());
-            const BOOL valid = window != nullptr ? IsWindow(window) : FALSE;
-            blog(LOG_INFO, "[milkdobs] test: closing main window %p (valid %d)", static_cast<void*>(window), valid);
-            if (valid) {
-              PostMessageW(window, WM_CLOSE, 0, 0);
-            }
-          },
-          nullptr, false);
+          OBS_TASK_UI, [](void*) { closeMainWindow(); }, nullptr, false);
       return;
     }
   }
@@ -641,7 +564,7 @@ void stopThread() {
 
 void onFrontendEvent(enum obs_frontend_event event, void*) {
   if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
-    const std::string path = envOr("MILKDOBS_TEST_SCRIPT");
+    const std::string path = environmentValue("MILKDOBS_TEST_SCRIPT");
     if (path.empty()) {
       return;
     }
@@ -657,7 +580,7 @@ void onFrontendEvent(enum obs_frontend_event event, void*) {
 } // namespace
 
 void installTestHook() {
-  if (envOr("MILKDOBS_TEST_SCRIPT").empty()) {
+  if (environmentValue("MILKDOBS_TEST_SCRIPT").empty()) {
     return;
   }
   blog(LOG_INFO, "[milkdobs] test hook armed (MILKDOBS_TEST_SCRIPT is set)");

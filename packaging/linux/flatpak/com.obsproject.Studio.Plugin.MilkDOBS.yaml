@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The Flatpak extension for the OBS Flatpak on Flathub (docs/09 "Packaging"). It is built from this checkout, against the OBS
+# and the Qt that are in com.obsproject.Studio, which is not the pinned SDK that the tarball uses:
+#
+#   flatpak-builder --user --install-deps-from=flathub --install --force-clean <build folder> <this file>
+#
+# T72 (docs/11), loading it in the OBS Flatpak on X11 and on Wayland, is still to be done.
+#
+# The versions of projectM, projectm-eval and GLM are those of the vcpkg port in vcpkg-overlays/projectm and of the vcpkg
+# commit in ci.yml. Change them together.
+id: com.obsproject.Studio.Plugin.MilkDOBS
+branch: stable
+runtime: com.obsproject.Studio
+runtime-version: stable
+sdk: org.freedesktop.Sdk//26.08
+build-extension: true
+separate-locales: false
+appstream-compose: false
+build-options:
+  prefix: /app/plugins/MilkDOBS
+cleanup:
+  - /include
+  - /lib/cmake
+  - /lib/pkgconfig
+  - /share/glm
+  - '*.a'
+modules:
+  - name: glm
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      - -DBUILD_SHARED_LIBS=OFF
+      - -DGLM_BUILD_LIBRARY=OFF
+      - -DGLM_BUILD_TESTS=OFF
+      - -DGLM_BUILD_INSTALL=ON
+    post-install:
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/copying.txt ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/glm-copyright.txt
+    sources:
+      - type: git
+        url: https://github.com/g-truc/glm.git
+        tag: 1.0.3
+        commit: 8d1fd52e5ab5590e2c81768ace50c72bae28f2ed
+
+  - name: projectm-eval
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      - -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+      - -DBUILD_SHARED_LIBS=OFF
+      - -DBUILD_NS_EEL_SHIM=ON
+      - -DCMAKE_DISABLE_FIND_PACKAGE_BISON=ON
+      - -DCMAKE_DISABLE_FIND_PACKAGE_FLEX=ON
+    post-install:
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/LICENSE.md ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/projectm-eval-copyright.txt
+    sources:
+      - type: git
+        url: https://github.com/projectM-visualizer/projectm-eval.git
+        tag: v1.0.7
+        commit: 22fb0cfd8f2dfbcd2b68f2443e7f44e19b32c09a
+
+  - name: projectm # LGPL-2.1, patched: a library of its own that the user can replace
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      - -DCMAKE_PREFIX_PATH=/app/plugins/MilkDOBS
+      - -DBUILD_SHARED_LIBS=ON
+      - -DENABLE_SYSTEM_PROJECTM_EVAL=ON
+      - -DENABLE_SYSTEM_GLM=ON
+      - -DENABLE_PLAYLIST=OFF
+      - -DENABLE_SDL_UI=OFF
+      - -DBUILD_TESTING=OFF
+      - -DBUILD_DOCS=OFF
+    post-install:
+      # In the folder that OBS scans for plugins it would be loaded as one.
+      - install -Dm755 $(readlink -f ${FLATPAK_DEST}/lib/libprojectM-4.so) ${FLATPAK_DEST}/lib/obs-plugins/milkdobs/libprojectM-4.so
+      - rm ${FLATPAK_DEST}/lib/libprojectM-4.so*
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/LICENSE.txt ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/projectm-copyright.txt
+    sources:
+      - type: git
+        url: https://github.com/projectM-visualizer/projectm.git
+        commit: 569b46e305eeb7c4c23ba09cd24a471c1e940d90
+        disable-submodules: true
+      - type: patch
+        path: ../../../vcpkg-overlays/projectm/0001-set-preset-variable.patch
+
+  - name: milkdobs
+    buildsystem: simple
+    build-commands:
+      - cmake -S . -B build-flatpak -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DMILKDOBS_BUILD_OBS=ON
+        -DMILKDOBS_OBS_SDK_DIR=/app
+      - cmake --build build-flatpak --target milkdobs
+      - install -Dm755 build-flatpak/obs/milkdobs.so ${FLATPAK_DEST}/lib/obs-plugins/milkdobs.so
+      - cp -R obs/data/effects obs/data/locale ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/
+      - install -Dm644 -t ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses LICENSES/GPL-3.0-or-later.txt THIRD_PARTY_NOTICES.md
+      - install -Dm644 -t ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/projectm-source vcpkg-overlays/projectm/0001-set-preset-variable.patch
+      - install -Dm644 -t ${FLATPAK_DEST}/share/metainfo packaging/linux/flatpak/${FLATPAK_ID}.metainfo.xml
+    sources:
+      - type: dir
+        path: ../../..
+        skip:
+          - build
+          - build-ws
+          - hosts

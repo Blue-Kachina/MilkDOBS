@@ -15,6 +15,9 @@
 #include "SourceDisplay.h"
 
 #include <obs-module.h>
+#if !defined(_WIN32) && !defined(__APPLE__)
+#include <obs-nix-platform.h>
+#endif
 
 #include <QAbstractScrollArea>
 #include <QEvent>
@@ -23,6 +26,12 @@
 #include <QVariant>
 #include <QWidget>
 #include <QWindow>
+#if !defined(_WIN32) && !defined(__APPLE__)
+#include <QGuiApplication>
+#include <QLibraryInfo>
+#include <QVersionNumber>
+#include <qpa/qplatformnativeinterface.h>
+#endif
 
 #include <algorithm>
 
@@ -33,6 +42,34 @@ namespace milkdobs::obs {
 namespace {
 
 constexpr const char* kFpsProperty = "maxFps";
+
+/// The native window as OBS wants it, like OBS's own displays (frontend/widgets/OBSQTDisplay.cpp). False: none to draw on.
+bool setWindow(gs_window& out, [[maybe_unused]] QWindow* window, WId id) {
+#if defined(_WIN32)
+  out.hwnd = reinterpret_cast<void*>(id);
+  return true;
+#elif defined(__APPLE__)
+  out.view = reinterpret_cast<::id>(id);
+  return true;
+#else
+  switch (obs_get_nix_platform()) {
+  case OBS_NIX_PLATFORM_X11_EGL:
+    out.id = static_cast<std::uint32_t>(id);
+    out.display = obs_get_nix_platform_display();
+    return out.display != nullptr;
+  case OBS_NIX_PLATFORM_WAYLAND:
+    // Qt 6.9 made winId() the wl_surface; before that it is a plain number. The running Qt decides, not the headers.
+    if (QLibraryInfo::version() >= QVersionNumber(6, 9)) {
+      out.display = reinterpret_cast<void*>(id);
+    } else if (QPlatformNativeInterface* native = QGuiApplication::platformNativeInterface()) {
+      out.display = native->nativeResourceForWindow("surface", window);
+    }
+    return out.display != nullptr;
+  default:
+    return false;
+  }
+#endif
+}
 
 class SourceDisplay final : public QWidget {
 public:
@@ -121,11 +158,9 @@ private:
     info.cy = static_cast<std::uint32_t>(size.height());
     info.format = GS_BGRA;
     info.zsformat = GS_ZS_NONE;
-#ifdef _WIN32
-    info.window.hwnd = reinterpret_cast<void*>(id);
-#else
-#error "SourceDisplay: Windows only for now (Linux and macOS are M8 and M9)"
-#endif
+    if (!setWindow(info.window, handle, id)) {
+      return;
+    }
     display_ = obs_display_create(&info, 0xFF000000);
     if (display_ != nullptr) {
       displayCounters.alive.fetch_add(1, std::memory_order_relaxed);

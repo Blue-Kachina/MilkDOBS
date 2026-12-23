@@ -478,7 +478,7 @@ void RackWidget::arrange() {
 /// What has no place in the rack: the view filter, the floating switch and the thumbnail rate.
 void RackWidget::buildMenu(QWidget* owner) {
   menu_ = new QMenu(owner);
-  const auto add = [this](QMenu* to, const QString& name, const QString& text) {
+  const auto add = [](QMenu* to, const QString& name, const QString& text) {
     QAction* action = to->addAction(text);
     action->setObjectName(name);
     action->setCheckable(true);

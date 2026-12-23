@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "VisualizerSource.h"
+#include "logic/AtomicPointer.h"
 #include "logic/DisplayLogic.h"
 
 namespace milkdobs::obs {
@@ -15,7 +16,7 @@ namespace {
 
 struct Preview {
   // The strip may go first: then this draws nothing. Swapped by update(), which OBS may run on another thread.
-  std::atomic<std::weak_ptr<CuePicture>> strip;
+  AtomicPointer<std::weak_ptr<CuePicture>> strip;
 };
 
 std::atomic<const Preview*> gDrawing{nullptr}; // the one that draws; compared, never followed
