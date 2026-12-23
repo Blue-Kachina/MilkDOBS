@@ -51,6 +51,29 @@ void drainGlErrors() {
   }
 }
 
+/// Asks the driver itself, past FramePublisher: two GL_TIMESTAMPs around real work.
+struct GpuClock {
+  std::uint64_t begin = 0;
+  std::uint64_t end = 0;
+  [[nodiscard]] bool works() const { return begin != 0 || end != 0; }
+};
+GpuClock readGpuClock(const GlApi& gl) {
+  const FrameTarget target(gl, 256, 256);
+  GLuint queries[2] = {0, 0};
+  gl.genQueries(2, queries);
+  gl.queryCounter(queries[0], glc::kTimestamp);
+  gl.bindFramebuffer(glc::kFramebuffer, target.framebuffer());
+  glClear(GL_COLOR_BUFFER_BIT);
+  gl.bindFramebuffer(glc::kFramebuffer, 0);
+  gl.queryCounter(queries[1], glc::kTimestamp);
+  glFinish();
+  GpuClock clock;
+  gl.getQueryObjectui64v(queries[0], glc::kQueryResult, &clock.begin);
+  gl.getQueryObjectui64v(queries[1], glc::kQueryResult, &clock.end);
+  gl.deleteQueries(2, queries);
+  return clock;
+}
+
 // Renders `frames` cleared frames through the publisher and waits for the newest one on this thread.
 bool renderFrames(const GlApi& gl, FramePublisher& publisher, int frames) {
   for (int i = 1; i <= frames; ++i) {
@@ -230,8 +253,14 @@ TEST_CASE("FramePublisher with GPU timestamps reports a GPU span (default behavi
     const auto got = mailbox.acquire();
     REQUIRE(got.frame != nullptr);
     CHECK(got.frame->number == 4);
-    CHECK(publisher.lastGpuMs() >= 0.0);
     CHECK(publisher.lastSubmitToPublishMs() >= 0.0);
+    const GpuClock clock = readGpuClock(gl.context->api());
+    INFO("GL_TIMESTAMP " << clock.begin << " and " << clock.end << " on " << gl.context->renderer());
+    if (clock.works()) {
+      CHECK(publisher.lastGpuMs() >= 0.0);
+    } else {
+      CHECK(publisher.lastGpuMs() < 0.0); // not measured, instead of a frame that took no time
+    }
   }
   CHECK(glGetError() == GL_NO_ERROR);
 }
@@ -242,6 +271,9 @@ TEST_CASE("FramePublisher reports the slowest retired frame even when a newer on
     SKIP("no GL 3.3 context on this machine: " << gl.error);
   }
   drainGlErrors();
+  if (!readGpuClock(gl.context->api()).works()) {
+    SKIP("this OpenGL has no GPU clock (GL_TIMESTAMP is always 0): " << gl.context->renderer());
+  }
   for (const int slack : {0, 1}) {
     CAPTURE(slack);
     core::FrameMailbox mailbox(slack);

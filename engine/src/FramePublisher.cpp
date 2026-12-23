@@ -238,6 +238,9 @@ double FramePublisher::gpuSpanMs(const Slot& slot) const {
   std::uint64_t end = 0;
   gl_.getQueryObjectui64v(slot.queries[0], glc::kQueryResult, &begin);
   gl_.getQueryObjectui64v(slot.queries[1], glc::kQueryResult, &end);
+  if (begin == 0 && end == 0) {
+    return -1.0; // no GPU clock: Apple's OpenGL accepts the queries and answers 0. "Not measured", never "took no time".
+  }
   return end >= begin ? static_cast<double>(end - begin) * 1e-6 : -1.0;
 }
 
