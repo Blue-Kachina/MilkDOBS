@@ -3,10 +3,11 @@
 Updated: 23 Dec 2026 02:05
 
 ## Now
-- Wave 2 (`port-obs`, `release-ci`) reviewed merge:true, merged and pushed (`a961361`). Release 502/502, Debug 456/456.
-- Merged build staged into `hosts/obs-33.0.3-m3` (milkdobs.dll 9CDF483F8B15).
-- **Running 2b** (quiet machine, no builders): t33, smoke, quit, t42, dock, t10, t11, t24, t25, t40, t50, beta, t20. Results: `hosts/night-runs/o2-2b/results.txt`.
-- **No wave before the quota resets** at 09:10 UTC (about 04:10 local): 5-hour 87 % is over the 75 % limit. So wave 3 (docs) waits; tests, records, package and soak do not.
+- 2b done (`hosts/night-runs/o2-2b/results.txt`, T65 in `o2-2b-t65`): T20 PASS (0 counted), all else PASS or clean except **T33 FAIL** (second and last run; cause: downbeat re-pick moved the grid a beat). Recorded in progress.md session 25.
+- Package built: `build-night-release/package-night2`.
+- **Running** (started about 02:45, background): t34, pkg, then T80 (2 h) into `hosts/night-runs/o2-final`. Keep the machine quiet; no wave until it ends.
+- After it: add the T80 result and look pictures to `MORNING.md` (draft written) and progress.md; wave 3 docs (`wave.js`, packages `["docs"]`) once the quota has reset (about 04:10); push once.
+- Quota 02:40: 5-hour 89 %, week 57 %.
 
 ## Done
 - **1b** (`hosts/night-runs/o2-1b/results.txt`): PASS dockstorm (0 counted), smoke, dock, T31 (projectors by hand), T35 (+1.4 %), texture direction, non-ASCII folder (re-judged after a printing fix in the judge). T30 FAIL then PASS; T32 FAIL then PASS (re-judged on the first log); T33 FAIL, re-run in 2b. `dock-fix` changed test scripts only.
