@@ -44,7 +44,7 @@ jobs:
           - os: ubuntu-24.04
             triplet: x64-linux-dynamic
             library: libprojectM-4.so
-          - os: macos-14
+          - os: macos-15 # GitHub has retired macos-14
             triplet: arm64-osx-dynamic
             library: libprojectM-4.dylib
     runs-on: ${{ matrix.os }}
@@ -87,7 +87,7 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
       - name: Build
-        run: cmake --build build --parallel 4
+        run: cmake --build build --parallel 4 -- -k # every error in one run
       - name: Test
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
