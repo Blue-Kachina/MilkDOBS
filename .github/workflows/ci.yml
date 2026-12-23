@@ -1,10 +1,24 @@
-# Written in the M1 session; NOT YET RUN (no GitHub remote was used). See records/progress.md.
-# Builds the portable core and runs the CTest suite on every push and pull request.
+# Builds the core and the engine and runs the CTest suite on every push and pull request.
+#
+# Windows runs without projectM and mostly without GL (the runner has no GL 3.3), so its GL tests skip there; they run on
+# the reference machine. Linux runs all of them on Mesa's llvmpipe and fails if one skips: that proves correctness, never
+# speed. macOS runs what the runner's OpenGL allows and prints the reason for each skip.
 name: ci
 
 on:
   push:
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency: # a newer push to a branch makes its older run pointless
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  VCPKG_COMMIT: 319504a5326aa870edde46438c5455fa76305a56 # builds projectM; same pin as release.yml
+  VCPKG_BINARY_SOURCES: clear
 
 jobs:
   windows-core:
@@ -21,3 +35,73 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
       # mdo-probe needs a GPU and the patched projectM DLL; it runs on the reference machine, not here.
+
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            triplet: x64-linux-dynamic
+            library: libprojectM-4.so
+          - os: macos-14
+            triplet: arm64-osx-dynamic
+            library: libprojectM-4.dylib
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash # with pipefail
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenGL
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libgl-dev libopengl-dev libegl-dev libegl-mesa0 libgl1-mesa-dri
+
+      # The patched projectM (docs/09). It only changes with the overlay, so it is kept, also when a later step fails.
+      - name: Restore projectM
+        id: projectm
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/pm/installed
+          key: projectm-${{ matrix.os }}-${{ matrix.triplet }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg-overlays/**', 'tools/package/triplets/**') }}
+      - name: Build projectM (patched overlay port)
+        if: steps.projectm.outputs.cache-hit != 'true'
+        run: |
+          git clone --quiet --filter=blob:none https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout --quiet "$VCPKG_COMMIT"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          "$RUNNER_TEMP/vcpkg/vcpkg" install projectm --triplet ${{ matrix.triplet }} \
+            --overlay-ports=vcpkg-overlays --overlay-triplets=tools/package/triplets \
+            "--x-install-root=$RUNNER_TEMP/pm/installed" "--x-buildtrees-root=$RUNNER_TEMP/pm/buildtrees" \
+            "--x-packages-root=$RUNNER_TEMP/pm/packages"
+      - name: Keep projectM
+        if: steps.projectm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/pm/installed
+          key: ${{ steps.projectm.outputs.cache-primary-key }}
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Test
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          export MILKDOBS_TEST_PROJECTM_DLL="$RUNNER_TEMP/pm/installed/${{ matrix.triplet }}/lib/${{ matrix.library }}"
+          ls -l "$MILKDOBS_TEST_PROJECTM_DLL"
+          engine=build/engine/tests/milkdobs_engine_tests
+          "$engine" "GlContext: a 3.3 core*" -s || true # which OpenGL this runner has
+          ctest --test-dir build --output-on-failure | tee ctest.log
+          if grep -q '\*\*\*Skipped' ctest.log; then
+            echo "Skipped tests, with the reasons:"
+            "$engine" "[gpu]" || true
+            if [ "$RUNNER_OS" = Linux ]; then
+              echo "::error::A test was skipped, but Linux must run every one of them on llvmpipe"
+              exit 1
+            fi
+          fi
