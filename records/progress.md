@@ -1100,6 +1100,36 @@ Pictures: `hosts/night-runs/design/after/`; the comparison: `hosts/night-runs/de
 
 ---
 
+## Session 25 · 22-23 December 2026 (overnight 2, user away) · Dock tests, app fixes, Linux and macOS builds
+
+**Intended outcome:** run `records/overnight/2026-12-22/PLAN.md`: the open dock tests, small app fixes, a portable engine, the module on Linux and macOS, and an install test in CI. Pins unchanged; CI uses `macos-15`.
+
+**Built:** wave 1 `port-engine`, `app-fixes`, `dock-tests`; wave 2 `port-obs`, `release-ci`; test-script fixes `dock-fix`. Worker notes and changed files are in `records/overnight/2026-12-22/status/`. Proposed decisions D45 and D46.
+
+| Check | Result |
+|---|---|
+| `build.ps1` on the merged tree (`a961361`), Release and Debug | ctest 502/502 and 456/456 |
+| CI, module on Linux | ctest 496/496; loads and renders in OBS 32.2.0 under Xvfb (llvmpipe) |
+| CI, module on macOS arm64 | ctest 495 pass, 1 skipped; never loaded in OBS |
+| Release dry run 51247617614 | **failed** at packaging (two source archives matched one filter); fixed, run 51266325098 green, including T70 and T71's "module loaded" on a clean runner |
+| T20 in portable OBS 33.0.3 | 503 takes, 0 counted repeats (47 excused), OBS lagged 0 and skipped 0 |
+| T10, T11, T24, T25 (Path R), T41/T42, T50, T51, T65 | PASS |
+| m3-smoke in 33.0.3 and 33.1.0-beta1, m6-dock, cue-preview quit | clean exit |
+| T30 | FAIL, then PASS. The extra leaks were OBS's own, one per collection loaded with `--disable-missing-files-check`; the next run failed on a collection left by the first, and the script now removes it |
+| T31 | PASS; projectors by hand |
+| T32 | FAIL, then PASS on the same log (the judge expected `accepted`, the bus says `queued`) |
+| T33 | **FAIL.** First run: script and judge errors, fixed. Re-run: two of three follows were 3.75 s after the source, one 3.29 s, a beat short |
+| T35 | PASS: the dock adds 1.4 % GPU open, 0.9 % with a preview |
+| Preset textures the right way up; a preset folder with non-ASCII names | PASS |
+| Memory over 600 takes | levels off near 1.2 GB; the idle and no-visualizer runs are flat. Not a MilkDOBS leak |
+| `New-Package.ps1` to `build-night-release/package-night2` | setup `579cecc3...5bcc`, zip `fa69d84e...6af2`; the DLL is the tested one |
+
+**T33's cause (from the log, not fixed):** the leader's bar grid moved by one beat during the run. It read bar 7 beat 1, then 30.00 s later (64 beats) bar 23 beat 2. `BeatClock` picks the downbeat again every 4 beats from bass energy with no hysteresis, and the click track has no stronger beat. The follower counts bars on the grid as it is.
+
+**Not run:** zero-copy (T21), Linux on real hardware, T72, macOS in OBS, T36 (Narrator), the VJ session.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.
