@@ -1,0 +1,38 @@
+# docs/11 T30: add, delete, rename, duplicate and reference sources; switch scene collection with 12 sources.
+# Run with -Sources 12 -Settings @{quality=25}. About 75 s. Judged by summarize-host.py t30 (README.md).
+wait_live 180000
+dock show
+wait 3000
+dock press size.1600x1000
+dock press menu.programfirst
+dock press menu.fps.10
+dock press master.reach.program
+dock set master.crossfade 0.8
+wait 1500
+dock rows before
+scene source M3|Added
+wait 4000
+audio rename MilkDOBS3|Renamed
+audio remove MilkDOBS5
+wait 5000
+duplicate 2 copy
+duplicate 4 ref
+wait 5000
+dock rows edited
+# A collection that does not exist yet: nothing of the other one may follow.
+collection T30b
+wait 6000
+dock rows new
+scene source Scene|Other one
+wait 6000
+dock press menu.view.showing
+dock press menu.fps.30
+wait 1500
+dock rows set
+collection M3
+wait 20000
+dock rows back
+collection T30b
+wait 8000
+dock rows again
+quit

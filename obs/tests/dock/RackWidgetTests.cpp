@@ -1436,11 +1436,19 @@ TEST_CASE("Rows say what the source says", "[dock]") {
 
 // The host scripts press controls by name: a renamed or hidden control must fail here, not in OBS.
 TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-scripts]") {
-  for (const char* script : {"m6-dock.txt", "m6-dock-storm.txt", "m6-crossfade.txt", "m6-rack.txt",
-                             "m6-rack-reopen.txt", "m6-dock-return.txt", "m6-dock-float.txt"}) {
+  struct Script {
+    const char* name;
+    std::uint32_t strips; // the sources its run has
+  };
+  for (const auto& [script, strips] :
+       {Script{"m6-dock.txt", 2}, Script{"m6-dock-storm.txt", 2}, Script{"m6-crossfade.txt", 2}, Script{"m6-rack.txt", 2},
+        Script{"m6-rack-reopen.txt", 2}, Script{"m6-dock-return.txt", 2}, Script{"m6-dock-float.txt", 2},
+        Script{"m6-t30.txt", 12}, Script{"m6-t31.txt", 3}, Script{"m6-t32.txt", 4}, Script{"m6-t33.txt", 3},
+        Script{"m6-t35.txt", 8}}) {
     FakeHost host;
-    host.add("Background", 1);
-    host.add("Overlay", 2);
+    for (std::uint32_t i = 1; i <= strips; ++i) {
+      host.add("Source " + std::to_string(i), i);
+    }
     RackWidget rack(host);
     open(rack);
     QFile file(QStringLiteral(MILKDOBS_HOST_SCRIPTS "/") + QString::fromUtf8(script));
@@ -1457,6 +1465,9 @@ TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-
       }
       const std::string control = words[2].toStdString();
       INFO(script << ": " << raw.trimmed().toStdString());
+      if (control.starts_with("library.")) {
+        continue; // the library dock's own steps (TestHook sends them there)
+      }
       if (words[1] == QStringLiteral("press") && !control.starts_with("size.")) {
         CHECK(rack.press(control));
         ++steps;
@@ -1468,7 +1479,15 @@ TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-
       settle(rack); // a script waits, or the next queued task runs after a tick
     }
     INFO(script);
-    CHECK((steps > 0 || QString::fromUtf8(script) == QStringLiteral("m6-dock-storm.txt")));
+    CHECK((steps > 0 || QString::fromUtf8(script) == QStringLiteral("m6-dock-storm.txt") ||
+           QString::fromUtf8(script) == QStringLiteral("m6-t31.txt")));
+    if (QString::fromUtf8(script) == QStringLiteral("m6-t33.txt")) { // what the host run then measures is set up
+      const auto first = core::StripId("uuid-1");
+      CHECK(host.info(first).link == 1);
+      CHECK(host.info("uuid-2").link == 1);
+      CHECK(host.info("uuid-3").follow == first);
+      CHECK(host.info("uuid-3").followOffsetBars == 2);
+    }
   }
 }
 

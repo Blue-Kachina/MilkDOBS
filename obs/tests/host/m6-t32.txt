@@ -1,0 +1,18 @@
+# docs/11 T32: TAKE ALL with 4 strips, one of them not READY. Run with -Sources 4 -Settings @{quantize='bar'},
+# -Presets obs\tests\host\presets and -ExtraEnv @{MILKDOBS_TEST_SLOW_CUE='grey:2500'}: strip 4's cue is still being
+# prepared at the boundary. About 45 s. Judged by summarize-host.py t32.
+wait_live 90000
+dock show
+wait 2000
+dock set master.leader 1
+wait 12000
+cmdat 1 cue stacked/a-red.milk
+cmdat 2 cue stacked/a-red.milk
+cmdat 3 cue stacked/a-red.milk
+wait 6000
+stats
+cmdat 4 cue steady/grey.milk
+cmd take_all
+wait 12000
+stats
+quit

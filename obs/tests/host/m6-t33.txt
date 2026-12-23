@@ -1,0 +1,27 @@
+# docs/11 T33: links and Follow. Strips 1 and 2 are linked; strip 3 follows strip 1, two bars behind. Everything is
+# pressed through the dock, so links pass on as they do for a user. Run with -Sources 3 -Settings @{quantize='bar'}.
+# About 60 s. Judged by summarize-host.py t33.
+wait_live 90000
+dock show
+wait 2000
+dock press size.500x1000
+dock set master.leader 1
+wait 12000
+dock press strip1.more
+dock press strip1.setup
+dock set strip1.link 1
+dock press strip2.more
+dock set strip2.link 1
+dock press strip3.more
+dock set strip3.follow 1
+dock set strip3.followbars 2
+wait 2000
+stats
+dock press strip1.next
+wait 10000
+dock press strip1.next
+wait 10000
+dock press strip1.next
+wait 10000
+stats
+quit

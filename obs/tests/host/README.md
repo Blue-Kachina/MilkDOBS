@@ -49,6 +49,20 @@ Durations are OBS run time, estimated from the script's waits plus about 15 s of
 | T65 handles, VRAM | `Run t65-resources.txt t65 @{TimeoutSeconds=600}; python -I $h\summarize-host.py t65 (Log t65)` | 2.5 min | Handles, GDI objects and video memory grow <= 2 % from half to full; threads do not grow; at most 1 leak. Private memory and USER objects are printed, not judged (finding 7a). |
 | T80 soak | `Run t80-soak.txt t80 @{Sources=3; Settings=@{auto_mode='hybrid';selection='shuffle'}; TimeoutSeconds=7800}; python -I $h\summarize-host.py t80 (Log t80)` | 2 h 1 min | No repeats after minute 10; private memory, video memory and handles within +2 % of minute 10; no errors. Needs about 6 GB for the recording. |
 
+### Dock (docs/11 "Dock")
+
+The pass rules start with the words of docs/11, unchanged; after them, how the judge reads them.
+
+| Test | Command | Time | Pass rule |
+|---|---|---|---|
+| T30 | `Run m6-t30.txt t30 @{Sources=12; Settings=@{quality=25}; TimeoutSeconds=400}; python -I $h\summarize-host.py t30 (Log t30)` | 90 s | "One strip per source, keyed by UUID. Positions kept; preferences scoped to each collection." At six points the strips' UUIDs are exactly OBS's MilkDOBS sources; add, delete, rename, duplicate, reference and a switch to a new collection and back move no strip; the new collection starts with the default view, picture rate, master reach and crossfader, and each collection gets its own back. |
+| T31 | `Run m6-t31.txt t31 @{Sources=3}; python -I $h\summarize-host.py t31 (Log t31)`, then the projectors by hand (below) | 45 s | "PGM = `obs_source_active`, PVW = showing but not active; correct within 1 UI tick." 13 states (Studio mode off and on, nested scene, group, hidden item) show the expected words, every row agrees with OBS, and a watch on the UI thread never finds a row more than one rack refresh behind. |
+| T32 | `Run m6-t32.txt t32 @{Sources=4; Settings=@{quantize='bar'}; Presets="$h\presets"; ExtraEnv=@{MILKDOBS_TEST_SLOW_CUE='grey:2500'}}; python -I $h\summarize-host.py t32 (Log t32)` | 50 s | "The 3 READY strips fire on the same Vb (trace). The fourth slips, or all slip together if \"slip together\" is set." Strips 1-3 take on one boundary with no frame of error, strip 4 on a later one, and only strip 4 reports a slip. There is no "slip together" switch in the code. |
+| T33 | `Run m6-t33.txt t33 @{Sources=3; Settings=@{quantize='bar'}}; python -I $h\summarize-host.py t33 (Log t33)` | 60 s | "Linked strips fire together. A follower copies presets with the configured bar offset." Three times: the two linked strips take on the same bar boundary, and the follower takes the same preset 3.75 s (2 bars at 128 BPM) later, within 0.15 s. |
+| T35 | `& "$h\t35-gpu.ps1" -Obs $obs -Presets $pack -Wav $click -Out $out\t35; python -I $h\summarize-host.py t35 (Log t35) (Get-ChildItem $out\t35\gpu-*.csv \| Sort-Object Name \| Select-Object -Last 1).FullName` | 3.5 min | "The dock adds <= 5 % GPU and no MilkDOBS repeats compared with the dock closed." 30 s windows: closed, open with 8 thumbnails at 15 fps, open with a cue preview, closed again. GPU is the 3D engine use of this OBS and of dwm; "adds" is in percentage points over the mean of the two closed windows; repeats may not exceed the worse closed window. Nothing else may use the GPU. |
+
+T31, projectors (manual: a projector opens a window on the desktop). In the portable OBS with a MilkDOBS source in a scene that is not in Program and not in Preview: right-click the scene, **Windowed Projector (Scene)**: its strip says PVW. Close the projector: Off. Open **Windowed Projector (Program)**: no strip changes.
+
 ### T15
 
 ```powershell
