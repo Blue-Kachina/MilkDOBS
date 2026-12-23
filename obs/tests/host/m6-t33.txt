@@ -14,6 +14,8 @@ dock press strip2.more
 dock set strip2.link 1
 dock press strip3.more
 dock set strip3.follow 1
+# The bars box is disabled until the dock's next refresh shows that the strip follows somebody.
+wait 500
 dock set strip3.followbars 2
 wait 2000
 stats

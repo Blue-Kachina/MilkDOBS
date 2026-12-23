@@ -458,15 +458,19 @@ def judge_picture(shot, ppm):
 BAR_NS = 4 * 60_000_000_000 // 128  # one bar of the click track (click-128.wav)
 
 
-def ran(c, lines):
-    """The script got to its end, every step did what it said, and OBS closed without a leak of ours."""
+def ran(c, lines, obs_leaks=1):
+    """The script got to its end, every step did what it said, and OBS closed without a leak of ours.
+
+    `obs_leaks` is what OBS leaks by itself: run-portable.ps1 passes --disable-missing-files-check, and OBS then forgets
+    one (empty) list of missing files for each scene collection it loads, the one at start-up included.
+    """
     bad = [l for l in lines if re.search(r"\[milkdobs\] test: .*(FAILED|TIMED OUT|DID NOT|-> rejected|unknown)", l)]
     c.need(not bad, f"every script step worked ({len(bad)} did not)")
     for line in bad[:10]:
         print("        " + line)
     c.need(any("test: quit" in l for l in lines), "the script got to its end")
     n = leaks(lines)
-    c.need(n is not None and n <= 1, f"clean exit, {n} leaks (1 without MilkDOBS)")
+    c.need(n is not None and n <= obs_leaks, f"clean exit, {n} leaks ({obs_leaks} without MilkDOBS)")
 
 
 def rows_of(lines):
@@ -489,7 +493,7 @@ def rows_of(lines):
 
 def t30(lines):
     c, shots = Checks("T30"), rows_of(lines)
-    ran(c, lines)
+    ran(c, lines, obs_leaks=0)  # it loads three collections, so it runs with -MissingFilesCheck: OBS leaks nothing then
     wanted = ("before", "edited", "new", "set", "back", "again")
     c.need(all(k in shots for k in wanted), f"all of {', '.join(wanted)} logged (got {', '.join(shots)})")
     if not all(k in shots for k in wanted):
@@ -580,10 +584,13 @@ def t32(lines):
     c = Checks("T32")
     ran(c, lines)
     ready, slow = ["MilkDOBS", "MilkDOBS2", "MilkDOBS3"], "MilkDOBS4"
-    start = next((i for i, l in enumerate(lines) if "test: take_all -> accepted" in l), None)
+    # The bus answers a take it accepted with "queued" (for a boundary); "accepted" is for commands that act at once.
+    start = next((i for i, l in enumerate(lines) if "[milkdobs] test: take_all -> queued (targets 4)" in l), None)
     c.need(start is not None, "TAKE ALL was accepted")
     if start is None:
         return c.done()
+    # The strips arm on their own threads, before or after that line: look from the script's previous step on.
+    start = max((i for i in range(start) if "[milkdobs] test: " in lines[i]), default=start)
     c.need(any(f"{slow}: test: READY of " in l for l in lines), "strip 4's cue was held back (MILKDOBS_TEST_SLOW_CUE)")
     takes = [t for t in takes_of(lines) if t["at"] > start]
     first = {n: next((t for t in takes if t["name"] == n), None) for n in ready + [slow]}
@@ -607,6 +614,11 @@ def t32(lines):
     return c.done()
 
 
+def same_file(a, b):
+    """The same path. A strip's own choice is logged with the scan's backslashes, a cue by name with slashes."""
+    return a is not None and b is not None and a.replace("\\", "/") == b.replace("\\", "/")
+
+
 def t33(lines):
     c = Checks("T33")
     ran(c, lines)
@@ -622,7 +634,7 @@ def t33(lines):
             continue
         c.need(source[0]["boundary"] == linked[0]["boundary"] and source[0]["quantize"] == "bar",
                f"press {n}: the linked strips fire together, on a bar")
-        copy = [t for t in follower if t["preset"] == source[0]["preset"]]
+        copy = [t for t in follower if same_file(t["preset"], source[0]["preset"])]
         late = (copy[0]["boundary"] - source[0]["boundary"]) if copy else None
         c.need(late is not None and abs(late - 2 * BAR_NS) <= 150_000_000,
                f"press {n}: the follower copies the preset 2 bars later "
@@ -703,12 +715,15 @@ def dock_cases():
     mine = dict(first=1, fps=10, reach="program", fade=0.8)
     other = [(1, "o", "Other one", "PGM")]
 
-    def collections(new_prefs={}, back=edited):
+    clean = [done[0], "Number of memory leaks: 0"]
+
+    def collections(new_prefs={}, back=edited, end=clean):
         return (shot("before", before, **mine) + shot("edited", edited, **mine) + shot("new", [], **new_prefs)
                 + shot("set", other, view="showing", fps=30) + shot("back", back, **mine)
-                + shot("again", other, view="showing", fps=30) + done)
+                + shot("again", other, view="showing", fps=30) + end)
 
     assert t30(collections()) == 0
+    assert t30(collections(end=done)) == 1  # one leak is ours when OBS has none
     assert t30(collections(new_prefs=mine)) == 1  # the new collection inherited them
     assert t30(collections(back=[(p + 1, u, n, t) for p, u, n, t in edited])) == 1
 
@@ -733,11 +748,13 @@ def dock_cases():
                 f"[milkdobs] {name}: take {n} timing: quantize={quantize} boundary_v={boundary} fired_v={boundary} "
                 f"error_frames={error} late_frames=0"]
 
-    def all_take(fourth=10_000_000_000 + BAR_NS, third=10_000_000_000, slips=("MilkDOBS4",)):
+    def all_take(fourth=10_000_000_000 + BAR_NS, third=10_000_000_000, slips=("MilkDOBS4",), answer="queued (targets 4)",
+                 arm3=10_000_000_000):
         names = ("MilkDOBS", "MilkDOBS2", "MilkDOBS3", "MilkDOBS4")
         out = ["[milkdobs] MilkDOBS4: test: READY of grey.milk held back 2500 ms (MILKDOBS_TEST_SLOW_CUE)",
-               "[milkdobs] test: take_all -> accepted (targets 4)"]
-        out += [f"[milkdobs] {n}: armed bar at 10000000000 (auto)" for n in names]
+               "[milkdobs] test: cue -> accepted (targets 1)"]
+        arms = [f"[milkdobs] {n}: armed bar at {arm3 if n == 'MilkDOBS3' else 10_000_000_000} (auto)" for n in names]
+        out += arms[:3] + [f"[milkdobs] test: take_all -> {answer}"] + arms[3:]  # as in the first run's log
         out += take("MilkDOBS", 1, 10_000_000_000) + take("MilkDOBS2", 1, 10_000_000_000) + take("MilkDOBS3", 1, third)
         out += [f"[milkdobs] {n}: director slip: cue_not_ready" for n in slips]
         return out + take("MilkDOBS4", 1, fourth) + done
@@ -746,6 +763,9 @@ def dock_cases():
     assert t32(all_take(fourth=10_000_000_000)) == 1  # it did not slip
     assert t32(all_take(third=10_000_000_000 + BAR_NS)) == 1
     assert t32(all_take(slips=("MilkDOBS3", "MilkDOBS4"))) == 1
+    assert t32(all_take(arm3=10_000_000_000 + BAR_NS)) == 1
+    assert t32(all_take(answer="rejected no_clock (targets 0)")) == 1
+    assert t32(all_take(answer="queued (targets 3)")) == 1
 
     def followed(offset=2 * BAR_NS, linked=0, copy="p.milk"):
         out = []
@@ -760,6 +780,8 @@ def dock_cases():
     assert t33(followed(offset=BAR_NS)) == 1
     assert t33(followed(linked=BAR_NS)) == 1
     assert t33(followed(copy="other.milk")) == 1
+    assert same_file(r"D:\a b\p.milk", "D:/a b/p.milk") and not same_file(r"D:\a\p.milk", "D:/b/p.milk")
+    assert not same_file(None, None)
 
     def thumbnails(open_gpu=14.0, open_repeats=0, open_drawn=120):
         log, csv, clock = [], ["time,obs,dwm"], 36_000

@@ -1,5 +1,5 @@
 # docs/11 T30: add, delete, rename, duplicate and reference sources; switch scene collection with 12 sources.
-# Run with -Sources 12 -Settings @{quality=25}. About 75 s. Judged by summarize-host.py t30 (README.md).
+# Run with -Sources 12 -Settings @{quality=25} -MissingFilesCheck. About 75 s. Judged by summarize-host.py t30 (README.md).
 wait_live 180000
 dock show
 wait 3000
