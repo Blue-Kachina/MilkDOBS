@@ -1226,7 +1226,9 @@ The red run of `00c9146` was something else: GitHub had no macOS runner for the 
 | ctest per folder, projectM set, Release and Debug | 527 and 476 tests; all passed except the pack test, skipped in both |
 | GCC 11.4 in WSL, `-fsyntax-only` with CI's warning flags, core and OBS logic with their tests | the old headers give CI's 33 and 3 errors, the new ones none. `Version.cpp` was not checked (it needs CMake's defines) |
 
-**Not run:** the CI workflow itself, until this is pushed. No Linux or macOS runner has yet run the tests, the package step or the smoke test on the code of sessions 28 and 29.
+**First run after the push** ([51408895021](https://github.com/Blue-Kachina/MilkDOBS/actions/runs/51408895021), `4a8ca0f`): Windows and macOS green, macOS with its package. Linux built and every test that ran passed, but the job failed on its rule that nothing may skip there: the pack test of session 28 skips without `MILKDOBS_TEST_PACK`. `ci.yml` now gives it the 13 originals in `presets/` on Linux and macOS. The rule is unchanged. This is a check that the test works there, not a timing of the whole pack.
+
+**Not run:** the Linux package step and the smoke test in OBS on the code of sessions 28 and 29; they come after the step that failed.
 
 ---
 

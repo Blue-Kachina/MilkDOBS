@@ -127,6 +127,7 @@ jobs:
       - name: Test
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
+          MILKDOBS_TEST_PACK: ${{ github.workspace }}/presets # our originals; the whole pack is timed by hand
         run: |
           export MILKDOBS_TEST_PROJECTM_DLL="$RUNNER_TEMP/pm/installed/${{ matrix.triplet }}/lib/${{ matrix.library }}"
           ls -l "$MILKDOBS_TEST_PROJECTM_DLL"
