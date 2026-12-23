@@ -9,6 +9,7 @@
 - The app fixes and the portable engine.
 - The module **builds on Linux and macOS** in CI. On Linux it also loads and draws in OBS 32.2.0 under a virtual display with software GL. **macOS has never been loaded in OBS.**
 - A release dry run is green, including an install, reinstall and uninstall of the package on a clean runner.
+- README is now the front page of a working plugin, the user guide covers the docks, and there is a [support matrix](../../../docs/14-support-matrix.md).
 - Memory over 600 takes levels off near 1.2 GB: not a MilkDOBS leak.
 
 ## What failed
