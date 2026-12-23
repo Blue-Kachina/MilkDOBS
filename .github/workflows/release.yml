@@ -1,6 +1,5 @@
-# Written in the M10 session; NOT YET RUN (the repository has no GitHub remote). See records/progress.md.
-#
-# Tag -> Windows Release build -> zip and installer -> DRAFT GitHub Release (a person publishes it).
+# Tag -> Windows Release build -> zip and installer -> install test on a clean runner (T70, T71) ->
+# DRAFT GitHub Release (a person publishes it).
 #
 #   git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1      (the user creates tags, never a session)
 #
@@ -38,7 +37,7 @@ jobs:
     outputs:
       label: ${{ steps.version.outputs.label }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check the version
         id: version
@@ -68,7 +67,7 @@ jobs:
         run: ./tools/package/Get-ObsSdk.ps1 -Dir "$env:RUNNER_TEMP/obs-sdk"
 
       - name: Set up MSVC
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Configure, build, test
         shell: pwsh
@@ -100,14 +99,10 @@ jobs:
           LABEL: ${{ steps.version.outputs.label }}
         run: |
           ./tools/package/New-Package.ps1 -BuildDir build -ProjectMDir "$env:RUNNER_TEMP/pm/installed/x64-windows-dynamic" `
-            -OutDir dist -Version $env:LABEL -Iscc "$env:RUNNER_TEMP/InnoSetup/ISCC.exe"
-          # LGPL-2.1: the projectM source that was built, beside the binaries (our patch is in the package too).
-          $source = @(Get-ChildItem "$env:RUNNER_TEMP/vcpkg/downloads" -File -Filter 'projectM-visualizer-projectm-*.tar.gz')
-          if ($source.Count -ne 1) { throw "Expected one projectM source archive, found $($source.Count)" }
-          Copy-Item $source[0].FullName "dist/MilkDOBS-$env:LABEL-projectm-source.tar.gz"
-          Add-Content dist/SHA256SUMS.txt "$((Get-FileHash $source[0].FullName).Hash.ToLowerInvariant())  MilkDOBS-$env:LABEL-projectm-source.tar.gz"
+            -OutDir dist -Version $env:LABEL -Iscc "$env:RUNNER_TEMP/InnoSetup/ISCC.exe" `
+            -SourceDir "$env:RUNNER_TEMP/vcpkg/downloads" # LGPL-2.1: the source that was built (our patch is in the package too)
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: milkdobs-${{ steps.version.outputs.label }}
           path: |
@@ -115,14 +110,40 @@ jobs:
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
-  draft-release:
+  # T70 and T71 (docs/11), on a machine that did not build the package: OBS and then our installer are
+  # installed on it. tools/package/Test-Install.ps1 judges; the OBS version and hash are pinned there.
+  install:
     needs: windows
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: milkdobs-${{ needs.windows.outputs.label }}
+          path: dist
+      - name: Install, start OBS, reinstall, uninstall
+        shell: pwsh
+        env:
+          LABEL: ${{ needs.windows.outputs.label }}
+        run: |
+          ./tools/package/Test-Install.ps1 -Setup "dist/MilkDOBS-$env:LABEL-windows-x64-setup.exe" `
+            -Zip "dist/MilkDOBS-$env:LABEL-windows-x64.zip" -Work "$env:RUNNER_TEMP/install-test"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: install-test-logs
+          path: ${{ runner.temp }}/install-test/logs
+          if-no-files-found: ignore
+
+  draft-release:
+    needs: [windows, install]
     if: github.ref_type == 'tag' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: milkdobs-${{ needs.windows.outputs.label }}
           path: dist
