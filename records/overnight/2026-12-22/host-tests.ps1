@@ -212,7 +212,9 @@ Test 'dock' {
   Run m6-dock.txt dock @{SecondWav = $click; ExtraEnv = @{MILKDOBS_TEST_SHOTS = "$Out\dock-shots" } }
   Grep dock 'test: dock .*FAILED|OBS Stats|memory leaks|displays=' 10
 }
-Test 't30' { Run m6-t30.txt t30 @{Sources = 12; Settings = @{quality = 25 }; MissingFilesCheck = $true; TimeoutSeconds = 400 }; Judge t30 @("$h\summarize-host.py", 't30', (Log t30)) }
+Test 't30' { # the script creates T30b, which must not exist yet
+  Remove-Item "$obs\config\obs-studio\basic\scenes\T30b.json*" -ErrorAction SilentlyContinue
+  Run m6-t30.txt t30 @{Sources = 12; Settings = @{quality = 25 }; MissingFilesCheck = $true; TimeoutSeconds = 400 }; Judge t30 @("$h\summarize-host.py", 't30', (Log t30)) }
 Test 't31' { Run m6-t31.txt t31 @{Sources = 3 }; Judge t31 @("$h\summarize-host.py", 't31', (Log t31)) }
 Test 't32' {
   Run m6-t32.txt t32 @{Sources = 4; Settings = @{quantize = 'bar' }; Presets = "$h\presets"; ExtraEnv = @{MILKDOBS_TEST_SLOW_CUE = 'grey:2500' } }
