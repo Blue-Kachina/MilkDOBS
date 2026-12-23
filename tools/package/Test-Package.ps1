@@ -53,6 +53,9 @@ $profileDir = 'C:\Users\u\AppData\Roaming\obs-studio'
 $ran = New-Snapshot @{ "$profileDir\logs\x.txt" = '1 1' }
 Assert-That ((Compare-Inventory $clean $ran -Phase uninstall).Verdict -eq 'FAIL') 'T70: a file in the OBS profile fails'
 Assert-That ((Compare-Inventory $clean $ran -Phase uninstall -HostRan).Verdict -eq 'PASS') 'T70: unless OBS ran and wrote it'
+$cache = New-Snapshot @{ 'C:\ProgramData\obs-studio\shader-cache\4f22.v2' = '1 1' }
+Assert-That ((Compare-Inventory $clean $cache -Phase uninstall).Verdict -eq 'FAIL') 'T70: a new shader cache file fails'
+Assert-That ((Compare-Inventory $clean $cache -Phase uninstall -HostRan).Verdict -eq 'PASS') 'T70: unless OBS ran and cached it'
 $ours = New-Snapshot @{ "$profileDir\logs\milkdobs.txt" = '1 1' }
 Assert-That ((Compare-Inventory $clean $ours -Phase uninstall -HostRan).Verdict -eq 'FAIL') 'T70: nothing named milkdobs is excused'
 $gone = Compare-Inventory (New-Snapshot @{ 'C:\ProgramData\obs-studio\b' = '1 1'; 'C:\ProgramData\obs-studio\A' = '1 1' }) (

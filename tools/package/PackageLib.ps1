@@ -128,13 +128,15 @@ function Get-InstallerWrite {
 # What an install may add (docs/11 T70): the plugin folder and everything in it, its config folder, and its
 # uninstaller entry. $Snapshot values: section name -> hashtable of item -> fingerprint.
 function Compare-Inventory {
-  # -HostRan: OBS ran between the two snapshots, so changes in its own folder under %APPDATA% are its own. Nothing
-  # with "milkdobs" in its path is excused.
+  # -HostRan: OBS ran between the two snapshots, so changes in its own folder under %APPDATA%, and in its shader
+  # cache under %ProgramData% (our effects are compiled into it too), are its own. Nothing with "milkdobs" in its
+  # path is excused.
   param([Parameter(Mandatory)]$Before, [Parameter(Mandatory)]$After, [ValidateSet('install', 'uninstall')][string]$Phase = 'install',
     [switch]$HostRan)
   $pluginDir = '\\obs-studio\\plugins\\milkdobs(\\|$)'
   $configDir = '\\obs-studio\\plugin_config(\\milkdobs(\\|$)|$)'
   $parents = '\\obs-studio(\\plugins)?$' # folders the installer may have to create above the plugin folder
+  $obsOwn = '\\AppData\\Roaming\\obs-studio(\\|$)|\\ProgramData\\obs-studio\\shader-cache(\\|$)'
   $uninstallKey = '\\Uninstall\\\{B7E4F1A2-5C3D-4E8B-9F6A-2D1C0B8A7E54\}_is1$'
   $failures = [System.Collections.Generic.List[string]]::new()
   $review = [System.Collections.Generic.List[string]]::new()
@@ -152,7 +154,7 @@ function Compare-Inventory {
     foreach ($entry in $changes.GetEnumerator()) {
       $key = $entry.Key; $change = $entry.Value
       $line = "$change $section $key"
-      if ($section -eq 'files' -and $HostRan -and $key -match '\\AppData\\Roaming\\obs-studio(\\|$)' -and $key -notmatch 'milkdobs') {
+      if ($section -eq 'files' -and $HostRan -and $key -match $obsOwn -and $key -notmatch 'milkdobs') {
         $expected.Add("$line (OBS's own)")
       } elseif ($section -eq 'files') {
         # After an uninstall only the user's config may remain.
