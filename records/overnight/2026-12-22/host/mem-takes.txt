@@ -1,0 +1,28 @@
+# Memory run A (PLAN.md section 5): about 600 takes at 2 s with the dock open and a recording. Use -TimeoutSeconds 1800.
+# Judges memory, not smoothness: it may run while builders work, so its repeats mean nothing.
+wait_live 90000
+dock show
+wait 3000
+record start
+wait 5000
+resources s00
+storm 75 2000 alternate
+resources s01
+storm 75 2000 alternate
+resources s02
+storm 75 2000 alternate
+resources s03
+storm 75 2000 alternate
+resources s04
+storm 75 2000 alternate
+resources s05
+storm 75 2000 alternate
+resources s06
+storm 75 2000 alternate
+resources s07
+storm 75 2000 alternate
+resources s08
+stats
+record stop
+wait 2000
+quit

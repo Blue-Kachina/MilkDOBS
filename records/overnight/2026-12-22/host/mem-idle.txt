@@ -1,0 +1,28 @@
+# Memory run B and C (PLAN.md section 5): 20 minutes with the dock open and a recording, and no takes.
+# B: -Settings @{auto_mode='manual'}. C: -NoVisualizer. Use -TimeoutSeconds 1600.
+wait 30000
+dock show
+wait 3000
+record start
+wait 5000
+resources s00
+wait 150000
+resources s01
+wait 150000
+resources s02
+wait 150000
+resources s03
+wait 150000
+resources s04
+wait 150000
+resources s05
+wait 150000
+resources s06
+wait 150000
+resources s07
+wait 150000
+resources s08
+stats
+record stop
+wait 2000
+quit
