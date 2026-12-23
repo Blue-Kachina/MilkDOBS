@@ -205,6 +205,7 @@ Test 't80' { # 2 h soak; run only by name
   Run t80-soak.txt t80 @{Sources = 3; Settings = @{auto_mode = 'hybrid'; selection = 'shuffle' }; TimeoutSeconds = 7800 }
   Judge t80 @("$h\summarize-host.py", 't80', (Log t80))
 }
+Test 'quit' { Run m6-cue-preview-quit.txt quit; Grep quit 'test: .*FAILED|test: resources|memory leaks' 8 }
 # Overnight 2: -Only smoke,dock,t30,t31,t32,t33,t35,tex2,uni,dockstorm
 Test 'smoke' { Run m3-smoke.txt smoke; Grep smoke '\[milkdobs\].*(loaded|error|failed)|memory leaks' 12 }
 Test 'dock' {
