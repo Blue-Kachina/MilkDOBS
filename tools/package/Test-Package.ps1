@@ -49,8 +49,34 @@ Assert-That ((Compare-Inventory $clean $noise).Verdict -eq 'REVIEW') 'T70: an un
 Assert-That ((Compare-Inventory $clean (New-Snapshot @{ $config = '1 1' }) -Phase uninstall).Verdict -eq 'PASS') 'T70: config may stay'
 Assert-That ((Compare-Inventory $clean (New-Snapshot @{ $dll = '1 1' }) -Phase uninstall).Verdict -eq 'FAIL') 'T70: a left-over DLL fails'
 
-# ---- Staging and zip, from stand-in inputs
+$profileDir = 'C:\Users\u\AppData\Roaming\obs-studio'
+$ran = New-Snapshot @{ "$profileDir\logs\x.txt" = '1 1' }
+Assert-That ((Compare-Inventory $clean $ran -Phase uninstall).Verdict -eq 'FAIL') 'T70: a file in the OBS profile fails'
+Assert-That ((Compare-Inventory $clean $ran -Phase uninstall -HostRan).Verdict -eq 'PASS') 'T70: unless OBS ran and wrote it'
+$ours = New-Snapshot @{ "$profileDir\logs\milkdobs.txt" = '1 1' }
+Assert-That ((Compare-Inventory $clean $ours -Phase uninstall -HostRan).Verdict -eq 'FAIL') 'T70: nothing named milkdobs is excused'
+$gone = Compare-Inventory (New-Snapshot @{ 'C:\ProgramData\obs-studio\b' = '1 1'; 'C:\ProgramData\obs-studio\A' = '1 1' }) (
+  New-Snapshot @{ 'c:\programdata\obs-studio\a' = '2 2' }) -Phase uninstall
+Assert-That (($gone.Failures -join '|') -eq 'changed files C:\ProgramData\obs-studio\A|removed files C:\ProgramData\obs-studio\b') 'T70: changed and removed files, paths without case'
+
+$app = 'C:\ProgramData\obs-studio\plugins\milkdobs'
+$writes = Get-InstallerWrite -Root $app -Log "2026-12-23 01:00:00.000   Dest filename: $app\bin\64bit\milkdobs.dll",
+  '2026-12-23 01:00:00.000   Dest filename: C:\Windows\System32\x.dll', "2026-12-23 01:00:00.000   Dest filename: $app-2\x", 'other'
+Assert-That ($writes.Written.Count -eq 3 -and $writes.Outside.Count -eq 2) 'T70: the installer log names what was written outside the folder'
+
+# ---- The source archives
+$downloads = Join-Path $Work 'downloads'
 if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
+$ref = [regex]::Match((Get-Content (Join-Path $tree 'vcpkg-overlays\projectm\portfile.cmake') -Raw), '(?m)^\s*REF\s+([0-9a-f]{40})').Groups[1].Value
+New-Item -ItemType File -Force "$downloads\projectM-visualizer-projectm-$ref.tar.gz", "$downloads\projectM-visualizer-projectm-eval-v1.0.7.tar.gz",
+  "$downloads\g-truc-glm-1.0.3.tar.gz" | Out-Null
+$sources = @(Get-ProjectMSource -Tree $tree -Downloads $downloads)
+Assert-That (($sources.Name -join ',') -eq 'projectm,projectm-eval' -and $sources[0].Path -like "*-$ref.tar.gz") 'the projectM and projectm-eval archives are told apart'
+Remove-Item "$downloads\projectM-visualizer-projectm-$ref.tar.gz"
+$threw = $false; try { Get-ProjectMSource -Tree $tree -Downloads $downloads | Out-Null } catch { $threw = "$_" -like '*found 0*' }
+Assert-That $threw 'a missing source archive stops the package'
+
+# ---- Staging and zip, from stand-in inputs
 $build = Join-Path $Work 'build'; $pm = Join-Path $Work 'pm'; $out = Join-Path $Work 'out'
 foreach ($f in "$build\obs\milkdobs.dll", "$pm\bin\projectM-4.dll", "$pm\share\projectm\copyright",
   "$pm\share\projectm-eval\copyright", "$pm\share\glm\copyright", "$out\stage\milkdobs\stale.txt") {

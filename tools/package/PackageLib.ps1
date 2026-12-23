@@ -92,12 +92,46 @@ function Assert-BuildMatchesTree {
   }
 }
 
+# ---- The source we offer (docs/09 "Licensing") -----------------------------------------------------
+
+# The archives vcpkg built projectM-4.dll from: projectM at the commit the port pins, and projectm-eval, which is
+# linked into the same DLL. $Downloads is vcpkg's downloads folder. Exactly one archive of each, or it throws.
+function Get-ProjectMSource {
+  param([Parameter(Mandatory)][string]$Tree, [Parameter(Mandatory)][string]$Downloads)
+  $portfile = Get-Content (Join-Path $Tree 'vcpkg-overlays\projectm\portfile.cmake') -Raw
+  if ($portfile -notmatch '(?m)^\s*REF\s+([0-9a-f]{40})\b') { throw 'No pinned REF in the projectm portfile' }
+  foreach ($want in @(
+      @{ Name = 'projectm'; Pattern = "projectM-visualizer-projectm-$($Matches[1]).tar.gz" },
+      @{ Name = 'projectm-eval'; Pattern = 'projectM-visualizer-projectm-eval-*.tar.gz' })) {
+    $found = @(Get-ChildItem -LiteralPath $Downloads -File | Where-Object { $_.Name -like $want.Pattern })
+    if ($found.Count -ne 1) { throw "Expected one $($want.Name) source archive ($($want.Pattern)), found $($found.Count)" }
+    [pscustomobject]@{ Name = $want.Name; Path = $found[0].FullName }
+  }
+}
+
+# ---- T70: what the installer says it wrote ----------------------------------------------------------
+
+# The files and folders Inno Setup's /LOG names as written, and the ones of them outside $Root. This does not
+# depend on what else the machine was doing, as the two snapshots do.
+function Get-InstallerWrite {
+  param([string[]]$Log = @(), [Parameter(Mandatory)][string]$Root)
+  $written = @($Log | ForEach-Object { if ($_ -match 'Dest filename:\s+(.+?)\s*$') { $Matches[1] } })
+  $prefix = $Root.TrimEnd('\') + '\'
+  [pscustomobject]@{
+    Written = $written
+    Outside = @($written | Where-Object { -not $_.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
+  }
+}
+
 # ---- T70: inventory comparison ---------------------------------------------------------------------
 
 # What an install may add (docs/11 T70): the plugin folder and everything in it, its config folder, and its
 # uninstaller entry. $Snapshot values: section name -> hashtable of item -> fingerprint.
 function Compare-Inventory {
-  param([Parameter(Mandatory)]$Before, [Parameter(Mandatory)]$After, [ValidateSet('install', 'uninstall')][string]$Phase = 'install')
+  # -HostRan: OBS ran between the two snapshots, so changes in its own folder under %APPDATA% are its own. Nothing
+  # with "milkdobs" in its path is excused.
+  param([Parameter(Mandatory)]$Before, [Parameter(Mandatory)]$After, [ValidateSet('install', 'uninstall')][string]$Phase = 'install',
+    [switch]$HostRan)
   $pluginDir = '\\obs-studio\\plugins\\milkdobs(\\|$)'
   $configDir = '\\obs-studio\\plugin_config(\\milkdobs(\\|$)|$)'
   $parents = '\\obs-studio(\\plugins)?$' # folders the installer may have to create above the plugin folder
@@ -109,11 +143,18 @@ function Compare-Inventory {
     $a = $Before.$section; $b = $After.$section
     if ($null -eq $a -or $null -eq $b) { $failures.Add("section '$section' is missing from a snapshot"); continue }
     $a = ConvertTo-ItemTable $a; $b = ConvertTo-ItemTable $b
-    foreach ($key in (@($a.Keys) + @($b.Keys) | Sort-Object -Unique)) {
-      $change = if (-not $a.ContainsKey($key)) { 'added' } elseif (-not $b.ContainsKey($key)) { 'removed' }
-      elseif ($a[$key] -ne $b[$key]) { 'changed' } else { continue }
+    # Only what differs is sorted: a whole machine has too many files to sort them all.
+    $changes = [System.Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($key in $a.Keys) {
+      if (-not $b.ContainsKey($key)) { $changes[$key] = 'removed' } elseif ($a[$key] -ne $b[$key]) { $changes[$key] = 'changed' }
+    }
+    foreach ($key in $b.Keys) { if (-not $a.ContainsKey($key)) { $changes[$key] = 'added' } }
+    foreach ($entry in $changes.GetEnumerator()) {
+      $key = $entry.Key; $change = $entry.Value
       $line = "$change $section $key"
-      if ($section -eq 'files') {
+      if ($section -eq 'files' -and $HostRan -and $key -match '\\AppData\\Roaming\\obs-studio(\\|$)' -and $key -notmatch 'milkdobs') {
+        $expected.Add("$line (OBS's own)")
+      } elseif ($section -eq 'files') {
         # After an uninstall only the user's config may remain.
         $ok = if ($Phase -eq 'install') { $key -match $pluginDir -or $key -match $configDir -or ($change -eq 'added' -and $key -match $parents) }
         else { $key -match $configDir -or ($change -eq 'added' -and $key -match $parents) }
