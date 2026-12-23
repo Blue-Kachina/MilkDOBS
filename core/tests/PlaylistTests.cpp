@@ -76,6 +76,62 @@ TEST_CASE("Playlist::scanFolder finds .milkdawp presets; the .milk one was made 
   CHECK(names == std::vector<std::string>{"C.MILKDAWP", "a.milkdawp", "b.milk", "d.milkdawp", "pack/a.milk"});
 }
 
+namespace {
+// The bytes of a u8 literal, however the compiler reads this file.
+std::string utf8(const char8_t* text) { return reinterpret_cast<const char*>(text); }
+
+std::filesystem::path fromUtf8(const std::string& text) {
+  return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size()));
+}
+} // namespace
+
+TEST_CASE("Playlist::scanFolder takes and gives UTF-8, also outside the ANSI code page", "[core][Playlist]") {
+  // Latin-1, a symbol and Japanese: no single Windows code page holds all three.
+  const std::u8string folderName = u8"milkdobs_Gr\u00fcn_\u2728_\u65e5\u672c_" +
+                                   std::u8string(reinterpret_cast<const char8_t*>(
+                                       std::to_string(std::random_device{}()).c_str()));
+  const auto root = std::filesystem::temp_directory_path() / std::filesystem::path(folderName);
+  std::filesystem::create_directories(root / std::filesystem::path(u8"\u65e5\u672c"));
+  for (const char8_t* name : {u8"Gl\u00fchen.milk", u8"Gl\u00fchen.milkdawp", u8"\u65e5\u672c/\u6ce2.milk", u8"plain.milk"}) {
+    std::ofstream(root / std::filesystem::path(name)) << "zoom=1";
+  }
+  const std::u8string rootU8 = root.u8string();
+  const std::string rootUtf8(reinterpret_cast<const char*>(rootU8.data()), rootU8.size());
+
+  const auto entries = Playlist::scanFolder(rootUtf8);
+  std::vector<std::string> names;
+  for (const auto& entry : entries) {
+    names.push_back(entry.relativePath);
+    CHECK(entry.absolutePath.find(rootUtf8) == 0);
+    CHECK(std::filesystem::is_regular_file(fromUtf8(entry.absolutePath))); // what a caller opens it with
+  }
+  const std::string separator(1, static_cast<char>(std::filesystem::path::preferred_separator));
+  CHECK(names == std::vector<std::string>{utf8(u8"Gl\u00fchen.milkdawp"), "plain.milk",
+                                          utf8(u8"\u65e5\u672c") + separator + utf8(u8"\u6ce2.milk")});
+  std::filesystem::remove_all(root);
+}
+
+TEST_CASE("Playlist::scanFolder gives ASCII paths byte for byte as path::string() did", "[core][Playlist]") {
+  // Preset ids built from these are saved in scene collections: the separators must stay the platform's own.
+  TempPresetFolder folder;
+  const auto entries = Playlist::scanFolder(folder.path());
+  REQUIRE(entries.size() == 3);
+  const std::filesystem::path root(folder.path());
+  CHECK(entries[2].relativePath == (std::filesystem::path("subdir") / "c.milk").string());
+  CHECK(entries[2].absolutePath == std::filesystem::absolute(root / "subdir" / "c.milk").string());
+}
+
+#ifdef _WIN32
+TEST_CASE("Playlist::scanFolder leaves out a name that is not valid Unicode and lists the rest", "[core][Playlist]") {
+  TempPresetFolder folder;
+  const std::filesystem::path root(folder.path());
+  std::ofstream(root / std::filesystem::path(L"lone\xD800.milk")) << "zoom=1"; // half a surrogate pair: NTFS takes it
+  std::vector<PlaylistEntry> entries;
+  REQUIRE_NOTHROW(entries = Playlist::scanFolder(folder.path()));
+  CHECK(entries.size() == 3);
+}
+#endif
+
 TEST_CASE("Playlist::scanFolder on a nonexistent folder returns empty", "[core][Playlist]") {
   CHECK(Playlist::scanFolder("Z:/definitely/does/not/exist/milkdawp").empty());
 }

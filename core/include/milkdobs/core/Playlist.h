@@ -16,7 +16,7 @@ namespace milkdobs::core {
 /// relinking a moved preset folder (§4.8); left empty until Phase 1.14 wires
 /// up PresetLibrary -- Playlist itself only needs the paths.
 struct PlaylistEntry {
-  std::string absolutePath;
+  std::string absolutePath; // UTF-8, as relativePath
   std::string relativePath; // relative to the scanned root; used for stable ordering
   float weight = 1.0f;      // Weighted policy: from the rating (5.2, PresetMetadata::weightFor)
   /// 5.2: false for "never auto-select" and for presets outside the tag
@@ -35,6 +35,8 @@ enum class PlaylistPolicy { Sequential, ShuffleNoRepeat, Weighted };
 /// owns calling into this from the analysis thread (§4.2).
 class Playlist {
 public:
+  /// `rootPath` and the returned paths are UTF-8, on every platform. A file whose name has no UTF-8 form is left out.
+  ///
   /// Recursively scans `rootPath` for `.milk` and `.milkdawp` presets. A
   /// `.milk` with a `.milkdawp` of the same name beside it is left out: that
   /// is the original the `.milkdawp` was made from, kept as an archive
