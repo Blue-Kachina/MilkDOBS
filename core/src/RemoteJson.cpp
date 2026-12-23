@@ -11,6 +11,7 @@
 #include <limits>
 #include <utility>
 
+#include "ParseDouble.h"
 #include "milkdobs/core/PresetMetadata.h"
 #include "milkdobs/core/RackModel.h"
 #include "milkdobs/core/SettingsSchema.h"
@@ -208,12 +209,11 @@ private:
         return true;
       }
     }
-    double d = 0.0;
-    const auto r = std::from_chars(first, last, d);
-    if (r.ec != std::errc{} || r.ptr != last || !std::isfinite(d)) {
+    const auto d = detail::parseDouble({first, static_cast<std::size_t>(last - first)});
+    if (!d) {
       return false;
     }
-    out.data = d;
+    out.data = *d;
     return true;
   }
   bool value(JsonValue& out, int depth) {
@@ -615,11 +615,10 @@ std::optional<Error> readSetting(const JsonValue& args, Args& out) {
   } else if (const auto s = cleanText(*v, 1024)) {
     typed = *s;
     out.value = *s;
-    double number = 0.0;
-    const auto r = std::from_chars(s->data(), s->data() + s->size(), number);
-    const bool numeric =
-        r.ec == std::errc{} && r.ptr == s->data() + s->size() && std::isfinite(number);
-    out.number = numeric ? number : 0.0;
+    const auto parsed = detail::parseDouble(*s);
+    const bool numeric = parsed.has_value();
+    const double number = parsed.value_or(0.0);
+    out.number = number;
     // Text from a client that can only send strings: "0.5" for a number, "true" for a switch.
     const Type type = directorOnly ? Type::Text : info->type;
     if (numeric && (type == Type::Int || type == Type::Float || type == Type::Quality)) {

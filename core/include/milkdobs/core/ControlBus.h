@@ -239,7 +239,7 @@ struct StripInfo {
   CrossfadeGroup group = CrossfadeGroup::None;
   bool ignoreMaster = false;   ///< Master commands skip this strip, except panic. Set by `ignore_master`.
   std::uint64_t lastOrder = 0; ///< The newest command delivered to this strip.
-  StripId follow;              ///< Empty: follows nobody. Set by `follow`, never by updateStrip().
+  StripId follow = {};         ///< Empty: follows nobody. Set by `follow`, never by updateStrip().
   std::uint32_t followOffsetBars = 0;
 };
 
@@ -248,10 +248,10 @@ inline constexpr std::uint32_t kMaxFollowOffsetBars = 64;
 
 /// A strip's real state, where it can differ from what commands alone would give. Unset: nothing to say.
 struct StripSync {
-  std::optional<bool> hold;
-  std::optional<bool> blackout;
-  std::optional<bool> shuffle;
-  std::optional<bool> favourite;
+  std::optional<bool> hold = {};
+  std::optional<bool> blackout = {};
+  std::optional<bool> shuffle = {};
+  std::optional<bool> favourite = {};
 };
 
 /// What the bus knows of the master section. masterSnapshot() adds the leader's beat, which only the host can read.
@@ -342,7 +342,8 @@ public:
     std::size_t eventLog = 8192;    ///< Recent events kept for drainLog() and late subscribers.
   };
 
-  ControlBus(BoundaryFn boundary, SinkFn sink, Config config = {});
+  ControlBus(BoundaryFn boundary, SinkFn sink); // not a default argument: GCC and Clang reject `= {}` here
+  ControlBus(BoundaryFn boundary, SinkFn sink, Config config);
 
   // Strip registry. Each emits its event.
   bool addStrip(const StripInfo& info, Origin origin = Origin::Auto);

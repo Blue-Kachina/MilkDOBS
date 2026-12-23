@@ -9,6 +9,7 @@
 #include <cmath>
 #include <optional>
 
+#include "ParseDouble.h"
 #include "milkdobs/core/SettingsSchema.h"
 
 namespace milkdobs::core {
@@ -172,11 +173,7 @@ std::optional<double> numberOf(const Arg& arg) {
   if (const auto* number = std::get_if<double>(&arg)) {
     return std::isfinite(*number) ? std::optional(*number) : std::nullopt;
   }
-  const auto& text = std::get<std::string>(arg);
-  double value = 0.0;
-  const auto r = std::from_chars(text.data(), text.data() + text.size(), value);
-  return r.ec == std::errc{} && r.ptr == text.data() + text.size() && std::isfinite(value) ? std::optional(value)
-                                                                                            : std::nullopt;
+  return detail::parseDouble(std::get<std::string>(arg));
 }
 
 std::optional<Toggle> toggleOf(const Arg& arg) {

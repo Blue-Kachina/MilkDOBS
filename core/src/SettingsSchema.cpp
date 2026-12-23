@@ -10,6 +10,8 @@
 #include <cmath>
 #include <limits>
 
+#include "ParseDouble.h"
+
 namespace milkdobs::core {
 
 namespace {
@@ -570,12 +572,11 @@ private:
         return true;
       }
     }
-    double d = 0.0;
-    const auto r = std::from_chars(first, last, d);
-    if (r.ec != std::errc{} || r.ptr != last || !finite(d)) {
+    const auto d = detail::parseDouble({first, static_cast<std::size_t>(last - first)});
+    if (!d) {
       return false; // too large for a double: not a usable setting
     }
-    out = d;
+    out = *d;
     return true;
   }
 

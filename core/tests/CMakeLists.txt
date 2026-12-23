@@ -43,6 +43,7 @@ add_executable(milkdobs_core_tests
   StripAnalysisTests.cpp
   TapClockTests.cpp
   OscInputTests.cpp
+  ParseDoubleTests.cpp
   RemoteJsonTests.cpp
   OscFeedbackTests.cpp
   EventPumpTests.cpp

@@ -4,13 +4,14 @@
 #pragma once
 
 // The handful of GL 3.x entry points the engine itself calls (projectM resolves its own).
-// opengl32.dll exports only GL 1.1, so everything newer comes from wglGetProcAddress and
-// must be loaded while a context is current. GL 3.3 core contexts of one vendor driver
+// GL 1.1 functions are linked. Everything newer is looked up by name (glProcAddress) and must be loaded
+// while a context is current: opengl32.dll exports only GL 1.1. GL 3.3 core contexts of one vendor driver
 // return the same pointers, so one table serves all deck contexts.
 
 #include <cstddef>
 #include <cstdint>
 
+#if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -20,6 +21,14 @@
 #include <windows.h>
 
 #include <GL/gl.h>
+#define MILKDOBS_GL_CALL WINAPI
+#elif defined(__APPLE__)
+#include <OpenGL/gl3.h>
+#define MILKDOBS_GL_CALL
+#else
+#include <GL/gl.h>
+#define MILKDOBS_GL_CALL
+#endif
 
 namespace milkdobs::engine {
 
@@ -48,27 +57,32 @@ constexpr unsigned kRgba8 = 0x8058;
 constexpr unsigned kClampToEdge = 0x812F;
 } // namespace glc
 
+using GlProc = void (*)();
+
+/// The driver's function of that name, or null. A context must be current. One implementation per OS: GlContext.*.cpp.
+[[nodiscard]] GlProc glProcAddress(const char* name) noexcept;
+
 struct GlApi {
-  void(WINAPI* genFramebuffers)(GLsizei, GLuint*) = nullptr;
-  void(WINAPI* deleteFramebuffers)(GLsizei, const GLuint*) = nullptr;
-  void(WINAPI* bindFramebuffer)(GLenum, GLuint) = nullptr;
-  void(WINAPI* framebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint) = nullptr;
-  GLenum(WINAPI* checkFramebufferStatus)(GLenum) = nullptr;
-  void(WINAPI* genBuffers)(GLsizei, GLuint*) = nullptr;
-  void(WINAPI* deleteBuffers)(GLsizei, const GLuint*) = nullptr;
-  void(WINAPI* bindBuffer)(GLenum, GLuint) = nullptr;
-  void(WINAPI* bufferData)(GLenum, GLsizeiptr_, const void*, GLenum) = nullptr;
-  void*(WINAPI* mapBufferRange)(GLenum, GLintptr_, GLsizeiptr_, GLbitfield) = nullptr;
-  GLboolean(WINAPI* unmapBuffer)(GLenum) = nullptr;
-  GLsync_(WINAPI* fenceSync)(GLenum, GLbitfield) = nullptr;
-  GLenum(WINAPI* clientWaitSync)(GLsync_, GLbitfield, std::uint64_t) = nullptr;
-  void(WINAPI* waitSync)(GLsync_, GLbitfield, std::uint64_t) = nullptr;
-  void(WINAPI* deleteSync)(GLsync_) = nullptr;
-  void(WINAPI* blitFramebuffer)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum) = nullptr;
-  void(WINAPI* genQueries)(GLsizei, GLuint*) = nullptr;
-  void(WINAPI* deleteQueries)(GLsizei, const GLuint*) = nullptr;
-  void(WINAPI* queryCounter)(GLuint, GLenum) = nullptr;
-  void(WINAPI* getQueryObjectui64v)(GLuint, GLenum, std::uint64_t*) = nullptr;
+  void(MILKDOBS_GL_CALL* genFramebuffers)(GLsizei, GLuint*) = nullptr;
+  void(MILKDOBS_GL_CALL* deleteFramebuffers)(GLsizei, const GLuint*) = nullptr;
+  void(MILKDOBS_GL_CALL* bindFramebuffer)(GLenum, GLuint) = nullptr;
+  void(MILKDOBS_GL_CALL* framebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint) = nullptr;
+  GLenum(MILKDOBS_GL_CALL* checkFramebufferStatus)(GLenum) = nullptr;
+  void(MILKDOBS_GL_CALL* genBuffers)(GLsizei, GLuint*) = nullptr;
+  void(MILKDOBS_GL_CALL* deleteBuffers)(GLsizei, const GLuint*) = nullptr;
+  void(MILKDOBS_GL_CALL* bindBuffer)(GLenum, GLuint) = nullptr;
+  void(MILKDOBS_GL_CALL* bufferData)(GLenum, GLsizeiptr_, const void*, GLenum) = nullptr;
+  void*(MILKDOBS_GL_CALL* mapBufferRange)(GLenum, GLintptr_, GLsizeiptr_, GLbitfield) = nullptr;
+  GLboolean(MILKDOBS_GL_CALL* unmapBuffer)(GLenum) = nullptr;
+  GLsync_(MILKDOBS_GL_CALL* fenceSync)(GLenum, GLbitfield) = nullptr;
+  GLenum(MILKDOBS_GL_CALL* clientWaitSync)(GLsync_, GLbitfield, std::uint64_t) = nullptr;
+  void(MILKDOBS_GL_CALL* waitSync)(GLsync_, GLbitfield, std::uint64_t) = nullptr;
+  void(MILKDOBS_GL_CALL* deleteSync)(GLsync_) = nullptr;
+  void(MILKDOBS_GL_CALL* blitFramebuffer)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum) = nullptr;
+  void(MILKDOBS_GL_CALL* genQueries)(GLsizei, GLuint*) = nullptr;
+  void(MILKDOBS_GL_CALL* deleteQueries)(GLsizei, const GLuint*) = nullptr;
+  void(MILKDOBS_GL_CALL* queryCounter)(GLuint, GLenum) = nullptr;
+  void(MILKDOBS_GL_CALL* getQueryObjectui64v)(GLuint, GLenum, std::uint64_t*) = nullptr;
 
   /// Resolves every pointer. A context must be current on the calling thread.
   /// Returns false and names the first missing function in `missing`.

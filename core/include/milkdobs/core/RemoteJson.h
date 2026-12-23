@@ -33,8 +33,8 @@ struct JsonMember;
 struct JsonValue {
   using Array = std::vector<JsonValue>;
   using Object = std::vector<JsonMember>; ///< Keeps the order it was written in.
-  std::variant<std::nullptr_t, bool, std::int64_t, double, std::string, Array, Object> data =
-      nullptr;
+  /// Null at first. `= nullptr` here does not compile with Clang: it needs JsonMember, which is not complete yet.
+  std::variant<std::nullptr_t, bool, std::int64_t, double, std::string, Array, Object> data;
 
   [[nodiscard]] const bool* boolean() const noexcept { return std::get_if<bool>(&data); }
   [[nodiscard]] const std::string* text() const noexcept { return std::get_if<std::string>(&data); }

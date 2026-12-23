@@ -84,7 +84,7 @@ struct LibraryBranch {
 struct LibraryQuery {
   std::string text; ///< Every word must appear in the folder, name or tags (folder tags too), in any order.
   LibraryTab tab = LibraryTab::All;
-  std::vector<std::string> tags; ///< Any of these; empty: no filter.
+  std::vector<std::string> tags = {}; ///< Any of these; empty: no filter.
   LibrarySort sort = LibrarySort::Name;
 };
 

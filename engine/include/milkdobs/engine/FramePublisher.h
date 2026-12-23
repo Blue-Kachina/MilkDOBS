@@ -101,7 +101,7 @@ public:
 
   /// Of the frame most recently published by poll(): its GPU span (first stamp to after the readback copy) and the
   /// wall time from submit to publish. Both negative until a frame has been published; the GPU span is always
-  /// negative when the publisher was made without GPU timestamps.
+  /// negative when the publisher was made without GPU timestamps, or the driver has no GPU clock (macOS).
   [[nodiscard]] double lastGpuMs() const noexcept { return lastGpuMs_; }
   [[nodiscard]] double lastSubmitToPublishMs() const noexcept { return lastSubmitToPublishMs_; }
 

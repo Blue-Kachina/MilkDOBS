@@ -9,7 +9,7 @@ namespace {
 
 template <typename Fn>
 bool resolve(Fn& out, const char* name, const char*& missing) {
-  out = reinterpret_cast<Fn>(wglGetProcAddress(name));
+  out = reinterpret_cast<Fn>(glProcAddress(name));
   if (out == nullptr) {
     if (missing == nullptr) {
       missing = name;

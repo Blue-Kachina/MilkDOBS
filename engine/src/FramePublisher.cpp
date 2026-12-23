@@ -8,6 +8,8 @@
 #include <chrono>
 #include <cstring>
 
+#include "Platform.h"
+
 namespace milkdobs::engine {
 
 FrameTarget::FrameTarget(const GlApi& gl, int width, int height)
@@ -162,7 +164,7 @@ bool FramePublisher::signalled(const Slot& slot, std::uint64_t waitNs) {
   if (slot.order == submitted_ && waitNs > 0 && result == glc::kTimeoutExpired) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::nanoseconds(waitNs);
     do {
-      YieldProcessor();
+      spinPause();
       result = gl_.clientWaitSync(slot.sync, 0, 0);
     } while (result == glc::kTimeoutExpired && std::chrono::steady_clock::now() < deadline);
   }
@@ -180,12 +182,15 @@ int FramePublisher::poll(std::uint64_t waitNs, bool holdNewest) {
     std::array<Slot*, kSlots> pending{};
     std::size_t count = 0;
     for (auto& slot : slots_) {
-      if (slot.sync != nullptr && slot.order > publishedOrder_) {
-        pending[count++] = &slot;
+      if (slot.sync == nullptr || slot.order <= publishedOrder_) {
+        continue;
       }
+      std::size_t at = count++; // kept in submit order; GCC 13 calls std::sort on so few an array-bounds error
+      for (; at > 0 && pending[at - 1]->order > slot.order; --at) {
+        pending[at] = pending[at - 1];
+      }
+      pending[at] = &slot;
     }
-    std::sort(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(count),
-              [](const Slot* a, const Slot* b) { return a->order < b->order; });
     std::size_t ready = 0;
     while (ready < count && signalled(*pending[ready], waitNs)) {
       ++ready;
@@ -233,6 +238,9 @@ double FramePublisher::gpuSpanMs(const Slot& slot) const {
   std::uint64_t end = 0;
   gl_.getQueryObjectui64v(slot.queries[0], glc::kQueryResult, &begin);
   gl_.getQueryObjectui64v(slot.queries[1], glc::kQueryResult, &end);
+  if (begin == 0 && end == 0) {
+    return -1.0; // no GPU clock: Apple's OpenGL accepts the queries and answers 0. "Not measured", never "took no time".
+  }
   return end >= begin ? static_cast<double>(end - begin) * 1e-6 : -1.0;
 }
 

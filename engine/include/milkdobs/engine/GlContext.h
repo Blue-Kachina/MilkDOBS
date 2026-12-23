@@ -10,12 +10,14 @@
 
 namespace milkdobs::engine {
 
-/// A WGL OpenGL 3.3 core context on its own hidden window (docs/02 "GL context topology",
-/// docs/09: one window per context).
+class NativeGlContext;
+
+/// An off-screen OpenGL 3.3 core context (docs/02 "GL context topology", docs/09 "GL contexts for each OS"):
+/// WGL on its own hidden window, surfaceless EGL on Linux, CGL without a drawable on macOS.
 ///
 /// - createRoot() makes the share-group root. It is never current on a render thread.
 /// - createShared() makes a deck context in the root's share group.
-/// - Create and destroy a GlContext on the same thread: its window belongs to that thread.
+/// - Create and destroy a GlContext on the same thread: on Windows its window belongs to that thread.
 ///   makeCurrent()/doneCurrent() may be called on any one thread at a time.
 class GlContext {
 public:
@@ -34,15 +36,11 @@ public:
   [[nodiscard]] const std::string& renderer() const noexcept { return renderer_; }
 
 private:
-  GlContext() = default;
+  GlContext();
   static std::unique_ptr<GlContext> create(const GlContext* root, std::string& error);
 
-  HWND window_ = nullptr;
-  HDC dc_ = nullptr;
-  HGLRC context_ = nullptr;
+  std::unique_ptr<NativeGlContext> native_;
   std::shared_ptr<GlApi> api_;
-  using CreateAttribs = HGLRC(WINAPI*)(HDC, HGLRC, const int*);
-  CreateAttribs createAttribs_ = nullptr;
   std::string renderer_;
 };
 

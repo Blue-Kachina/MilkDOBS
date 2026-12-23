@@ -9,6 +9,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON) # Linux: core and engine end up in the OBS module, a shared library
 
 set(MILKDOBS_VERSION_LABEL "${PROJECT_VERSION}-dev" CACHE STRING "Version text shown to users")
 
@@ -20,11 +21,13 @@ include(cmake/Sanitizers.cmake)
 add_subdirectory(core)
 
 # The engine: GL + projectM loaded at run time. No OBS or Qt.
-add_subdirectory(engine)
+option(MILKDOBS_BUILD_ENGINE "Build the engine (needs OpenGL; off: the portable core only)" ON)
+if(MILKDOBS_BUILD_ENGINE)
+  add_subdirectory(engine)
+  add_subdirectory(tools/mdo-bench) # Windows only for now, like mdo-probe
+endif()
 
-# Dev tools (Windows only for now).
 add_subdirectory(tools/mdo-probe)
-add_subdirectory(tools/mdo-bench)
 
 # The OBS adapter (M3). Off by default for now; obs/CMakeLists.txt explains MILKDOBS_OBS_SDK_DIR.
 option(MILKDOBS_BUILD_OBS "Build the OBS adapter in obs/ (its logic tests, and the module when the SDK is given)" OFF)

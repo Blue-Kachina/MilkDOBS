@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstring>
 
+#include "Platform.h"
 #include "milkdobs/core/MilkdawpPreset.h"
 #include "milkdobs/core/PresetClock.h"
 #include "milkdobs/engine/FramePublisher.h"
@@ -120,7 +121,7 @@ void Deck::stop() {
 
 void Deck::setThreadPriority(int priority) noexcept {
   if (thread_.joinable()) {
-    SetThreadPriority(thread_.native_handle(), priority);
+    engine::setThreadPriority(thread_, priority);
   }
 }
 
@@ -218,7 +219,7 @@ void Deck::threadMain() {
   ThreadState state;
   ts_ = &state;
   if (config_.threadPriority != 0) {
-    SetThreadPriority(GetCurrentThread(), config_.threadPriority);
+    setCurrentThreadPriority(config_.threadPriority);
   }
 
   std::string error;
