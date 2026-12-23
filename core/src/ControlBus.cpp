@@ -231,6 +231,8 @@ MasterSnapshot masterSnapshot(MasterState state, const ClockView& leader, std::i
   return out;
 }
 
+ControlBus::ControlBus(BoundaryFn boundary, SinkFn sink) : ControlBus(std::move(boundary), std::move(sink), Config{}) {}
+
 ControlBus::ControlBus(BoundaryFn boundary, SinkFn sink, Config config)
     : boundaryFn_(std::move(boundary)), sink_(std::move(sink)), config_(config) {}
 

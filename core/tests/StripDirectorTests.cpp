@@ -1172,7 +1172,7 @@ TEST_CASE("commands from many threads through the bus into one Director thread k
     });
   }
 
-  for (int frame = 0; frame < 4000; ++frame) {
+  const auto runFrame = [&] {
     std::vector<AppliedCommand> mine;
     {
       const std::lock_guard lock(inboxMutex);
@@ -1193,6 +1193,9 @@ TEST_CASE("commands from many threads through the bus into one Director thread k
       REQUIRE(d.cueState() != CueStateKind::Empty);
     }
     now += kFrame;
+  };
+  for (int frame = 0; frame < 4000; ++frame) {
+    runFrame();
     if (frame % 64 == 0) {
       std::this_thread::yield();
     }
@@ -1201,6 +1204,29 @@ TEST_CASE("commands from many threads through the bus into one Director thread k
   for (auto& t : producers) {
     t.join();
   }
+  // Whether a take fired so far depends on the scheduler: threads that never pause replace the cue on every frame, before
+  // it is ready (seen on Linux). Once they are quiet, one cue and one take have to work.
+  std::uint64_t seq = std::uint64_t{1} << 40;
+  const auto submit = [&](Verb verb, std::optional<Toggle> toggle = {}) {
+    Command c;
+    c.target = TargetStrip{"s"};
+    c.seq = ++seq;
+    c.verb = verb;
+    c.args.toggle = toggle;
+    (void)bus.submit(c);
+  };
+  submit(Verb::Hold, Toggle::Off);
+  submit(Verb::Cancel);
+  submit(Verb::CueNext);
+  for (int frame = 0; frame < 10; ++frame) {
+    runFrame();
+  }
+  const std::size_t before = takeActions;
+  submit(Verb::Take);
+  for (int frame = 0; frame < 400; ++frame) {
+    runFrame();
+  }
+  CHECK(takeActions > before);
   CHECK(takeActions == fired); // every Take action produced exactly one TakeFired
   CHECK(takeActions > 0);
 }

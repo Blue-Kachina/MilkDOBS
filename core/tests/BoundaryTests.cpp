@@ -100,7 +100,7 @@ TEST_CASE("boundaryAtOrAfter: every N-bar boundary is a downbeat on a bar index 
     grid.anchorNs = 37 * kMs;
     for (std::int64_t now = 0; now < 90'000 * kMs; now += 777 * kMs) {
       const ClockView view = grid.viewAt(now);
-      for (const auto [q, every] : {std::pair{Quantize::Bar, 1}, {Quantize::Bars2, 2}, {Quantize::Bars4, 4},
+      for (const auto& [q, every] : {std::pair{Quantize::Bar, 1}, {Quantize::Bars2, 2}, {Quantize::Bars4, 4},
                                     {Quantize::Bars8, 8}}) {
         const auto t = boundaryAtOrAfter(q, view, now);
         REQUIRE(t);

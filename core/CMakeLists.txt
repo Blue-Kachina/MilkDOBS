@@ -82,6 +82,7 @@ include/milkdobs/core/PresetClock.h
   src/TapClock.cpp
   include/milkdobs/core/OscInput.h
   src/OscInput.cpp
+  src/ParseDouble.h
   include/milkdobs/core/RemoteJson.h
   src/RemoteJson.cpp
   include/milkdobs/core/OscFeedback.h
