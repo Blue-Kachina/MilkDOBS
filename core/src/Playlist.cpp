@@ -10,11 +10,24 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 namespace milkdobs::core {
 
 namespace {
 constexpr std::size_t kMaxHistoryLength = 256;
+
+// Every path string here is UTF-8, in and out. path(std::string) and path::string() use the ANSI code page on Windows,
+// where a name outside it throws and any other non-ASCII name turns into bytes that no caller can read. u8string(), not
+// generic_u8string(): the separators stay as they were.
+std::filesystem::path fromUtf8(const std::string& text) {
+  return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size()));
+}
+
+std::string toUtf8(const std::filesystem::path& path) {
+  const std::u8string text = path.u8string();
+  return {reinterpret_cast<const char*>(text.data()), text.size()};
+}
 
 std::string lowered(std::string text) {
   std::transform(text.begin(), text.end(), text.begin(),
@@ -25,7 +38,7 @@ std::string lowered(std::string text) {
 
 std::vector<PlaylistEntry> Playlist::scanFolder(const std::string& rootPath) {
   std::vector<PlaylistEntry> entries;
-  const std::filesystem::path root(rootPath);
+  const std::filesystem::path root = fromUtf8(rootPath);
 
   if (!std::filesystem::exists(root) || !std::filesystem::is_directory(root)) {
     return entries;
@@ -37,8 +50,8 @@ std::vector<PlaylistEntry> Playlist::scanFolder(const std::string& rootPath) {
   std::vector<std::filesystem::path> milkFiles;
   const auto add = [&entries, &root](const std::filesystem::path& path) {
     PlaylistEntry entry;
-    entry.absolutePath = std::filesystem::absolute(path).string();
-    entry.relativePath = std::filesystem::relative(path, root).string();
+    entry.absolutePath = toUtf8(std::filesystem::absolute(path));
+    entry.relativePath = toUtf8(std::filesystem::relative(path, root));
     entries.push_back(std::move(entry));
   };
   for (const auto& dirEntry : std::filesystem::recursive_directory_iterator(
@@ -46,17 +59,24 @@ std::vector<PlaylistEntry> Playlist::scanFolder(const std::string& rootPath) {
     if (!dirEntry.is_regular_file()) {
       continue;
     }
-    const auto extension = lowered(dirEntry.path().extension().string());
-    if (extension == ".milkdawp") {
-      milkdawpStems.insert(lowered(std::filesystem::path(dirEntry.path()).replace_extension().string()));
-      add(dirEntry.path());
-    } else if (extension == ".milk") {
-      milkFiles.push_back(dirEntry.path());
+    try {
+      const auto extension = lowered(toUtf8(dirEntry.path().extension()));
+      if (extension == ".milkdawp") {
+        add(dirEntry.path());
+        milkdawpStems.insert(lowered(toUtf8(std::filesystem::path(dirEntry.path()).replace_extension())));
+      } else if (extension == ".milk") {
+        milkFiles.push_back(dirEntry.path());
+      }
+    } catch (const std::system_error&) {
+      // A name that is not valid Unicode (NTFS allows it) has no UTF-8 form: that file is left out, not the folder.
     }
   }
   for (auto& path : milkFiles) {
-    if (milkdawpStems.count(lowered(std::filesystem::path(path).replace_extension().string())) == 0) {
-      add(path);
+    try {
+      if (milkdawpStems.count(lowered(toUtf8(std::filesystem::path(path).replace_extension()))) == 0) {
+        add(path);
+      }
+    } catch (const std::system_error&) {
     }
   }
 

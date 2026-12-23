@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "Runtime.h"
+#include "dock/LibraryDock.Store.h"
 #include "logic/AdapterLogic.h"
 #include "milkdobs/core/EventPump.h"
 #include "milkdobs/core/Playlist.h"
@@ -46,21 +47,25 @@ std::atomic<bool> gBeatEvents{false}; // off by default (docs/07)
 
 /// ListPresets reads the folder itself: the sources keep their lists on their own threads.
 /// Rescanned at most every 30 s, so a chat bot that pages through a large pack does not walk the
-/// disk each time.
+/// disk each time. Ratings and tags are not kept here: they change, and the library store has them.
 class PresetCache {
 public:
-  std::vector<core::PresetEntry> get(const std::string& folder) {
+  struct Found {
+    std::string path; ///< Absolute: what the library store knows the preset by.
+    core::PresetEntry entry;
+  };
+
+  std::vector<Found> get(const std::string& folder) {
     const std::lock_guard lock(mutex_);
     const auto now = std::chrono::steady_clock::now();
     if (folder != folder_ || now - scanned_ > std::chrono::seconds(30)) {
       entries_.clear();
       folder_.clear(); // stays empty if the scan throws
-      for (const auto& found : core::Playlist::scanFolder(folder)) {
+      for (auto& found : core::Playlist::scanFolder(folder)) {
         core::PresetEntry entry;
         entry.id = found.relativePath;
         entry.name = core::presetTitle(found.relativePath);
-        entries_.push_back(
-            std::move(entry)); // ratings, tags and prepare times arrive with the library (M6)
+        entries_.push_back(Found{std::move(found.absolutePath), std::move(entry)});
       }
       folder_ = folder;
       scanned_ = now;
@@ -72,7 +77,7 @@ private:
   std::mutex mutex_;
   std::string folder_;
   std::chrono::steady_clock::time_point scanned_{};
-  std::vector<core::PresetEntry> entries_;
+  std::vector<Found> entries_;
 };
 
 /// Called on obs-websocket's threads.
@@ -117,7 +122,12 @@ public:
     if (folder.empty()) {
       return {};
     }
-    return presets_.get(folder);
+    std::vector<core::PresetEntry> entries;
+    for (auto& [path, entry] : presets_.get(folder)) {
+      LibraryStore::instance().describe(path, entry);
+      entries.push_back(std::move(entry));
+    }
+    return entries;
   }
 
   std::string leaderName() override {

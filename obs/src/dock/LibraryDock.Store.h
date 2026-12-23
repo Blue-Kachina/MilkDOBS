@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "milkdobs/core/LibraryModel.h"
+#include "milkdobs/core/RemoteJson.h"
 
 namespace milkdobs::obs {
 
@@ -86,6 +87,11 @@ public:
   [[nodiscard]] core::PresetInfo infoOf(const std::string& preset) const;
   [[nodiscard]] int ratingOf(const std::string& preset) const { return infoOf(preset).rating; }
 
+  /// Fills what ListPresets says about a preset besides its name (docs/07): the rating and the stored tags, and how
+  /// long it last took to prepare since OBS started (0: not yet). From memory only, so a websocket request thread may
+  /// call it: it never reads the disk and never waits for the loader's work.
+  void describe(const std::string& preset, core::PresetEntry& entry) const;
+
   /// What the loader has finished since the last call. The list's owner calls it.
   [[nodiscard]] LibraryChanges take();
   [[nodiscard]] bool scanning() const noexcept {
@@ -133,7 +139,7 @@ private:
   bool viewDirty_ = false;
   bool keepViewFile_ = false; ///< The same for the view, or it is of a newer version.
   std::vector<std::string> recent_; // newest first
-  std::map<std::string, float> prepareMs_;
+  std::map<std::string, float> prepareMs_; // written by the loader under mutex_
 };
 
 } // namespace milkdobs::obs

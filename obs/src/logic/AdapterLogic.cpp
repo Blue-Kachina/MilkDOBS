@@ -13,8 +13,11 @@
 namespace milkdobs::obs {
 
 std::size_t pullPcm(const core::AudioRing& ring, PcmCursor& cursor, std::int64_t audioEndNs, float* out,
-                    std::size_t maxFrames, std::size_t firstFeedFrames, PcmCounters& counters) noexcept {
+                    std::size_t maxFrames, std::size_t firstFeedFrames, PcmCounters& counters,
+                    std::uint32_t feed) noexcept {
   using Status = core::AudioRing::MapStatus;
+  const bool renderedAllAlong = (feed & DeckFeed::kRendering) != 0 && feed == cursor.feed;
+  cursor.feed = feed;
   const core::AudioRing::TimeMapping mapping = ring.frameAtTime(audioEndNs);
   if (mapping.status == Status::NoData || mapping.status == Status::Discontinuous) {
     ++counters.noData;
@@ -40,7 +43,7 @@ std::size_t pullPcm(const core::AudioRing& ring, PcmCursor& cursor, std::int64_t
   }
   const auto maxSpan = static_cast<std::int64_t>(maxFrames);
   if (end - from > maxSpan) {
-    counters.skippedFrames += static_cast<std::uint64_t>(end - from - maxSpan);
+    counters.skippedFrames += renderedAllAlong ? static_cast<std::uint64_t>(end - from - maxSpan) : 0U;
     from = end - maxSpan;
   }
   from = std::max<std::int64_t>(from, 0);

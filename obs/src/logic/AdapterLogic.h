@@ -26,24 +26,50 @@ namespace milkdobs::obs {
 
 // ---- PCM window for one deck (docs/08 "Choosing the audio window for each frame") --------------------
 
+/// Whether a deck is meant to be pulling audio every tick, and since when. A parked deck (warming a preset, waiting
+/// as the CUE deck, or of a strip that OBS does not show) renders nothing by design, so the audio it passes over is not
+/// lost. The strip's worker and the graphics thread write it, the deck's thread reads it.
+class DeckFeed {
+public:
+  static constexpr std::uint32_t kRendering = 1;
+  /// The deck starts or stops rendering every tick. Call before telling the deck.
+  void setRendering(bool on) noexcept {
+    std::uint32_t before = state_.load(std::memory_order_relaxed);
+    while (!state_.compare_exchange_weak(before, ((before & ~kRendering) + 2) | (on ? kRendering : 0U),
+                                         std::memory_order_release, std::memory_order_relaxed)) {
+    }
+  }
+  /// It got no ticks for a while, because OBS did not show the strip. Call before its next tick.
+  void resumed() noexcept { state_.fetch_add(2, std::memory_order_release); }
+  /// Bit 0 (kRendering), and above it a count of the changes: for pullPcm.
+  [[nodiscard]] std::uint32_t state() const noexcept { return state_.load(std::memory_order_acquire); }
+
+private:
+  std::atomic<std::uint32_t> state_{0};
+};
+
 /// One deck's private read position in the source's AudioRing. Deck thread only.
 struct PcmCursor {
   std::int64_t nextFrame = -1; ///< First frame not yet fed; -1 before the first call or after a reset.
+  std::uint32_t feed = 0;      ///< DeckFeed::state() at the last call.
 };
 
 struct PcmCounters {
   std::uint64_t late = 0;          ///< audioEnd was newer than the newest audio: fed what there was (audio_late).
   std::uint64_t noData = 0;        ///< Nothing stamped yet, or a discontinuity: fed nothing.
-  std::uint64_t skippedFrames = 0; ///< Frames dropped because more than maxFrames were pending.
+  std::uint64_t skippedFrames = 0; ///< Audio a rendering deck lost: more than maxFrames pending since its last frame.
   std::int64_t lateByNs = 0;       ///< When late: audioEnd minus the time stamped for the newest frame (else 0).
 };
 
 /// Copies into `out` (stereo interleaved) the frames that end at `audioEndNs` (= V - visual offset) and
 /// have not been fed to this deck yet, at most `maxFrames` (the newest are kept). Returns the frame count.
 /// A cursor that is reset (first call, discontinuity) starts `firstFeedFrames` before the end.
+/// `feed` is the deck's DeckFeed::state(). Frames beyond maxFrames are dropped either way, and counted as skipped only
+/// if the deck was rendering at the last call and has been ever since.
 /// Wait-free: AudioRing's readers never lock.
 std::size_t pullPcm(const core::AudioRing& ring, PcmCursor& cursor, std::int64_t audioEndNs, float* out,
-                    std::size_t maxFrames, std::size_t firstFeedFrames, PcmCounters& counters) noexcept;
+                    std::size_t maxFrames, std::size_t firstFeedFrames, PcmCounters& counters,
+                    std::uint32_t feed = DeckFeed::kRendering) noexcept;
 
 // ---- The compositor's state (docs/02 TAKE, docs/04) -------------------------------------------------
 
@@ -140,6 +166,11 @@ private:
 
 /// Percentiles of a copy of `values` (nearest rank). Empty input gives zeros.
 [[nodiscard]] SampleRing::Summary summarizeValues(std::vector<std::uint32_t> values);
+
+/// The frames each deck keeps a trace of (engine::Deck::Config::traceCapacity, allocated whole when the deck is made).
+/// Only a test run reads them, for the deck summary and the repeat report that the judges parse, so only it pays for
+/// them: about 16 MB a deck. 260,000 covers the 2-hour soak at 60 fps (T80), which needs about 230,000 a deck.
+[[nodiscard]] constexpr std::size_t deckTraceCapacity(bool testRun) noexcept { return testRun ? 260'000 : 0; }
 
 // ---- The test hook's script (CLAUDE.md: drive OBS through launch arguments or the plugin's own hooks) --
 
