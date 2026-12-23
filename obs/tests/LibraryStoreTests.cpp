@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "dock/LibraryDock.Store.h"
+#include "milkdobs/core/Playlist.h"
 #include "milkdobs/core/RackModel.h"
 
 using namespace milkdobs;
@@ -173,6 +174,44 @@ TEST_CASE("Favourites are kept beside ratings and survive a reopen", "[library]"
   CHECK(library.infoOf(sea).rating == 3);
 }
 
+TEST_CASE("ListPresets gets ratings, tags and prepare times from the store's memory", "[library][t41]") {
+  TempDir dir;
+  dir.file("presets/Sea.milk");
+  dir.file(fs::path(u8"presets/Dancer/Gl\u00fchen.milk"));
+  const std::string store = dir.utf8() + "/preset-metadata.txt";
+  // The paths as the websocket has them: its own scan of the source's folder, with the platform's separators.
+  const auto found = core::Playlist::scanFolder(dir.utf8() + "/presets");
+  REQUIRE(found.size() == 2);
+  const std::string gluehen = found[0].absolutePath;
+  const std::string sea = found[1].absolutePath;
+  std::string slashed = sea; // as a source names a saved preset
+  std::replace(slashed.begin(), slashed.end(), '\\', '/');
+
+  obs::LibraryStore library;
+  library.open(store);
+  library.rate(gluehen, 5);
+  library.tag(gluehen, "Calm, slow", true);
+  library.notePrepared(slashed, 42.5F);
+  library.flush();
+  std::error_code ec;
+  REQUIRE(fs::remove(dir.path / "preset-metadata.txt", ec)); // what follows cannot come from the disk
+
+  core::PresetEntry rated;
+  rated.id = found[0].relativePath;
+  library.describe(gluehen, rated);
+  CHECK(rated.id == found[0].relativePath); // left as it was
+  CHECK(rated.rating == 5);
+  CHECK(rated.tags == std::vector<std::string>{"calm", "slow"});
+  CHECK(rated.lastPrepareMs == 0.0); // never prepared
+
+  core::PresetEntry prepared;
+  prepared.rating = 3; // whatever was there before is replaced
+  library.describe(sea, prepared);
+  CHECK(prepared.rating == 0);
+  CHECK(prepared.tags.empty());
+  CHECK(prepared.lastPrepareMs == 42.5);
+}
+
 TEST_CASE("Edits queued before close are saved", "[library]") {
   TempDir dir;
   const std::string store = dir.utf8() + "/preset-metadata.txt";
@@ -202,6 +241,8 @@ TEST_CASE("Workers, scans and the list use the store at the same time", "[librar
         library.notePlayed(id);
         library.notePrepared(id, static_cast<float>(i));
         (void)library.ratingOf(id);
+        core::PresetEntry entry;
+        library.describe(id, entry); // the websocket's thread
         if (i % 50 == 0) {
           library.scan({dir.utf8() + "/p"}, "");
           (void)library.take();

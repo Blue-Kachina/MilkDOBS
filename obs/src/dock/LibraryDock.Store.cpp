@@ -447,8 +447,8 @@ void LibraryStore::notePrepared(std::string preset, float ms) {
     return;
   }
   post([this, id = idOf(std::move(preset)), ms] {
-    prepareMs_[id] = ms;
     const std::lock_guard lock(mutex_);
+    prepareMs_[id] = ms;
     publishLocked(LibraryUpdate{LibraryUpdate::Kind::Prepared, id, ms, {}});
   });
 }
@@ -456,6 +456,16 @@ void LibraryStore::notePrepared(std::string preset, float ms) {
 core::PresetInfo LibraryStore::infoOf(const std::string& preset) const {
   const std::lock_guard lock(mutex_);
   return metadata_.get(preset);
+}
+
+void LibraryStore::describe(const std::string& preset, core::PresetEntry& entry) const {
+  const std::string id = idOf(preset);
+  const std::lock_guard lock(mutex_); // once for each preset: the sources' workers wait for no whole list
+  core::PresetInfo info = metadata_.get(id);
+  entry.rating = info.rating;
+  entry.tags = std::move(info.tags);
+  const auto it = prepareMs_.find(id);
+  entry.lastPrepareMs = it == prepareMs_.end() ? 0.0 : static_cast<double>(it->second);
 }
 
 LibraryChanges LibraryStore::take() {
