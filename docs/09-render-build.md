@@ -10,7 +10,7 @@
 | Linux | EGL, surfaceless (`EGL_KHR_surfaceless_context`), GL 3.3 core, in one share group | OBS itself uses EGL on X11 and Wayland. Flatpak: GL comes from the runtime's GL extension, so test inside the Flatpak (T72). |
 | macOS | CGL 3.2 core with a share group | **New work:** MilkDAWp2's macOS context is a stub ("not implemented on this platform yet"). The CGL calls are deprecated by Apple but still present; there is no Mac on the reference bench, so this is CI-built and tested by the community until qualified. |
 
-**GL loading.** One glad build (GL 3.3 core plus `GL_ARB_sync`, `WGL_ARB_create_context`, `WGL_NV_DX_interop2`, `EGL_KHR_*`, `EGL_MESA_image_dma_buf_export`), loaded per context.
+**GL loading.** No glad: `GlApi` looks each function up itself, one way per OS (`wglGetProcAddress`, `eglGetProcAddress`, `dlsym`), loaded per context. On Linux the engine uses the session's EGL display first and Mesa's surfaceless platform second, and never calls `eglTerminate` (OBS shares the display). macOS needs 13.3 or later, and Apple's OpenGL reports no GPU clock, so GPU frame time is -1 (not measured) there.
 
 **projectM** gets its own loader through `projectm_create_with_opengl_load_proc`, which is 4.2 API.
 
@@ -130,7 +130,7 @@ docs/  records/                                         # this kit
 **Test hosts.** Portable OBS zips for 33.0.3 and 33.1.0-beta1, unpacked into an ignored `hosts/` folder with `portable_mode.txt`. Install the plugin by copying it into that portable tree only.
 
 **CI (GitHub Actions).**
-- windows-2022, ubuntu-24.04 and macos-14: build, then core and engine tests.
+- windows-2022, ubuntu-24.04 and macos-15 (GitHub no longer offers macos-14): build, then core and engine tests.
 - Headless GL tests run on Linux with Mesa llvmpipe (EGL surfaceless), which proves correctness, not performance.
 - Packaging jobs run on tags, which the user creates.
 - **The release workflow gets a dry-run mode, and it is run before every tag.** In MilkDAWp2, a green main CI did not mean the release would pass.

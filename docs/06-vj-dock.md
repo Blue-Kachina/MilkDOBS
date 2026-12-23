@@ -179,6 +179,7 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 | Shift+Space | CUT the selection |
 | ← / → | Prev / Next on the selection |
 | Backspace | Back |
+| Delete (on a macro dial) | Reset that macro |
 | R | Random |
 | H | HOLD toggle |
 | B | Blackout toggle (Shift+B blacks out all) |

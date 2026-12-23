@@ -96,3 +96,5 @@ Beat times live in audio time. They are mapped to video time with the same times
   - the presets keep animating on time.
 - A steady tone is not silence. The tracker reports a weak beat for one (997 Hz: 118-125 BPM after about 10 s, seen in T10 on 21 Dec 2026). MilkDAWp2's analysis is unchanged, so it may do the same; not checked.
 - When the audio source is deleted, the status becomes AudioSourceMissing, and the visuals continue with silence.
+
+**`audio_skipped_frames`** counts audio that a deck lost while it was rendering every tick. A parked or hidden deck reads no audio on purpose and is not counted.
