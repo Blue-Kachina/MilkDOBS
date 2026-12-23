@@ -1,11 +1,13 @@
 # Overnight run 2 state
 
-Updated: 22 Dec 2026 23:32
+Updated: 23 Dec 2026 00:35
 
 ## Now
-- **Wave 1 running:** workflow run `wf_3cdae904-7dc` (port-engine, app-fixes, dock-tests), worktrees in `build-ws/`.
-- **Memory runs running** in the background: `host-mem.ps1`, log `hosts/night-runs/mem.log`, results `hosts/night-runs/mem/{A,B,C}`; started 23:31, about 65 min.
-- **Release dry run:** GitHub run 51247617614 on `overnight2/main` (started 23:31).
+- **1b results** (`hosts/night-runs/o2-1b/results.txt`): PASS dockstorm (0 counted), smoke, dock, T31 (projectors by hand), T35 (+1.4 %), texture direction, non-ASCII folder (re-judged after a printing fix in the judge). **FAIL T30** (3 leaks vs 1), **T32** (TAKE ALL not accepted), **T33** (followbars set failed).
+- Running: Opus agent `dock-fix` (branch overnight2/dock-fix) for T30/T32/T33, then one re-run each.
+- Running: wave 2, workflow `wf_eb74d11c-f30` (port-obs, release-ci).
+- Memory runs: not a MilkDOBS leak (A levels off), `memory-fix` skipped.
+- Quota 00:45: 5-hour 47%, week 52%.
 
 ## Done
 - Release dry run 51247617614 **failed** at the last packaging step: "Expected one projectM source archive, found 2" (build, ctest, T71 static, zip and installer were fine). Log: `hosts/night-runs/release-dryrun-1.log`. For `release-ci`.
