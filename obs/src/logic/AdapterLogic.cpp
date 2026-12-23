@@ -162,7 +162,12 @@ std::vector<std::string> projectMCandidates(std::string_view moduleDir, std::str
   if (dir.empty()) {
     return {};
   }
-  return {dir + "/milkdobs/projectM-4.dll", dir + "/projectM-4.dll"};
+  const std::string file(kProjectMLibraryName);
+#ifdef __APPLE__
+  return {dir + "/../Frameworks/" + file, dir + "/milkdobs/" + file, dir + "/" + file};
+#else
+  return {dir + "/milkdobs/" + file, dir + "/" + file};
+#endif
 }
 
 SampleRing::Summary summarizeValues(std::vector<std::uint32_t> values) {

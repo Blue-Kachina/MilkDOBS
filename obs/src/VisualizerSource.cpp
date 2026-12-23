@@ -39,6 +39,7 @@
 #include "Compositor.h"
 #include "CuePreviewSource.h"
 #include "ObsSettings.h"
+#include "OsSupport.h"
 #include "Runtime.h"
 #include "StatusImage.h"
 #include "TextureInput.h"
@@ -68,36 +69,21 @@ namespace {
 
 /// MILKDOBS_TEST_SEED (a test hook, like MILKDOBS_TEST_SCRIPT): a fixed seed for the random preset choice.
 std::uint32_t testSeed() {
-  char* value = nullptr;
-  std::size_t length = 0;
-  std::uint32_t seed = std::random_device{}();
-  if (_dupenv_s(&value, &length, "MILKDOBS_TEST_SEED") == 0 && value != nullptr) {
-    seed = static_cast<std::uint32_t>(std::strtoul(value, nullptr, 10));
-    std::free(value);
-  }
-  return seed;
+  const std::string value = environmentValue("MILKDOBS_TEST_SEED");
+  return value.empty() ? std::random_device{}() : static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 10));
 }
 
 /// Whether MILKDOBS_TEST_SCRIPT is set: a test run, whose frame traces somebody will read.
 bool isTestRun() {
-  static const bool set = [] {
-    std::size_t length = 0;
-    return getenv_s(&length, nullptr, 0, "MILKDOBS_TEST_SCRIPT") == 0 && length > 1;
-  }();
+  static const bool set = !environmentValue("MILKDOBS_TEST_SCRIPT").empty();
   return set;
 }
 
 /// MILKDOBS_TEST_SLOW_CUE (a test hook for T32): "<part of a preset id>:<ms>", see parseSlowCue.
 const SlowCue& testSlowCue() {
   static const SlowCue slow = [] {
-    char* value = nullptr;
-    std::size_t length = 0;
-    SlowCue out;
-    if (_dupenv_s(&value, &length, "MILKDOBS_TEST_SLOW_CUE") == 0 && value != nullptr) {
-      out = parseSlowCue(value);
-      std::free(value);
-    }
-    return out;
+    const std::string value = environmentValue("MILKDOBS_TEST_SLOW_CUE");
+    return value.empty() ? SlowCue{} : parseSlowCue(value);
   }();
   return slow;
 }
@@ -110,11 +96,8 @@ struct InteropTestFault {
 };
 InteropTestFault testInteropFault() {
   InteropTestFault fault;
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "MILKDOBS_TEST_INTEROP_FAIL") == 0 && value != nullptr) {
-    const std::string name(value);
-    std::free(value);
+  const std::string name = environmentValue("MILKDOBS_TEST_INTEROP_FAIL");
+  if (!name.empty()) {
     fault.engine = name == "extension"  ? engine::InteropFault::NoExtension
                    : name == "adapter"  ? engine::InteropFault::AdapterMismatch
                    : name == "register" ? engine::InteropFault::Registration
@@ -743,7 +726,8 @@ void VisualizerSource::forgetDestroyedDecks() {
 
 /// Copies the frame in shared texture `sharedSlot` into the deck's picture, on the GPU. It never waits: if the deck's device
 /// holds the texture (which the mailbox rules out in normal use) the last picture stays.
-bool VisualizerSource::takeShared(std::size_t i, int sharedSlot) {
+bool VisualizerSource::takeShared([[maybe_unused]] std::size_t i, [[maybe_unused]] int sharedSlot) {
+#ifdef _WIN32
   const auto slot = static_cast<std::size_t>(sharedSlot);
   gs_texture_t* from = slot < shared_[i].size() ? shared_[i][slot] : nullptr;
   if (from == nullptr || sharedPicture_[i] == nullptr) {
@@ -762,6 +746,9 @@ bool VisualizerSource::takeShared(std::size_t i, int sharedSlot) {
   sharedBusyInARow_ = 0;
   showsShared_[i] = true;
   return true;
+#else
+  return false; // never asked for: makeSharedTextures() refuses here
+#endif
 }
 
 /// Makes the frame acquired from deck `i` its picture, if there is a new one. False: nothing new.
@@ -1095,9 +1082,12 @@ void VisualizerSource::freeSharedTextures(std::size_t slot) {
 
 /// Makes the textures for zero-copy delivery of deck `slot` and says where the deck finds them. Empty, with the reason, if
 /// OBS cannot share textures. Like makeDeckTexture() it holds the graphics lock for one texture at a time.
-std::optional<engine::InteropTarget> VisualizerSource::makeSharedTextures(std::size_t slot, int width, int height,
-                                                                          std::size_t count, std::string& reason) {
+std::optional<engine::InteropTarget> VisualizerSource::makeSharedTextures(std::size_t slot, [[maybe_unused]] int width,
+                                                                          [[maybe_unused]] int height,
+                                                                          [[maybe_unused]] std::size_t count,
+                                                                          std::string& reason) {
   freeSharedTextures(slot); // never reused: after a failure a mutex may be stuck
+#ifdef _WIN32
   const auto w = static_cast<std::uint32_t>(width);
   const auto h = static_cast<std::uint32_t>(height);
   engine::InteropTarget target;
@@ -1131,6 +1121,10 @@ std::optional<engine::InteropTarget> VisualizerSource::makeSharedTextures(std::s
     return std::nullopt;
   }
   return target;
+#else
+  reason = "zero-copy delivery works on Windows only";
+  return std::nullopt;
+#endif
 }
 
 /// Once per pass of the worker: carries out a fallback the graphics thread asked for, and notices one a deck made.

@@ -131,11 +131,23 @@ struct LookTargets {
 
 // ---- projectM location (docs/09 "Staging (Windows)") -------------------------------------------------
 
-/// Candidate paths for the patched projectM DLL, in the order they are tried:
+#if defined(_WIN32)
+inline constexpr std::string_view kProjectMLibraryName = "projectM-4.dll";
+inline constexpr std::string_view kModuleFileName = "milkdobs.dll";
+#elif defined(__APPLE__)
+inline constexpr std::string_view kProjectMLibraryName = "libprojectM-4.dylib";
+inline constexpr std::string_view kModuleFileName = "milkdobs";
+#else
+inline constexpr std::string_view kProjectMLibraryName = "libprojectM-4.so";
+inline constexpr std::string_view kModuleFileName = "milkdobs.so";
+#endif
+
+/// Candidate paths for the patched projectM library (kProjectMLibraryName), in the order they are tried:
 /// 1. `overridePath` (the MILKDOBS_PROJECTM_DLL test hook), when not empty: it is the only candidate;
-/// 2. `<moduleDir>/milkdobs/projectM-4.dll` (legacy portable layout: obs-plugins/64bit/ is scanned by OBS for
-///    modules, so projectM must not sit directly in it);
-/// 3. `<moduleDir>/projectM-4.dll` (per-plugin layout, plugins/milkdobs/bin/64bit/, docs/09).
+/// 2. macOS only: `<moduleDir>/../Frameworks/` (the plugin bundle);
+/// 3. `<moduleDir>/milkdobs/` (legacy portable layout and the Flatpak extension: OBS loads every library in the shared
+///    plugin folder as a module, so projectM must not sit directly in it);
+/// 4. `<moduleDir>/` (per-plugin layout, plugins/milkdobs/bin/64bit/, docs/09).
 [[nodiscard]] std::vector<std::string> projectMCandidates(std::string_view moduleDir, std::string_view overridePath);
 
 // ---- Render-time statistics (docs/11 "Instrumentation") ---------------------------------------------

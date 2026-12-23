@@ -6,8 +6,6 @@
 #include <atomic>
 #include <cassert> // obs-websocket-api.h uses assert and strlen without including them
 #include <chrono>
-#include <cstdlib>
-#include <cstring>
 #include <exception>
 #include <mutex>
 #include <obs-frontend-api.h>
@@ -18,6 +16,7 @@
 #include <util/platform.h>
 #include <vector>
 
+#include "OsSupport.h"
 #include "Runtime.h"
 #include "dock/LibraryDock.Store.h"
 #include "logic/AdapterLogic.h"
@@ -215,14 +214,7 @@ void onFrontendEvent(enum obs_frontend_event event, void*) {
 
 bool testWithoutWebsocket() { // T41 "obs-websocket absent", without touching the portable OBS's
                               // files
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "MILKDOBS_TEST_NO_WEBSOCKET") != 0 || value == nullptr) {
-    return false;
-  }
-  const bool yes = std::strcmp(value, "1") == 0;
-  std::free(value);
-  return yes;
+  return environmentValue("MILKDOBS_TEST_NO_WEBSOCKET") == "1";
 }
 
 } // namespace

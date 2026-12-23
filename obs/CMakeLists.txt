@@ -1,11 +1,12 @@
 # obs/: the OBS adapter (docs/02 "Layers": the only target that knows OBS).
 #
 # - milkdobs_obs_logic: the adapter's plain logic (no OBS, Qt, GL or projectM), built and tested everywhere.
-# - milkdobs (the module, docs/05 "Module identity"): Windows only for now, and only when the OBS SDK is
-#   given with MILKDOBS_OBS_SDK_DIR (the prefix that holds cmake/libobsConfig.cmake, e.g. the obs-plugintemplate
-#   .deps folder from M0: hosts/template-stock/.deps). projectM is never linked (docs/09).
+# - milkdobs (the module, docs/05 "Module identity"): only when the OBS SDK is given with MILKDOBS_OBS_SDK_DIR: the prefix
+#   where OBS's "Development" component is installed (Windows: the obs-plugintemplate .deps folder from M0,
+#   hosts/template-stock/.deps; Linux and macOS: what packaging/get-obs-sdk.sh makes). projectM is never linked (docs/09).
+#   Linux takes the system's Qt 6, macOS the one from obs-deps, and both need it: Qt also draws the status card there.
 #
-# Staging for a portable OBS (legacy layout, the one portable 33.x scans):
+# Staging for a portable OBS on Windows (legacy layout, the one portable 33.x scans):
 #   <obs>/obs-plugins/64bit/milkdobs.dll
 #   <obs>/obs-plugins/64bit/milkdobs/projectM-4.dll      (a subfolder: OBS tries to load every DLL in 64bit/)
 #   <obs>/data/obs-plugins/milkdobs/{effects,locale}
@@ -34,20 +35,30 @@ if(BUILD_TESTING)
   catch_discover_tests(milkdobs_obs_tests)
 endif()
 
-set(MILKDOBS_OBS_SDK_DIR "" CACHE PATH "OBS SDK prefix (contains cmake/libobsConfig.cmake); empty: no module")
+set(MILKDOBS_OBS_SDK_DIR "" CACHE PATH "OBS SDK prefix (where libobsConfig.cmake is installed); empty: no module")
 set(MILKDOBS_PROJECTM_DLL "" CACHE FILEPATH "Patched projectM-4.dll to stage next to the module (never linked)")
 set(MILKDOBS_STAGE_DIR "" CACHE PATH "A PORTABLE OBS folder to stage the module into (milkdobs_stage)")
 
-if(NOT WIN32 OR NOT TARGET milkdobs_engine OR MILKDOBS_OBS_SDK_DIR STREQUAL "")
-  message(STATUS "milkdobs OBS module: skipped (needs Windows, the engine and MILKDOBS_OBS_SDK_DIR)")
+if(NOT TARGET milkdobs_engine OR MILKDOBS_OBS_SDK_DIR STREQUAL "")
+  message(STATUS "milkdobs OBS module: skipped (needs the engine and MILKDOBS_OBS_SDK_DIR)")
   return()
 endif()
 
 list(PREPEND CMAKE_PREFIX_PATH "${MILKDOBS_OBS_SDK_DIR}")
+if(APPLE)
+  list(PREPEND CMAKE_FRAMEWORK_PATH "${MILKDOBS_OBS_SDK_DIR}/Frameworks") # libobs is a framework there
+endif()
 find_package(libobs REQUIRED CONFIG)
 find_package(obs-frontend-api REQUIRED CONFIG)
 
+if(WIN32)
+  set(_os_sources src/OsSupport.Windows.cpp src/StatusImage.cpp)
+else()
+  set(_os_sources src/OsSupport.Posix.cpp src/StatusImage.Qt.cpp)
+endif()
+
 add_library(milkdobs MODULE
+  ${_os_sources}
   src/Module.cpp
   src/Runtime.h
   src/Runtime.cpp
@@ -69,8 +80,8 @@ add_library(milkdobs MODULE
   src/AudioTap.cpp
   src/ObsSettings.h
   src/ObsSettings.cpp
+  src/OsSupport.h
   src/StatusImage.h
-  src/StatusImage.cpp
   src/TestHook.h
   src/TestHook.cpp
 )
@@ -81,10 +92,15 @@ target_include_directories(milkdobs SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_p
 # The docks (docs/06) use Qt widgets: OBS's own Qt at run time, the obs-deps headers and import libraries here.
 # Without them the module still builds; everything else works through hotkeys, OSC and the properties.
 file(GLOB _qt LIST_DIRECTORIES true "${MILKDOBS_OBS_SDK_DIR}/obs-deps-qt6-*")
-set(MILKDOBS_QT_DIR "${_qt}" CACHE PATH "obs-deps Qt 6 prefix (contains lib/cmake/Qt6); empty: no docks")
-if(MILKDOBS_QT_DIR)
-  list(PREPEND CMAKE_PREFIX_PATH "${MILKDOBS_QT_DIR}")
+set(MILKDOBS_QT_DIR "${_qt}" CACHE PATH "obs-deps Qt 6 prefix (contains lib/cmake/Qt6); empty: no docks on Windows, the system's Qt elsewhere")
+if(MILKDOBS_QT_DIR OR NOT WIN32)
+  if(MILKDOBS_QT_DIR)
+    list(PREPEND CMAKE_PREFIX_PATH "${MILKDOBS_QT_DIR}")
+  endif()
   find_package(Qt6 REQUIRED COMPONENTS Widgets)
+  if(NOT WIN32 AND NOT APPLE AND NOT TARGET Qt6::GuiPrivate) # Qt 6.10 made it a package of its own
+    find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+  endif()
   # The docks' widgets know nothing of OBS (DockHost.h; the library's Hooks), so they are a library that their tests link too.
   add_library(milkdobs_dock_widgets STATIC
     src/dock/DockHost.h
@@ -108,9 +124,15 @@ if(MILKDOBS_QT_DIR)
                                   src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp
                                   src/dock/LibraryDock.h src/dock/LibraryDock.cpp)
   target_link_libraries(milkdobs PRIVATE milkdobs_dock_widgets Qt6::Widgets)
+  if(NOT WIN32 AND NOT APPLE)
+    target_link_libraries(milkdobs PRIVATE Qt6::GuiPrivate) # the wl_surface of a widget, as OBS itself gets it
+  endif()
 
   if(BUILD_TESTING)
     add_executable(milkdobs_dock_tests tests/dock/RackWidgetTests.cpp tests/dock/LibraryWidgetTests.cpp)
+    if(NOT WIN32)
+      target_sources(milkdobs_dock_tests PRIVATE tests/StatusImageTests.cpp src/StatusImage.Qt.cpp)
+    endif()
     milkdobs_test_no_crash_dialogs(milkdobs_dock_tests)
     target_link_libraries(milkdobs_dock_tests PRIVATE milkdobs_dock_widgets milkdobs_core milkdobs_warnings
                                                       Catch2::Catch2)
@@ -122,9 +144,13 @@ if(MILKDOBS_QT_DIR)
     # No window appears (WA_DontShowOnScreen) and no input is made. One ctest entry: discovering cases would need
     # Qt's DLLs at build time.
     add_test(NAME dock_widgets COMMAND milkdobs_dock_tests)
-    set_tests_properties(dock_widgets PROPERTIES
-      ENVIRONMENT_MODIFICATION
-        "PATH=path_list_prepend:${MILKDOBS_QT_DIR}/bin;QT_QPA_PLATFORM_PLUGIN_PATH=set:${MILKDOBS_QT_DIR}/plugins/platforms")
+    if(WIN32)
+      set_tests_properties(dock_widgets PROPERTIES
+        ENVIRONMENT_MODIFICATION
+          "PATH=path_list_prepend:${MILKDOBS_QT_DIR}/bin;QT_QPA_PLATFORM_PLUGIN_PATH=set:${MILKDOBS_QT_DIR}/plugins/platforms")
+    else() # a runner has no display
+      set_tests_properties(dock_widgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
 
   # The library list, timed with a full pack. Qt's "minimal" platform: no window reaches the desktop.
     add_executable(milkdobs_library_dock_tests tests/LibraryDockTests.cpp)
@@ -133,22 +159,42 @@ if(MILKDOBS_QT_DIR)
     target_link_libraries(milkdobs_library_dock_tests PRIVATE milkdobs_dock_widgets milkdobs_core milkdobs_warnings
                                                               milkdobs_sanitizers Catch2::Catch2 Qt6::Widgets)
     add_test(NAME library_dock_timing COMMAND milkdobs_library_dock_tests)
-    get_target_property(_qt_core Qt6::Core LOCATION)
-    cmake_path(GET _qt_core PARENT_PATH _qt_bin)
-    set_tests_properties(library_dock_timing PROPERTIES
-      ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_bin}/../plugins/platforms"
-      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_qt_bin}"
-      RUN_SERIAL TRUE TIMEOUT 300)
+    if(WIN32)
+      get_target_property(_qt_core Qt6::Core LOCATION)
+      cmake_path(GET _qt_core PARENT_PATH _qt_bin)
+      set_tests_properties(library_dock_timing PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_bin}/../plugins/platforms"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_qt_bin}"
+        RUN_SERIAL TRUE TIMEOUT 300)
+    else()
+      set_tests_properties(library_dock_timing PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                                                          RUN_SERIAL TRUE TIMEOUT 300)
+    endif()
   endif()
 else()
   message(STATUS "milkdobs docks: skipped (no MILKDOBS_QT_DIR)")
   target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/NoDock.cpp
                                   src/dock/LibraryDock.h src/dock/LibraryDock.None.cpp)
 endif()
-target_compile_definitions(milkdobs PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(milkdobs PRIVATE milkdobs_obs_logic milkdobs_engine milkdobs_core OBS::libobs
-                                       OBS::obs-frontend-api gdi32 user32 ws2_32 dxgi psapi milkdobs_warnings)
+                                       OBS::obs-frontend-api milkdobs_warnings)
 set_target_properties(milkdobs PROPERTIES PREFIX "" OUTPUT_NAME "milkdobs")
+if(WIN32)
+  target_compile_definitions(milkdobs PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_link_libraries(milkdobs PRIVATE gdi32 user32 ws2_32 dxgi psapi)
+elseif(APPLE) # milkdobs.plugin; packaging/macos/package.sh adds projectM, the data and the licences
+  set_target_properties(milkdobs PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION plugin
+    MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+else() # OBS loads modules with RTLD_NOW: a missing symbol must fail here, not there
+  target_link_options(milkdobs PRIVATE -Wl,--no-undefined)
+  set_target_properties(milkdobs PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
+                                            BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "")
+endif()
+if(NOT WIN32)
+  return() # the rest stages into a portable Windows OBS
+endif()
 
 set(_stage "${MILKDOBS_STAGE_DIR}")
 if(NOT _stage STREQUAL "" AND NOT EXISTS "${_stage}/portable_mode.txt")

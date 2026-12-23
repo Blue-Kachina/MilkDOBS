@@ -7,11 +7,11 @@
 #include <util/platform.h>
 
 #include <chrono>
-#include <cstdlib>
 #include <filesystem>
 #include <limits>
 #include <utility>
 
+#include "OsSupport.h"
 #include "dock/LibraryDock.Store.h"
 #include "logic/AdapterLogic.h"
 
@@ -21,34 +21,8 @@ namespace {
 
 Runtime* gRuntime = nullptr;
 
-std::string moduleDirectory() {
-  HMODULE self = nullptr;
-  if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                         reinterpret_cast<LPCWSTR>(&moduleDirectory), &self) == FALSE) {
-    return {};
-  }
-  wchar_t buffer[MAX_PATH * 2] = {};
-  const DWORD n = GetModuleFileNameW(self, buffer, static_cast<DWORD>(std::size(buffer)));
-  if (n == 0 || n >= std::size(buffer)) {
-    return {};
-  }
-  const std::u8string dir = std::filesystem::path(buffer).parent_path().generic_u8string();
-  return {reinterpret_cast<const char*>(dir.data()), dir.size()};
-}
-
 std::filesystem::path utf8Path(const std::string& s) {
   return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size()));
-}
-
-std::string envOr(const char* name) {
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) {
-    return {};
-  }
-  std::string out(value);
-  std::free(value);
-  return out;
 }
 
 } // namespace
@@ -159,15 +133,17 @@ void Runtime::ensureStarted() {
 
 void Runtime::threadMain() {
   // 1. projectM, loaded at run time only (CLAUDE.md; docs/09).
-  const std::string overridePath = envOr("MILKDOBS_PROJECTM_DLL");
+  const std::string overridePath = environmentValue("MILKDOBS_PROJECTM_DLL");
   const auto candidates = projectMCandidates(moduleDirectory(), overridePath);
-  std::string reason = "projectM-4.dll was not found next to milkdobs.dll";
+  std::string reason = std::string(kProjectMLibraryName) + " was not found next to " + std::string(kModuleFileName);
   std::shared_ptr<const engine::ProjectMLibrary> library;
   std::string chosen;
   for (auto candidate : candidates) {
+#ifdef _WIN32
     for (auto& c : candidate) {
       c = c == '/' ? '\\' : c; // LoadLibraryEx wants backslashes with LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR
     }
+#endif
     std::error_code ec;
     if (overridePath.empty() && !std::filesystem::exists(utf8Path(candidate), ec)) {
       continue;
@@ -199,7 +175,7 @@ void Runtime::threadMain() {
     blog(LOG_INFO, "[milkdobs] projectM %s loaded from %s", library->version().c_str(), chosen.c_str());
 
     // 2. The root GL share context, with retries backing off 1 s, 5 s, 30 s (docs/02 "Failure containment").
-    const bool forceFail = envOr("MILKDOBS_TEST_FAIL_GL") == "1"; // T62 test hook
+    const bool forceFail = environmentValue("MILKDOBS_TEST_FAIL_GL") == "1"; // T62 test hook
     const int delays[] = {1, 5, 30};
     for (int attempt = 0;; ++attempt) {
       std::string error;
