@@ -23,14 +23,17 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
+  fs::path top; ///< Two folders above `path`, and ours: Linux's /tmp has nothing above it to search for.
   fs::path path;
   TempDir() {
-    path = fs::temp_directory_path() / ("mdo-library-" + std::to_string(std::random_device{}()));
+    const std::string id = std::to_string(std::random_device{}());
+    top = fs::temp_directory_path() / ("mdo-above-" + id);
+    path = top / "between" / ("mdo-library-" + id);
     fs::create_directories(path);
   }
   ~TempDir() {
     std::error_code ec;
-    fs::remove_all(path, ec);
+    fs::remove_all(top, ec);
   }
   [[nodiscard]] std::string utf8() const {
     const auto s = path.generic_u8string();
@@ -83,7 +86,8 @@ TEST_CASE("The library scan gives absolute ids and folders relative to the root"
   // The root's own name counts only as one of the two nearest folders (then it is a tag); nothing above that does.
   query.text = dir.path.filename().string();
   CHECK(names(model, query) == std::vector<std::string>{utf8(u8"Glühen"), "Lotus", "Sea", "Top.MILK"});
-  query.text = dir.path.parent_path().parent_path().filename().string();
+  query.text = dir.top.filename().string();
+  REQUIRE_FALSE(query.text.empty());
   CHECK(names(model, query).empty());
 
   const auto originals = obs::scanPresetFolders({}, dir.utf8() + "/Fractal");

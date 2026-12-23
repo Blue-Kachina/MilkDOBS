@@ -449,7 +449,7 @@ private:
   FrameCap cueFrames_{kCuePreviewFps};
   std::uint64_t cueDrawnTick_ = 0; // when the cue preview was last drawn (0: never)
   int sharedBusyInARow_ = 0;
-  std::uint64_t sharedReads_ = 0;
+  [[maybe_unused]] std::uint64_t sharedReads_ = 0; // Windows only, like takeShared()
   Compositor compositor_;
   LookState look_;
   std::int64_t lastLookV_ = 0;
