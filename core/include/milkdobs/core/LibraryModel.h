@@ -60,7 +60,7 @@ enum class LibraryTab : std::uint8_t { All, Favourites, Rated, Recent, Originals
 struct PresetFilter {
   std::string text;                  ///< As LibraryQuery::text.
   LibraryTab show = LibraryTab::All;
-  std::string tag;                   ///< Any of these, separated by commas; empty: no filter.
+  std::string tag{};                 ///< Any of these, separated by commas; empty: no filter.
   bool operator==(const PresetFilter&) const = default;
 
   /// False when it lets everything through.

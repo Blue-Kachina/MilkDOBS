@@ -1208,6 +1208,28 @@ The next action and the status table at the top now reflect sessions 25 and 26. 
 
 ---
 
+## Session 30 · 23 December 2026 · CI green again on Linux and macOS (compile errors in tests)
+
+**Intended outcome:** repair the `ci` workflow, red on `main` since `0d788ee`.
+
+**Cause:** session 28 was built with MSVC only. GCC and Clang (`-Wextra -Werror`) refused two things in the tests:
+- `PresetFilter{"geiss"}` and `PresetInfo` values such as `{5}` left `tag` and `tags` without an initialiser. Both members now have a default one (`{}`); nothing else about them changes.
+- `keyboardRoute` in `RackWidgetTests` had no case for the four `Filter*` actions. The T36 test that should have caught this stopped at `Favourite`; it now goes to `kLastRackAction`, so it also checks the filters' keyboard routes.
+
+The red run of `00c9146` was something else: GitHub had no macOS runner for the job.
+
+**Changed:** `core/include/milkdobs/core/LibraryModel.h`, `core/include/milkdobs/core/PresetMetadata.h`, `obs/tests/dock/RackWidgetTests.cpp`.
+
+| Check | Result |
+|---|---|
+| `build.ps1 -NoTest`, Release and Debug | built |
+| ctest per folder, projectM set, Release and Debug | 527 and 476 tests; all passed except the pack test, skipped in both |
+| GCC 11.4 in WSL, `-fsyntax-only` with CI's warning flags, core and OBS logic with their tests | the old headers give CI's 33 and 3 errors, the new ones none. `Version.cpp` was not checked (it needs CMake's defines) |
+
+**Not run:** the CI workflow itself, until this is pushed. No Linux or macOS runner has yet run the tests, the package step or the smoke test on the code of sessions 28 and 29.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.

@@ -1742,6 +1742,10 @@ std::vector<const char*> keyboardRoute(core::RackAction action) {
     case A::AudioInput: return {"strip1.audio"};
     case A::IgnoreMaster: return {"strip1.ignoremaster"};
     case A::Favourite: return {"info.favourite"};
+    case A::FilterText: return {"strip1.filter.text"};
+    case A::FilterShow: return {"strip1.filter.show"};
+    case A::FilterTag: return {"strip1.filter.tag"};
+    case A::FilterClear: return {"strip1.filter.clear"};
   }
   return {};
 }
@@ -1906,7 +1910,7 @@ TEST_CASE("T36: every action of the rack can be had from the keyboard", "[dock][
   auto* tempo = o.rack.findChild<QWidget*>(QStringLiteral("master.tempo.popover"));
   auto* info = o.rack.findChild<QWidget*>(QStringLiteral("info.popover"));
   REQUIRE(info != nullptr);
-  for (int i = 0; i <= static_cast<int>(core::RackAction::Favourite); ++i) {
+  for (int i = 0; i <= static_cast<int>(core::kLastRackAction); ++i) {
     const auto route = keyboardRoute(static_cast<core::RackAction>(i));
     REQUIRE_FALSE(route.empty());
     for (const char* name : route) {
