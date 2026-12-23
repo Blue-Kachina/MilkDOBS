@@ -156,6 +156,7 @@ void StripDirector::startCue(const std::string& preset, Origin origin, bool from
   cue_.state = Cue::State::Preparing;
   cue_.requestedNs = lastFrameNs_;
   cue_.fromAuto = fromAuto;
+  cue_.byHand = !fromAuto && origin != Origin::Auto;
   DirectorAction a;
   a.kind = DirectorAction::Kind::PrepareCue;
   a.preset = preset;
@@ -245,6 +246,7 @@ void StripDirector::restoreCue(const SavedCue& saved, std::int64_t nowNs) {
   }
   lastFrameNs_ = std::max(lastFrameNs_, nowNs); // the preparation time is counted from here
   startCue(saved.preset, Origin::Auto, saved.kind == SavedCue::Kind::Auto);
+  cue_.byHand = saved.kind == SavedCue::Kind::Cue; // it was waiting for its take when OBS closed
 }
 
 // --- commands ---------------------------------------------------------------
@@ -835,6 +837,7 @@ void StripDirector::fillSnapshot(StripSnapshot& out, const ClockView& clock, std
   out.blackout = blackoutTo_ > 0.5f;
   out.shuffle = config_.shuffling;
   out.armed = armed_.active;
+  out.cueByHand = cue_.state != Cue::State::Empty && cue_.byHand;
   out.armedBoundaryNs = armed_.active ? armed_.token.videoNs : 0;
   copyText(out.livePreset, live_);
   copyText(out.cuePreset, cue_.preset);

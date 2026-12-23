@@ -279,6 +279,7 @@ private:
   std::atomic<std::uint32_t> outWidth_{1920};
   std::atomic<std::uint32_t> outHeight_{1080};
   std::atomic<float> fade_{1.0F};
+  std::atomic<bool> fadeToBlack_{false}; ///< `fade_mode`: Fade keeps covering what is below (D44).
   std::atomic<bool> showStatus_{true};
   std::atomic<std::int64_t> visualOffsetNs_{0};
 
@@ -589,6 +590,7 @@ void VisualizerSource::update(obs_data_t* data) {
   outWidth_.store(std::max<std::uint32_t>(w, 16), std::memory_order_relaxed);
   outHeight_.store(std::max<std::uint32_t>(h, 16), std::memory_order_relaxed);
   fade_.store(static_cast<float>(s.number("fade")), std::memory_order_relaxed);
+  fadeToBlack_.store(s.text("fade_mode") == "black", std::memory_order_relaxed);
   showStatus_.store(s.boolean("show_status"), std::memory_order_relaxed);
   visualOffsetNs_.store(s.integer("visual_offset_ms") * 1'000'000, std::memory_order_relaxed);
   tap_.setGain(static_cast<float>(std::pow(10.0, s.number("audio_gain_db") / 20.0)));
@@ -922,9 +924,11 @@ void VisualizerSource::videoRender() {
     }
     const float dark = blackout_.load(std::memory_order_relaxed);
     const bool opaque = blackoutOpaque_.load(std::memory_order_relaxed);
-    frame.level = static_cast<float>(core::pictureLevel(fade_.load(std::memory_order_relaxed),
-                                                        crossGain_.load(std::memory_order_relaxed), opaque ? dark : 0.0F));
-    frame.opacity = opaque ? 1.0F : 1.0F - dark;
+    const double fade = fade_.load(std::memory_order_relaxed);
+    const double gain = crossGain_.load(std::memory_order_relaxed);
+    frame.level = static_cast<float>(core::pictureLevel(fade, gain, dark));
+    frame.opacity = static_cast<float>(
+        core::pictureOpacity(fade, gain, fadeToBlack_.load(std::memory_order_relaxed), opaque ? 0.0F : dark));
     frame.width = w;
     frame.height = h;
     compositor_.draw(frame, look_, newFrame);
@@ -2161,8 +2165,9 @@ std::string VisualizerSource::statsLine() const {
   { // What the picture gets (docs/11 T34): the strip's own Fade, and the crossfader's gain beside it.
     const double fade = fade_.load(std::memory_order_relaxed);
     const double gain = crossGain_.load(std::memory_order_relaxed);
-    std::snprintf(buffer, sizeof(buffer), " fade=%.4f cross_gain=%.4f picture_level=%.4f", fade, gain,
-                  core::pictureLevel(fade, gain));
+    std::snprintf(buffer, sizeof(buffer), " fade=%.4f cross_gain=%.4f picture_level=%.4f picture_opacity=%.4f", fade,
+                  gain, core::pictureLevel(fade, gain),
+                  core::pictureOpacity(fade, gain, fadeToBlack_.load(std::memory_order_relaxed)));
     out += buffer;
   }
   std::snprintf(buffer, sizeof(buffer), " delivery=%s shared_busy=%llu",
@@ -2375,6 +2380,7 @@ obs_properties_t* VisualizerSource::properties() {
     obs_property_list_add_int(kaleido, std::to_string(n).c_str(), n);
   }
   slider("fade", "MilkDOBS.Fade", 0.0, 1.0);
+  choices("fade_mode", "MilkDOBS.FadeMode", {"alpha", "black"});
 
   Runtime& runtime = Runtime::instance();
   const std::string diagnostics =

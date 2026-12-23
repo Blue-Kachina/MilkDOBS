@@ -343,7 +343,9 @@ ParsedScript parseScript(std::string_view text) {
       step.kind = word == "stats"        ? ScriptStep::Kind::Stats
                   : word == "screenshot" ? ScriptStep::Kind::Screenshot
                                          : ScriptStep::Kind::Quit;
-      if (!rest.empty()) {
+      if (word == "screenshot" && rest == "program") {
+        step.text = rest;
+      } else if (!rest.empty()) {
         fail("this command takes no arguments");
         continue;
       }

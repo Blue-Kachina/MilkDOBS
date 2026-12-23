@@ -4,6 +4,7 @@
 #include "milkdobs/core/LibraryModel.h"
 
 #include <algorithm>
+#include <numeric>
 #include <utility>
 
 #include "milkdobs/core/RackModel.h"
@@ -54,7 +55,132 @@ std::string folderOf(std::string_view id) {
   return folder;
 }
 
+std::string_view trimmed(std::string_view text) {
+  const auto first = text.find_first_not_of(" \t");
+  return first == std::string_view::npos ? std::string_view{}
+                                         : text.substr(first, text.find_last_not_of(" \t") - first + 1);
+}
+
+/// "Particles/Blobby" -> "Particles", "Blobby".
+std::vector<std::string> partsOf(std::string_view folder) {
+  std::vector<std::string> parts;
+  while (!folder.empty()) {
+    const auto slash = folder.find('/');
+    parts.emplace_back(folder.substr(0, slash));
+    folder = slash == std::string_view::npos ? std::string_view{} : folder.substr(slash + 1);
+  }
+  return parts;
+}
+
+constexpr std::string_view kViewHeader = "milkdobs-library-view 1";
+
 } // namespace
+
+std::string nearestFolders(std::string_view folder) {
+  std::vector<std::string_view> names;
+  std::size_t start = 0;
+  for (std::size_t i = 0; i <= folder.size(); ++i) {
+    if (i == folder.size() || folder[i] == '/' || folder[i] == '\\') {
+      const std::string_view name = folder.substr(start, i - start);
+      if (!name.empty() && name.back() != ':') {
+        names.push_back(name);
+      }
+      start = i + 1;
+    }
+  }
+  std::string out;
+  for (std::size_t i = names.size() > 2 ? names.size() - 2 : 0; i < names.size(); ++i) {
+    out += (out.empty() ? "" : "/") + std::string(names[i]);
+  }
+  return out;
+}
+
+PresetName splitPresetName(std::string_view name) {
+  constexpr std::string_view kDash = " - ";
+  const auto at = name.find(kDash);
+  if (at != std::string_view::npos) {
+    const auto author = trimmed(name.substr(0, at));
+    const auto title = trimmed(name.substr(at + kDash.size()));
+    if (!author.empty() && !title.empty()) {
+      return {std::string(author), std::string(title)};
+    }
+  }
+  return {{}, std::string(name)};
+}
+
+std::string_view libraryGroupName(LibraryGroup group) noexcept {
+  switch (group) {
+    case LibraryGroup::Folder:
+      return "folder";
+    case LibraryGroup::Author:
+      return "author";
+    case LibraryGroup::Tag:
+      return "tag";
+    case LibraryGroup::Rating:
+      return "rating";
+    case LibraryGroup::None:
+      break;
+  }
+  return "none";
+}
+
+std::optional<LibraryGroup> parseLibraryGroup(std::string_view name) noexcept {
+  for (const auto group :
+       {LibraryGroup::None, LibraryGroup::Folder, LibraryGroup::Author, LibraryGroup::Tag, LibraryGroup::Rating}) {
+    if (libraryGroupName(group) == name) {
+      return group;
+    }
+  }
+  return std::nullopt;
+}
+
+std::string LibraryView::serialize() const {
+  std::string text(kViewHeader);
+  text += "\ngroup\t" + std::string(libraryGroupName(group)) + "\n";
+  for (const auto& name : foldersOff) {
+    text += "folder-off\t" + name + "\n";
+  }
+  return text;
+}
+
+std::optional<LibraryView> LibraryView::parse(std::string_view text) {
+  LibraryView view;
+  bool first = true;
+  while (!text.empty()) {
+    const auto end = text.find('\n');
+    std::string_view line = text.substr(0, end);
+    text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+    if (line.ends_with('\r')) {
+      line.remove_suffix(1);
+    }
+    if (std::exchange(first, false)) {
+      if (line != kViewHeader) {
+        return std::nullopt;
+      }
+      continue;
+    }
+    const auto tab = line.find('\t');
+    if (tab == std::string_view::npos) {
+      continue;
+    }
+    const auto key = line.substr(0, tab);
+    const auto value = line.substr(tab + 1);
+    if (key == "group") {
+      view.group = parseLibraryGroup(value).value_or(view.group);
+    } else if (key == "folder-off" && !value.empty()) {
+      view.foldersOff.insert(lower(value));
+    }
+  }
+  return view;
+}
+
+std::size_t LibraryBranch::count() const noexcept {
+  std::size_t total = rows.size();
+  for (const auto& branch : inside) {
+    total += branch.count();
+  }
+  return total;
+}
 
 std::string_view librarySortName(LibrarySort sort) noexcept {
   switch (sort) {
@@ -80,6 +206,7 @@ std::optional<LibrarySort> parseLibrarySort(std::string_view name) noexcept {
 void LibraryModel::setPresets(std::vector<LibraryPreset> presets) {
   presets_.clear();
   byId_.clear();
+  authors_.clear();
   presets_.reserve(presets.size());
   for (auto& preset : presets) {
     if (byId_.contains(preset.id)) {
@@ -90,6 +217,12 @@ void LibraryModel::setPresets(std::vector<LibraryPreset> presets) {
     entry.folder = preset.folder ? *preset.folder : folderOf(preset.id);
     entry.nameKey = lower(entry.name);
     entry.path = entry.folder.empty() ? entry.nameKey : lower(entry.folder) + "/" + entry.nameKey;
+    entry.nearest = nearestFolders(preset.nearest ? *preset.nearest : entry.folder);
+    tagFromFolders(entry);
+    if (const std::string author = splitPresetName(entry.name).author; !author.empty()) {
+      entry.author = lower(author);
+      ++authors_.try_emplace(entry.author, author, 0).first->second.second;
+    }
     entry.info = metadata_.get(preset.id);
     if (const auto it = prepareMs_.find(preset.id); it != prepareMs_.end()) {
       entry.prepareMs = it->second;
@@ -125,17 +258,143 @@ void LibraryModel::setPrepareTime(const std::string& id, float ms) {
   }
 }
 
+void LibraryModel::setFoldersOff(std::set<std::string> names) {
+  if (names == foldersOff_) {
+    return;
+  }
+  foldersOff_ = std::move(names);
+  for (auto& entry : presets_) {
+    tagFromFolders(entry);
+  }
+}
+
+void LibraryModel::tagFromFolders(Entry& entry) const {
+  entry.folderTags.clear();
+  for (auto& name : partsOf(lower(entry.nearest))) {
+    if (!foldersOff_.contains(name) && (entry.folderTags.empty() || entry.folderTags.front() != name)) {
+      entry.folderTags.push_back(std::move(name));
+    }
+  }
+}
+
+std::vector<std::string> LibraryModel::allTags() const {
+  const auto own = metadata_.allTags();
+  std::set<std::string> tags(own.begin(), own.end());
+  for (const auto& entry : presets_) {
+    tags.insert(entry.folderTags.begin(), entry.folderTags.end());
+  }
+  return {tags.begin(), tags.end()};
+}
+
+std::vector<LibraryBranch> LibraryModel::group(const std::vector<std::size_t>& shown, LibraryGroup by) const {
+  using Kind = LibraryBranch::Kind;
+  std::vector<LibraryBranch> out;
+  if (by == LibraryGroup::None) {
+    return out;
+  }
+  std::map<std::string, std::size_t> at; // by key: where in `out`
+  const auto branch = [&](Kind kind, std::string key, const std::string& name) -> LibraryBranch& {
+    const auto [it, added] = at.try_emplace(std::move(key), out.size());
+    if (added) {
+      out.push_back(LibraryBranch{kind, it->first, name, {}, {}});
+    }
+    return out[it->second];
+  };
+  std::map<std::string, std::size_t> inner; // by key: where in its parent's `inside`
+  for (const std::size_t index : shown) {
+    const Entry& entry = presets_.at(index);
+    switch (by) {
+      case LibraryGroup::Folder: {
+        const auto parts = partsOf(entry.nearest);
+        if (parts.empty()) {
+          branch(Kind::NoFolder, "folder?", {}).rows.push_back(index);
+          break;
+        }
+        LibraryBranch& outer = branch(Kind::Named, "folder:" + lower(parts.front()), parts.front());
+        if (parts.size() == 1) {
+          outer.rows.push_back(index);
+          break;
+        }
+        const auto [it, added] = inner.try_emplace("folder:" + lower(entry.nearest), outer.inside.size());
+        if (added) {
+          outer.inside.push_back(LibraryBranch{Kind::Named, it->first, parts.back(), {}, {}});
+        }
+        outer.inside[it->second].rows.push_back(index);
+        break;
+      }
+      case LibraryGroup::Author: {
+        const auto author = authors_.find(entry.author);
+        if (author == authors_.end()) {
+          branch(Kind::NoAuthor, "author?", {}).rows.push_back(index);
+        } else if (author->second.second == 1) {
+          branch(Kind::OtherAuthors, "author+", {}).rows.push_back(index);
+        } else {
+          branch(Kind::Named, "author:" + entry.author, author->second.first).rows.push_back(index);
+        }
+        break;
+      }
+      case LibraryGroup::Tag: {
+        std::set<std::string> tags(entry.info.tags.begin(), entry.info.tags.end());
+        tags.insert(entry.folderTags.begin(), entry.folderTags.end());
+        for (const auto& tag : tags) {
+          branch(Kind::Named, "tag:" + tag, tag).rows.push_back(index);
+        }
+        if (tags.empty()) {
+          branch(Kind::NoTags, "tag?", {}).rows.push_back(index);
+        }
+        break;
+      }
+      case LibraryGroup::Rating:
+        if (entry.info.rating > 0) {
+          const std::string stars = std::to_string(entry.info.rating);
+          branch(Kind::Stars, "rating:" + stars, stars).rows.push_back(index);
+        } else {
+          branch(Kind::NotRated, "rating?", {}).rows.push_back(index);
+        }
+        break;
+      case LibraryGroup::None:
+        break;
+    }
+  }
+  const auto rank = [](const LibraryBranch& b) {
+    return b.kind == Kind::Named || b.kind == Kind::Stars ? 0 : b.kind == Kind::OtherAuthors ? 1 : 2;
+  };
+  const auto before = [&](const LibraryBranch& a, const LibraryBranch& b) {
+    if (rank(a) != rank(b)) {
+      return rank(a) < rank(b);
+    }
+    return by == LibraryGroup::Rating ? a.key > b.key : a.key < b.key; // most stars first
+  };
+  std::sort(out.begin(), out.end(), before);
+  for (auto& outer : out) {
+    std::sort(outer.inside.begin(), outer.inside.end(), before);
+  }
+  return out;
+}
+
+std::vector<LibraryBranch> LibraryModel::folders() const {
+  std::vector<std::size_t> all(presets_.size());
+  std::iota(all.begin(), all.end(), std::size_t{0});
+  return group(all, LibraryGroup::Folder);
+}
+
 bool LibraryModel::matches(const Entry& entry,
                            const std::vector<std::string>& words,
                            const std::vector<std::string>& tags) const {
-  if (!PresetMetadata::matchesFilter(entry.info, tags)) {
+  const auto has = [](const std::vector<std::string>& list, const std::string& tag) {
+    return std::find(list.begin(), list.end(), tag) != list.end();
+  };
+  if (!PresetMetadata::matchesFilter(entry.info, tags) &&
+      std::none_of(tags.begin(), tags.end(), [&](const std::string& tag) { return has(entry.folderTags, tag); })) {
     return false;
   }
+  const auto within = [](const std::vector<std::string>& list, const std::string& word) {
+    return std::any_of(
+        list.begin(), list.end(), [&](const std::string& tag) { return tag.find(word) != std::string::npos; });
+  };
   return std::all_of(words.begin(), words.end(), [&](const std::string& word) {
-    return entry.path.find(word) != std::string::npos ||
-           std::any_of(entry.info.tags.begin(), entry.info.tags.end(), [&](const std::string& tag) {
-             return tag.find(word) != std::string::npos;
-           });
+    return entry.path.find(word) != std::string::npos || within(entry.info.tags, word) ||
+           within(entry.folderTags, word);
   });
 }
 
@@ -186,6 +445,8 @@ LibraryRow LibraryModel::row(std::size_t index) const {
   return LibraryRow{entry.preset.id,
                     entry.name,
                     entry.folder,
+                    entry.nearest,
+                    entry.folderTags,
                     entry.info,
                     entry.preset.original,
                     entry.prepareMs};

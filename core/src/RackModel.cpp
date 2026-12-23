@@ -308,6 +308,20 @@ void RackList::update(std::vector<RackStrip> strips, std::int64_t nowNs) {
   }
   strips_ = std::move(strips);
   nowNs_ = nowNs;
+  std::erase_if(cueSince_, [&](const auto& entry) { return !present.contains(entry.first); });
+  std::erase_if(cueWaits_, [&](const StripId& id) { return !present.contains(id); });
+  for (const auto& strip : strips_) {
+    const StripId& id = strip.info.id;
+    const StripSnapshot& s = strip.snapshot;
+    if (strip.failed || s.cueState == CueStateKind::Empty || s.cueState == CueStateKind::Failed) {
+      cueSince_.erase(id);
+      cueWaits_.erase(id);
+    } else if (!s.cueByHand || s.armed || s.cueState == CueStateKind::Armed) {
+      cueSince_.erase(id); // not waiting now, but one that did stays shown until it is gone
+    } else if (nowNs - cueSince_.try_emplace(id, nowNs).first->second >= kCueSettleNs) {
+      cueWaits_.insert(id);
+    }
+  }
 }
 
 void RackList::reset() {
@@ -315,6 +329,8 @@ void RackList::reset() {
   ghosts_.clear();
   selected_.clear();
   noCuePreview_.clear();
+  cueSince_.clear();
+  cueWaits_.clear();
   open_.reset();
   anchor_.reset();
 }
@@ -454,7 +470,8 @@ RackView RackList::view(std::int64_t nowNs) const {
       row.open = open_ == row.id;
       row.thumbnail = !out.compact || row.open;
       row.cuePreviewOff = noCuePreview_.contains(row.id);
-      row.cuePreview = row.open && !row.cuePreviewOff;
+      row.cueWaits = cueWaits_.contains(row.id);
+      row.cuePreview = row.open && row.cueWaits && !row.cuePreviewOff;
       out.thumbnails += row.thumbnail ? 1 : 0;
     }
     out.rows.push_back(std::move(row));

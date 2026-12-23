@@ -1,0 +1,55 @@
+# D44: a faded strip shows the strip below it. Two full-canvas sources: strip 1 (red, below) on A, strip 2 (green, on top)
+# on B. Run with -Sources 2 -Presets presets/stacked. Screenshots of the program, in order, as "red green" in 0-255:
+#   1  fader at A                      204   0   (was 0 0: strip 2 was black and still covered strip 1)
+#   2  fader at 0.5                    127 175
+#   3  fader at B                        0 204
+#   4  sides swapped, fader at B       204   0
+#   5  no sides, strip 2 Fade 0.5      150 150
+#   6  the same, fade_mode black         0 150
+#   7  the same, strip 2 blackout      204   0
+wait_live 90000
+cmdat 2 cue_next
+wait 2000
+cmdat 2 take
+wait 3000
+cmdat 1 group a
+cmdat 2 group b
+cmd crossfade 0
+wait 1500
+stats
+screenshot program
+wait 1500
+cmd crossfade 0.5
+wait 1500
+stats
+screenshot program
+wait 1500
+cmd crossfade 1
+wait 1500
+stats
+screenshot program
+wait 1500
+cmdat 1 group b
+cmdat 2 group a
+wait 1500
+stats
+screenshot program
+wait 1500
+cmdat 1 group none
+cmdat 2 group none
+cmdat 2 set fade 0.5
+wait 1500
+stats
+screenshot program
+wait 1500
+cmdat 2 set fade_mode black
+wait 1500
+stats
+screenshot program
+wait 1500
+cmdat 2 blackout on
+wait 3000
+stats
+screenshot program
+wait 1500
+quit

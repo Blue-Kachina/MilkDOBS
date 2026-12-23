@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The side rack of docs/06: the master section above the rows, PANIC below them. A thin view over core::RackList: it
+// The side rack of docs/06: what is going on above the rows, the master's transport and PANIC below them. A thin view over core::RackList: it
 // reads the host 30 times a second and sends ControlBus commands. It owns no state of a source, and needs no OBS.
 
 #pragma once
@@ -24,6 +24,7 @@
 
 class QAction;
 class QComboBox;
+class QBoxLayout;
 class QGridLayout;
 class QLabel;
 class QMenu;
@@ -83,14 +84,16 @@ public:
   [[nodiscard]] std::vector<core::StripId> selection() const { return list_.selection(); }
   [[nodiscard]] ViewPrefs viewPrefs() const { return prefs_; }
   void setViewPrefs(const ViewPrefs& prefs);
-  /// Called once, the first time the dock is shown.
-  std::function<void()> onFirstShow;
+  /// Called each time the dock is shown.
+  std::function<void()> onShow;
 
   // ---- For the rows ----
   [[nodiscard]] DockHost& host() noexcept { return host_; }
   [[nodiscard]] QString t(const char* key) const; ///< "MilkDOBS.Dock.<key>".
   void rowAct(const core::StripId& id, core::RackAction action, const core::RackValue& value, const QString& label);
   void clickHeader(const core::StripId& id, core::SelectMode mode);
+  /// Something in the row was used: select it, unless it is part of the selection already.
+  void useRow(const core::StripId& id);
   void toggleOpen(const core::StripId& id);
   void toggleCuePreview(const core::StripId& id);
   /// The open row's second step. It stays as it is when another row is opened.
@@ -108,9 +111,22 @@ protected:
   void keyPressEvent(QKeyEvent* event) override;
   void showEvent(QShowEvent* event) override;
   void hideEvent(QHideEvent* event) override;
+  void resizeEvent(QResizeEvent* event) override;
 
 private:
-  void buildMaster(QVBoxLayout* into);
+  void buildHeader(QVBoxLayout* into);
+  void buildBar(QVBoxLayout* into);
+  void buildTempo();
+  void openTempo();
+  /// What a user could press now. The tempo popover counts as open: the test hook must not put it on the desktop.
+  [[nodiscard]] bool usable(const QWidget& control) const;
+  QPushButton* masterButton(QBoxLayout* to,
+                            const char* name,
+                            const QString& text,
+                            const QString& label,
+                            core::RackAction action,
+                            bool lights);
+  void arrange();
   void buildMenu(QWidget* owner);
   void applyViewPrefs();
   void refreshRows(std::int64_t nowNs);
@@ -123,11 +139,16 @@ private:
   core::RackList list_;
   ViewPrefs prefs_;
   QTimer timer_;
-  bool shown_ = false;
   std::vector<core::RackStrip> strips_;
   std::map<core::StripId, RackRowWidget*> rows_;
   std::vector<core::StripId> order_; // as laid out
   std::uint32_t columns_ = 0;
+
+  // A wide dock puts the bar's groups side by side; it does not stretch them.
+  QWidget* bar_ = nullptr;
+  QGridLayout* barGrid_ = nullptr;
+  std::array<QWidget*, 2> barGroups_{}; // the display (tempo, when, crossfader) and the buttons
+  int barColumns_ = 0;
 
   PassingScrollArea* scroll_ = nullptr;
   QGridLayout* grid_ = nullptr;
@@ -136,7 +157,9 @@ private:
   ElidedLabel* message_ = nullptr;
   std::int64_t messageNs_ = 0; // when it was said; 0: the resting line
   bool setupOpen_ = false;
-  QLabel* bpm_ = nullptr;
+  QPushButton* tempo_ = nullptr; // the readout; it opens the popover
+  Card* tempoBox_ = nullptr;
+  QLabel* position_ = nullptr;
   std::array<BeatLamp*, 4> beats_{};
   QComboBox* leader_ = nullptr;
   QPushButton* shuffle_ = nullptr;
@@ -144,12 +167,12 @@ private:
   QPushButton* blackout_ = nullptr;
   QPushButton* reachAll_ = nullptr;
   QPushButton* reachProgram_ = nullptr;
-  std::vector<std::pair<core::Quantize, QPushButton*>> quantize_;
+  QComboBox* quantize_ = nullptr;
   QMenu* menu_ = nullptr;
-  std::vector<std::pair<core::Quantize, QAction*>> menuQuantize_;
   std::vector<std::pair<core::ViewFilter, QAction*>> menuFilter_;
   std::vector<std::pair<int, QAction*>> menuFps_;
   QAction* menuProgramFirst_ = nullptr;
+  QAction* menuFloating_ = nullptr;
   Knob crossfade_;
 };
 

@@ -9,7 +9,8 @@
 #   <OutDir>/MilkDOBS-<version>-windows-x64-setup.exe    (Inno Setup, the same staged files)
 #   <OutDir>/MilkDOBS-<version>-windows-x64.zip.contents.txt and SHA256SUMS.txt
 #
-# It never installs anything and never runs the installer it builds.
+# It never installs anything and never runs the installer it builds. It stops when the build is not one of the tree this
+# script is in, or is older than that tree's source: the DLL comes from the build, the locale and effects from the tree.
 param(
   # The CMake build folder that holds obs/milkdobs.dll.
   [Parameter(Mandatory)][string]$BuildDir,
@@ -28,6 +29,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'PackageLib.ps1')
 $tree = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $v = Get-PackageVersion -Tree $tree -Label $Version
+
+Assert-BuildMatchesTree -BuildDir $BuildDir -Tree $tree # before anything of an earlier package is removed
 
 if (-not $OutDir) { $OutDir = Join-Path $BuildDir 'package' }
 $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)

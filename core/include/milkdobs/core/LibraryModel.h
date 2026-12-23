@@ -10,8 +10,10 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "milkdobs/core/ControlBus.h"
@@ -25,7 +27,20 @@ struct LibraryPreset {
   /// What the list shows and searches as the folder. Unset: the folders of `id`. The dock sets it for absolute ids,
   /// so that a search does not match the drive or the user's folders.
   std::optional<std::string> folder = std::nullopt;
+  /// Its two nearest folders, "Particles/Blobby": what it is grouped by and tagged with. Unset: those of the folder
+  /// above. The dock sets it from the whole path, because a source often points straight at the innermost folder.
+  std::optional<std::string> nearest = std::nullopt;
 };
+
+/// The last two names of `folder` (either slash), joined with '/'. A drive or a leading slash is not a name.
+[[nodiscard]] std::string nearestFolders(std::string_view folder);
+
+/// A preset's name taken apart at its first " - ", as MilkDrop packs write it. Without one there is no author.
+struct PresetName {
+  std::string author;
+  std::string title;
+};
+[[nodiscard]] PresetName splitPresetName(std::string_view name);
 
 enum class LibraryTab : std::uint8_t { All, Favourites, Rated, Recent, Originals };
 enum class LibrarySort : std::uint8_t {
@@ -37,8 +52,37 @@ enum class LibrarySort : std::uint8_t {
 [[nodiscard]] std::string_view librarySortName(LibrarySort sort) noexcept;
 [[nodiscard]] std::optional<LibrarySort> parseLibrarySort(std::string_view name) noexcept;
 
+enum class LibraryGroup : std::uint8_t { None, Folder, Author, Tag, Rating };
+/// "none", "folder", "author", "tag" or "rating".
+[[nodiscard]] std::string_view libraryGroupName(LibraryGroup group) noexcept;
+[[nodiscard]] std::optional<LibraryGroup> parseLibraryGroup(std::string_view name) noexcept;
+
+/// How the library is looked at. Kept on disk, so a value once written must keep decoding.
+struct LibraryView {
+  LibraryGroup group = LibraryGroup::Folder;
+  std::set<std::string> foldersOff; ///< Lower case: folder names that are not used as tags.
+  bool operator==(const LibraryView&) const = default;
+
+  [[nodiscard]] std::string serialize() const;
+  /// Unknown lines and values are skipped. Nothing for a file of a newer version, which must not be written over.
+  [[nodiscard]] static std::optional<LibraryView> parse(std::string_view text);
+};
+
+/// A heading of the grouped list. Indices are those of row().
+struct LibraryBranch {
+  enum class Kind : std::uint8_t { Named, Stars, NotRated, NoAuthor, OtherAuthors, NoTags, NoFolder };
+  Kind kind = Kind::Named;
+  std::string key;  ///< Stays the same from query to query: remembers whether the group is open.
+  std::string name; ///< Kind::Named: as shown. Kind::Stars: the number.
+  std::vector<LibraryBranch> inside; ///< Folders only: the inner folders.
+  std::vector<std::size_t> rows;     ///< In the query's order.
+  bool operator==(const LibraryBranch&) const = default;
+
+  [[nodiscard]] std::size_t count() const noexcept;
+};
+
 struct LibraryQuery {
-  std::string text; ///< Every word must appear in the folder, name or tags, in any order.
+  std::string text; ///< Every word must appear in the folder, name or tags (folder tags too), in any order.
   LibraryTab tab = LibraryTab::All;
   std::vector<std::string> tags; ///< Any of these; empty: no filter.
   LibrarySort sort = LibrarySort::Name;
@@ -48,6 +92,8 @@ struct LibraryRow {
   std::string id;
   std::string name;
   std::string folder;
+  std::string nearest;                 ///< "Particles/Blobby".
+  std::vector<std::string> folderTags; ///< Those in use, lower case, the outer folder first. They are never stored with the preset.
   PresetInfo info;
   bool original = false;
   std::optional<float> lastPrepareMs;
@@ -68,12 +114,23 @@ public:
   /// Newest first.
   [[nodiscard]] const std::vector<std::string>& recent() const noexcept { return recent_; }
   void setPrepareTime(const std::string& id, float ms);
+  /// Lower-case folder names that are not used as tags.
+  void setFoldersOff(std::set<std::string> names);
 
   [[nodiscard]] std::size_t size() const noexcept { return presets_.size(); }
   /// Indices for row(), in display order. Recent keeps its own order whatever `sort` says.
   [[nodiscard]] std::vector<std::size_t> query(const LibraryQuery& query) const;
   [[nodiscard]] LibraryRow row(std::size_t index) const;
-  [[nodiscard]] std::vector<std::string> allTags() const { return metadata_.allTags(); }
+  /// Without the copies that row() makes: for going through all of them.
+  [[nodiscard]] const std::string& idAt(std::size_t index) const { return presets_.at(index).preset.id; }
+  [[nodiscard]] const std::string& nameAt(std::size_t index) const { return presets_.at(index).name; }
+  /// The user's tags and the folder tags in use, sorted.
+  [[nodiscard]] std::vector<std::string> allTags() const;
+  /// `shown` (a query's result) under headings; empty for LibraryGroup::None. A preset is under each of its tags.
+  /// The groups without a name come last, and an author with one preset in the library is among the other authors.
+  [[nodiscard]] std::vector<LibraryBranch> group(const std::vector<std::size_t>& shown, LibraryGroup by) const;
+  /// Every folder of the library, for choosing the names that are used as tags.
+  [[nodiscard]] std::vector<LibraryBranch> folders() const;
 
 private:
   struct Entry {
@@ -82,9 +139,13 @@ private:
     std::string folder;
     std::string nameKey; // lower case
     std::string path;    // lower case "folder/name"
+    std::string nearest;
+    std::string author; // lower case, "" without one
+    std::vector<std::string> folderTags; // those in use, the outer folder first
     PresetInfo info;
     std::optional<float> prepareMs;
   };
+  void tagFromFolders(Entry& entry) const;
   [[nodiscard]] bool matches(const Entry& entry,
                              const std::vector<std::string>& words,
                              const std::vector<std::string>& tags) const;
@@ -93,6 +154,8 @@ private:
   std::map<std::string, std::size_t> byId_;
   std::map<std::string, float> prepareMs_; // kept over a rescan
   std::vector<std::string> recent_;
+  std::map<std::string, std::pair<std::string, std::size_t>> authors_; // lower case: as first written, and how many
+  std::set<std::string> foldersOff_;
   PresetMetadata metadata_;
 };
 

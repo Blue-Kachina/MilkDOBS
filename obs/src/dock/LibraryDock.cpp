@@ -6,11 +6,12 @@
 #include "dock/LibraryDock.h"
 
 #include <QAbstractButton>
+#include <QApplication>
 #include <QComboBox>
+#include <QCursor>
 #include <QDockWidget>
 #include <QLineEdit>
 #include <QPointer>
-#include <QTabBar>
 #include <QTimer>
 #include <algorithm>
 #include <cstdlib>
@@ -23,6 +24,7 @@
 #include "Runtime.h"
 #include "dock/ControllerDock.h"
 #include "dock/LibraryDock.Widget.h"
+#include "dock/RackRowWidget.h"
 #include "milkdobs/core/LibraryModel.h"
 
 namespace milkdobs::obs {
@@ -90,7 +92,7 @@ QString cue(const std::string& preset, bool underCursor) {
   }
   const auto command = core::libraryCue(preset, targets);
   if (!command) {
-    return libraryText("NoTarget");
+    return libraryText(underCursor ? "CuesTo.cursor" : "NoTarget");
   }
   const core::Result result = Runtime::instance().bus().submit(*command);
   blog(LOG_INFO,
@@ -110,12 +112,68 @@ bool edit(const core::Command& command) {
   return Runtime::instance().bus().submit(command).outcome != core::Outcome::Rejected;
 }
 
+/// The rack row under the mouse. It stays the one after the mouse has left for the library, or it could never be used.
+void noteCursorRow() {
+  for (QWidget* at = QApplication::widgetAt(QCursor::pos()); at != nullptr; at = at->parentWidget()) {
+    if (const auto* row = dynamic_cast<const RackRowWidget*>(at)) {
+      gCursor = row->stripId();
+      return;
+    }
+  }
+}
+
+/// What the sources show, for the badges, and where a cue goes, for the line under the title.
+void refreshSources() {
+  LibraryPlaying playing;
+  LibraryReach reach;
+  const auto selected = selectedStrips();
+  QStringList names;
+  QString only;
+  const auto strips = Runtime::instance().bus().strips();
+  const auto endpoints = Runtime::instance().strips();
+  for (const auto& strip : strips) {
+    QString name = QString::number(strip.position);
+    if (obs_source_t* source = obs_get_source_by_uuid(strip.id.c_str())) {
+      name += QLatin1Char(' ') + QString::fromUtf8(obs_source_get_name(source));
+      obs_source_release(source);
+    }
+    if (std::find(selected.begin(), selected.end(), strip.id) != selected.end()) {
+      names += name;
+    }
+    if (strip.id == gCursor) {
+      reach.cursorName = name;
+    }
+    only = name;
+    const auto at = std::find_if(endpoints.begin(), endpoints.end(), [&](const auto& e) { return e.first == strip.id; });
+    if (at != endpoints.end() && at->second) {
+      const core::StripSnapshot snapshot = at->second->snapshot();
+      if (snapshot.livePreset[0] != '\0') {
+        playing.live.emplace_back(strip.position, snapshot.livePreset);
+      }
+      if (snapshot.cuePreset[0] != '\0') {
+        playing.next.emplace_back(strip.position, snapshot.cuePreset);
+      }
+    }
+  }
+  reach.selected = static_cast<int>(names.size());
+  reach.selectedNames = names.isEmpty() && strips.size() == 1 ? only : names.join(QStringLiteral(", ")); // as cue() does
+  if (reach.cursorName.isEmpty() && strips.size() == 1) {
+    reach.cursorName = only;
+  }
+  gLibrary->setPlaying(std::move(playing));
+  gLibrary->setReach(std::move(reach));
+}
+
 void refresh() {
   if (gLibrary == nullptr) {
     return;
   }
   auto changes = LibraryStore::instance().take();
   gLibrary->apply(std::move(changes));
+  if (gLibrary->isVisible()) {
+    noteCursorRow();
+    refreshSources();
+  }
   if (++gTicks >= kFoldersEvery && gLibrary->isVisible()) { // a closed dock scans nothing
     gTicks = 0;
     auto folders = presetFolders();
@@ -160,7 +218,13 @@ void runTest(const std::string& verb, const std::string& text) {
     const int row = std::atoi(name.c_str() + std::string_view("library.row").size());
     gLibrary->selectRow(row);
     ok = !gLibrary->presetAt(row).empty() && gLibrary->currentPreset() == gLibrary->presetAt(row);
-  } else if (verb == "press" && name.starts_with("library.reach.")) {
+  } else if (verb == "press" && name.starts_with("library.folder.")) {
+    std::string folder = name.substr(std::string_view("library.folder.").size());
+    std::replace(folder.begin(), folder.end(), '_', ' ');
+    ok = gLibrary->toggleFolder(folder);
+  } else if (verb == "press" &&
+             (name.starts_with("library.reach.") || name.starts_with("library.group.") ||
+              name.starts_with("library.folders.") || name == "library.foldall")) {
     auto* button = gLibrary->findChild<QAbstractButton*>(QString::fromStdString(name));
     ok = button != nullptr;
     if (ok) {
@@ -179,11 +243,10 @@ void runTest(const std::string& verb, const std::string& text) {
       ok = gLibrary->commitTags();
     }
   } else if (verb == "set" && name == "library.tab") {
-    gLibrary->findChild<QTabBar*>(QStringLiteral("library.tab"))
-        ->setCurrentIndex(std::atoi(value.c_str()));
+    gLibrary->findChild<QComboBox*>(QStringLiteral("library.tab"))->setCurrentIndex(std::atoi(value.c_str()));
     ok = true;
-  } else if (verb == "set" && name == "library.sort") {
-    auto* sort = gLibrary->findChild<QComboBox*>(QStringLiteral("library.sort"));
+  } else if (verb == "set" && (name == "library.sort" || name == "library.tags")) {
+    auto* sort = gLibrary->findChild<QComboBox*>(QString::fromStdString(name));
     const int index = sort->findData(QString::fromStdString(value));
     ok = index >= 0;
     if (ok) {
@@ -220,12 +283,18 @@ void createLibraryDock() {
     metadata = path;
     bfree(path);
   }
+  std::string view;
+  if (char* path = obs_module_config_path("library-view.txt")) {
+    view = path;
+    bfree(path);
+  }
   LibraryStore::instance().open(
-      metadata, [](const std::string& line) { blog(LOG_INFO, "[milkdobs] %s", line.c_str()); });
+      metadata, [](const std::string& line) { blog(LOG_INFO, "[milkdobs] %s", line.c_str()); }, view);
   if (obs_frontend_get_main_window() == nullptr) {
     return;
   }
-  auto* library = new LibraryWidget({libraryText, cue, edit});
+  auto* library = new LibraryWidget(
+      {libraryText, cue, edit, [](const core::LibraryView& view) { LibraryStore::instance().setView(view); }});
   if (!obs_frontend_add_dock_by_id(
           "milkdobs_library", obs_module_text("MilkDOBS.Library.Title"), library)) { // persisted
     blog(LOG_WARNING, "[milkdobs] the library dock could not be added");

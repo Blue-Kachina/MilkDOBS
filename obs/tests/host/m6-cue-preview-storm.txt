@@ -1,15 +1,143 @@
-# m6-dock-storm.txt with a row open: the cue preview exists through 25 takes, about 65 s. Each cue is taken as soon as it is
-# ready, so the preview draws only briefly: this tests takes with a preview open, not the cost of a preview (T35).
+# 25 takes with a picture of the cue in the open row, while recording. About 85 s. The cues come from the library, as a
+# user's do: `storm` cues count as automatic and do not open the cue's controls (docs/01 D42). Each cue is shown for about
+# 1.3 s, then taken, and its picture goes as the take fires. repeats= and obs_lagged_frames= must not grow between
+# storm-begin and storm-end. This tests takes with a preview open, not the cost of a preview (T35).
 wait_live 90000
 dock show
-wait 1000
+dock press library.show
+wait 1500
+dock set master.quantize 0
 dock press strip1.more
-wait 3000
+wait 2000
 record start
 wait 2000
 obsstats storm-begin
-storm 25 2000 alternate
+dock press library.row0
+dock press library.cue
 wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+stats
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
 obsstats storm-end
 record stop
 wait 1500

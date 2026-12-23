@@ -19,7 +19,7 @@ stats
 dock press master.hold
 dock set strip1.fade 0.5
 dock set strip1.macro1 0.75
-dock press master.quantize.beat
+dock set master.quantize 1
 wait 1000
 dock shot 5-fade-macro-quantize
 stats

@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QPointer>
+#include <QScreen>
 #include <QTimer>
 #include <algorithm>
 #include <cstdlib>
@@ -30,7 +31,8 @@ namespace {
 
 /// The dock's view preferences, per scene collection. Persisted: never rename (proposed, docs/06).
 constexpr const char* kSaveKey = "milkdobs_dock_v1";
-constexpr int kFirstWidth = 400; // docs/06 "opens narrow, about 400 px, docked at the side"
+constexpr int kFirstWidth = 420; // docs/06: opens narrow, in a window of its own
+constexpr int kFirstHeight = 960;
 
 bool addAudioChoice(void* param, obs_source_t* source) {
   const std::uint32_t flags = obs_source_get_output_flags(source);
@@ -43,6 +45,9 @@ bool addAudioChoice(void* param, obs_source_t* source) {
       AudioChoice{obs_source_get_uuid(source), name != nullptr ? name : "?"});
   return true;
 }
+
+QDockWidget* controllerDock();
+void floatBesideWindow(QDockWidget* dock);
 
 class ObsDockHost final : public DockHost {
 public:
@@ -178,6 +183,28 @@ public:
     }
   }
 
+  [[nodiscard]] bool floating() override {
+    const auto* dock = controllerDock();
+    return dock != nullptr && dock->isFloating();
+  }
+
+  void setFloating(bool on) override {
+    auto* dock = controllerDock();
+    auto* window = qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()));
+    if (dock == nullptr || window == nullptr || dock->isFloating() == on) {
+      return;
+    }
+    if (on) {
+      floatBesideWindow(dock);
+      return;
+    }
+    if (window->dockWidgetArea(dock) == Qt::NoDockWidgetArea) {
+      window->addDockWidget(Qt::RightDockWidgetArea, dock);
+    }
+    dock->setFloating(false); // where it was docked last, or at the right side
+    window->resizeDocks({dock}, {kFirstWidth}, Qt::Horizontal);
+  }
+
 private:
   std::string cueUuid_; // of the newest cue preview
 };
@@ -194,33 +221,62 @@ QDockWidget* dockOf(QWidget* widget) {
   return nullptr;
 }
 
-// ---- First time ---------------------------------------------------------------------------------------------------
+QDockWidget* controllerDock() {
+  return dockOf(gRack.data());
+}
 
-/// The first time the dock is ever shown it goes to the right side, about 400 px wide. After that OBS restores what
-/// the user chose; a marker in the module's config folder says that it has happened.
-void placeOnFirstShow() {
-  char* marker = obs_module_config_path("controller-placed");
-  if (marker == nullptr) {
+/// A window of its own over the right part of OBS's window, all of it on that screen: Windows paints nothing beyond
+/// the edge.
+void floatBesideWindow(QDockWidget* dock) {
+  auto* window = static_cast<QWidget*>(obs_frontend_get_main_window());
+  if (window == nullptr) {
     return;
   }
-  if (!os_file_exists(marker)) {
-    char* folder = obs_module_config_path("");
-    if (folder != nullptr) {
-      os_mkdirs(folder);
-      bfree(folder);
-    }
-    os_quick_write_utf8_file(marker, "1", 1, false);
-    QTimer::singleShot(0, gRack.data(), [] { // not from inside the dock's own show event
-      auto* dock = dockOf(gRack.data());
-      auto* window = qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()));
-      if (dock != nullptr && window != nullptr) {
-        window->addDockWidget(Qt::RightDockWidgetArea, dock);
-        dock->setFloating(false);
-        window->resizeDocks({dock}, {kFirstWidth}, Qt::Horizontal);
-      }
-    });
+  constexpr int kGap = 16;
+  constexpr int kTitle = 40; // the window's own title bar, which is not part of the dock's size
+  const QRect screen = window->screen()->availableGeometry();
+  const QRect owner = window->frameGeometry().intersected(screen);
+  const QRect around = owner.isEmpty() ? screen : owner;
+  const int height = std::min(kFirstHeight, screen.height() - kTitle - 2 * kGap);
+  const int x = std::clamp(around.right() - kFirstWidth - kGap, screen.left(), screen.right() - kFirstWidth);
+  const int y = std::clamp(around.top() + 3 * kTitle, screen.top(), screen.bottom() - height - kTitle);
+  dock->setFloating(true);
+  dock->resize(kFirstWidth, height);
+  dock->move(x, y);
+}
+
+// ---- First time ---------------------------------------------------------------------------------------------------
+
+/// The first time the dock is ever shown it is a floating window (D41). After that OBS restores what the user chose; a
+/// marker in the module's config folder says that it has happened. ("controller-placed", from before D41, said that the
+/// dock had been docked at the side: that was our choice, not the user's.)
+/// A show that is over at once does not count: OBS shows and hides every dock when it starts without a saved layout.
+void placeOnFirstShow() {
+  static bool placed = false;
+  if (placed) {
+    return;
   }
-  bfree(marker);
+  QTimer::singleShot(0, gRack.data(), [] { // not from inside the dock's own show event
+    if (placed || !gRack->isVisible()) {
+      return;
+    }
+    placed = true;
+    char* marker = obs_module_config_path("controller-floated");
+    if (marker == nullptr) {
+      return;
+    }
+    if (!os_file_exists(marker)) {
+      if (char* folder = obs_module_config_path("")) {
+        os_mkdirs(folder);
+        bfree(folder);
+      }
+      os_quick_write_utf8_file(marker, "1", 1, false);
+      if (auto* dock = controllerDock()) {
+        floatBesideWindow(dock);
+      }
+    }
+    bfree(marker);
+  });
 }
 
 // ---- Scene collections --------------------------------------------------------------------------------------------
@@ -323,12 +379,15 @@ void runTest(const std::string& verb, const std::string& text) {
     ok = space != std::string::npos && gRack->set(text.substr(0, space), std::strtod(text.c_str() + space, nullptr));
   }
   blog(ok ? LOG_INFO : LOG_WARNING,
-       "[milkdobs] test: dock %s %s %s (%dx%d)",
+       "[milkdobs] test: dock %s %s %s (%dx%d) %s at %d,%d",
        verb.c_str(),
        text.c_str(),
        ok ? "done" : "FAILED",
        gRack->width(),
-       gRack->height());
+       gRack->height(),
+       gHost->floating() ? "floating" : "docked",
+       gRack->mapToGlobal(QPoint()).x(),
+       gRack->mapToGlobal(QPoint()).y());
 }
 
 } // namespace
@@ -346,7 +405,7 @@ void createControllerDock() {
     return;
   }
   gRack = rack;
-  rack->onFirstShow = [] { placeOnFirstShow(); };
+  rack->onShow = [] { placeOnFirstShow(); };
   obs_frontend_add_event_callback(onFrontendEvent, nullptr);
   obs_frontend_add_save_callback(onSaveLoad, nullptr);
 }

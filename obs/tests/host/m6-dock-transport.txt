@@ -1,0 +1,22 @@
+# Run with -SecondWav, docks locked or not. About 15 s. The transport bar's icons, the tempo popover (it is opened for
+# the picture: the only popup a host script puts on the screen, and quitting closes it) and the quantize menu.
+wait_live 90000
+dock show
+wait 2500
+dock set master.leader 1
+dock press strip1.hold
+dock press master.shuffle
+dock set master.quantize 4
+wait 3000
+obsstats one:transport
+wait 1500
+dock press master.tempo
+wait 1000
+obsstats one:tempo
+wait 1500
+dock press size.900x520
+wait 1500
+obsstats one:wide
+wait 1500
+stats
+quit

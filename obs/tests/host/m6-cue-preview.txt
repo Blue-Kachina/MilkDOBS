@@ -1,7 +1,7 @@
 # The cue preview in the open row (docs/06 "CUE state and thumbnail"). Run with -SecondWav (two sources), then
 # m6-cue-preview-reopen.txt with -KeepCollection. About 30 s. -Presets obs\tests\host\presets makes the cue known (colour\quadrants). The "test: stats" lines, in order, must say cue_previews=
 #  1 no row open:           0
-#  2 strip 1 open:          1
+#  2 strip 1 open:          0   (a drop zone until somebody cues a preset; the library's Cue does, cmdat does not)
 #  3 strip 1, cue ready:    1   (picture 1: the preview; picture 2: LIVE, another preset; picture 3: LIVE after the cut,
 #                                the preset of picture 1)
 #  4 turned off:            0
@@ -16,7 +16,11 @@ stats
 dock press strip1.more
 wait 1500
 stats
-cmdat 1 cue_next
+dock press library.show
+wait 1500
+dock press strip1.select
+dock press library.row1
+dock press library.cue
 wait 6000
 stats
 dock press cue.screenshot
@@ -27,7 +31,8 @@ cmdat 1 cut
 wait 700
 screenshot
 wait 1500
-cmdat 1 cue_next
+dock press library.row2
+dock press library.cue
 wait 5000
 dock shot cue-open
 dock press strip1.cuepreview
@@ -37,7 +42,9 @@ dock press strip1.cuepreview
 wait 700
 stats
 dock press strip2.more
-wait 700
+dock press library.row1
+dock press library.cue
+wait 3000
 stats
 dock press strip2.cuepreview
 wait 700

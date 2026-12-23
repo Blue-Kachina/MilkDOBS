@@ -1,0 +1,56 @@
+# The open row's drop zone and what replaces it (docs/06 "Take what is up next"). Run with -SecondWav. About 45 s.
+# The library's Cue is a user's cue; `cmdat` is not one (its origin is auto). Lines "test: stats", in order, cue_previews=
+#  1 row 1 open, nothing cued: 0      2 Next, one bar later:       0 (Next opens nothing)
+#  3 cued from the library:    1      4 taken:                     0
+# Then six more cues and takes with the picture open. repeats= must not grow: the picture is dropped as each take fires.
+wait_live 90000
+dock show
+dock press library.show
+wait 2500
+dock set master.quantize 0
+dock press strip1.more
+wait 1500
+stats
+obsstats one:empty
+dock shot dropzone
+dock press strip1.next
+wait 3000
+stats
+dock press library.row1
+dock press library.cue
+wait 3000
+stats
+obsstats one:cued
+dock shot cued
+wait 800
+dock press strip1.take
+wait 3500
+stats
+dock press library.row2
+dock press library.cue
+wait 2500
+dock press strip1.take
+wait 2500
+dock press library.row3
+dock press library.cue
+wait 2500
+dock press strip1.take
+wait 2500
+dock press library.row1
+dock press library.cue
+wait 2500
+dock press strip1.take
+wait 2500
+dock press library.row2
+dock press library.cue
+wait 2500
+dock press strip1.cut
+wait 2500
+dock press library.row3
+dock press library.cue
+wait 2500
+dock press strip1.cancel
+wait 1000
+stats
+obsstats end
+quit

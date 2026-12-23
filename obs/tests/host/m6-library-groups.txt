@@ -1,0 +1,29 @@
+# The library dock's grouping and folder tags (docs/06 "The library"). Needs MILKDOBS_TEST_SHOTS. One source, about 20 s.
+# -Presets "<Cream of the Crop>\Particles\Blobby": a source that points straight at an inner folder, as people's do. The
+# groups must still be "Particles" and "Blobby". Every "test: library" line must say "done".
+# m6-library-groups-reopen.txt with -KeepCollection then finds the grouping and the folder that is off again.
+wait_live 90000
+dock press library.show
+wait 4000
+dock press library.group.folder
+dock press library.row2
+dock press library.cue
+wait 1500
+dock shot library.groups-folder
+dock press library.group.none
+dock shot library.groups-none
+dock press library.group.author
+dock shot library.groups-author
+dock press library.group.tag
+dock set library.search particles
+dock shot library.groups-tag
+dock press library.folders.show
+dock press library.folder.particles
+wait 500
+dock shot library.groups-panel
+dock press library.folders.done
+dock set library.search blobby
+dock shot library.groups-off
+wait 1500
+stats
+quit

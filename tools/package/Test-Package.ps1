@@ -56,7 +56,35 @@ foreach ($f in "$build\obs\milkdobs.dll", "$pm\bin\projectM-4.dll", "$pm\share\p
   "$pm\share\projectm-eval\copyright", "$pm\share\glm\copyright", "$out\stage\milkdobs\stale.txt") {
   New-Item -ItemType File -Force $f | Out-Null
 }
-& (Join-Path $PSScriptRoot 'New-Package.ps1') -BuildDir $build -ProjectMDir $pm -OutDir $out -SkipInstaller -SkipDependencyCheck | Out-Null
+# A stand-in for the CMake cache, and for Ninja: a script that says what Ninja would.
+$ninja = Join-Path $Work 'ninja.cmd'
+function Set-StandInBuild([string]$From = $tree, [string]$Says = 'ninja: no work to do.', [int]$Code = 0, [string]$Generator = 'Ninja') {
+  Set-Content -LiteralPath "$build\CMakeCache.txt" -Encoding utf8 -Value @('# a comment', "CMAKE_GENERATOR:INTERNAL=$Generator",
+    'CMAKE_MAKE_PROGRAM-ADVANCED:INTERNAL=1', "CMAKE_MAKE_PROGRAM:FILEPATH=$($ninja -replace '\\', '/')", "CMAKE_HOME_DIRECTORY:INTERNAL=$From")
+  $lines = @('@echo off', 'echo ninja: Entering directory x') + @($Says -split '\|' | ForEach-Object { "echo $_" }) + "exit /b $Code"
+  Set-Content -LiteralPath $ninja -Encoding ascii -Value $lines
+}
+# The message when the package is refused, '' when it is built.
+function Get-Refusal {
+  try { & (Join-Path $PSScriptRoot 'New-Package.ps1') -BuildDir $build -ProjectMDir $pm -OutDir $out -SkipInstaller -SkipDependencyCheck | Out-Null; '' }
+  catch { "$_" }
+}
+Assert-That ((Get-Refusal) -like '*not a CMake build folder*') 'a folder without a CMake cache is refused'
+Set-StandInBuild -From (Join-Path $Work 'another-tree')
+Assert-That ((Get-Refusal) -like '*do not match*another-tree*') 'a build of another tree is refused, and named'
+Set-StandInBuild -From "$tree-2"
+Assert-That ((Get-Refusal) -like '*do not match*') 'a tree whose name only starts the same is another tree'
+Set-StandInBuild -Says '[1/2] Building CXX object x.obj|[2/2] Linking CXX shared module obs\milkdobs.dll'
+Assert-That ((Get-Refusal) -like '*older than its source*') 'a build that is out of date is refused'
+Set-StandInBuild -Says '[0/1] Re-running CMake...|ninja: no work to do.'
+Assert-That ((Get-Refusal) -like '*older than its source*') 'a build that has to be configured again is refused'
+Set-StandInBuild -Says 'ninja: error: loading build.ninja' -Code 1
+Assert-That ((Get-Refusal) -like '*could not check*') 'an answer that Ninja cannot give is not taken for yes'
+Set-StandInBuild -Generator 'Visual Studio 17 2022'
+Assert-That ((Get-Refusal) -like '*Cannot tell*') 'a generator that cannot be asked is refused'
+Assert-That (Test-Path -LiteralPath "$out\stage\milkdobs\stale.txt") 'a refused package leaves the earlier one alone'
+Set-StandInBuild -From ($tree.ToUpperInvariant() -replace '\\', '/') # as CMake writes it
+Assert-That ((Get-Refusal) -eq '') 'the build of this tree is packaged, however its path is written'
 $list = Get-Content (Join-Path $out "MilkDOBS-$numeric-dev-windows-x64.zip.contents.txt") | ForEach-Object { ($_ -split '\s+', 3)[2] }
 foreach ($need in 'milkdobs/bin/64bit/milkdobs.dll', 'milkdobs/bin/64bit/projectM-4.dll',
   'milkdobs/data/locale/en-US.ini', 'milkdobs/data/effects/milkdobs_compose.effect',
@@ -66,10 +94,7 @@ foreach ($need in 'milkdobs/bin/64bit/milkdobs.dll', 'milkdobs/bin/64bit/project
 }
 Assert-That (-not ($list -match 'stale')) 'a stale staged file does not ship'
 Remove-Item "$pm\bin\projectM-4.dll"
-$threw = $false
-try { & (Join-Path $PSScriptRoot 'New-Package.ps1') -BuildDir $build -ProjectMDir $pm -OutDir $out -SkipInstaller -SkipDependencyCheck | Out-Null }
-catch { $threw = $true }
-Assert-That $threw 'a missing projectM DLL stops the package'
+Assert-That ((Get-Refusal) -like '*Missing input*projectM-4.dll*') 'a missing projectM DLL stops the package'
 
 if ($script:failed) { Write-Output "$script:failed check(s) failed"; exit 1 }
 Write-Output 'all packaging checks passed'

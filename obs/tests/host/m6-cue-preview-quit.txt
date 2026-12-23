@@ -4,7 +4,10 @@ wait_live 90000
 dock show
 wait 1500
 dock press strip1.more
-cmdat 1 cue_next
+dock press library.show
+wait 1500
+dock press library.row1
+dock press library.cue
 wait 4000
 stats
 quit

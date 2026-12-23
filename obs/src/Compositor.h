@@ -39,8 +39,8 @@ public:
     gs_texture_t* live = nullptr;
     core::BlendWeights weights;   ///< `live` weighs `from` (the outgoing LIVE), `cue` weighs `live`.
     bool lumaWipe = false;
-    float level = 1.0F;   ///< Colour: the fader, times an opaque blackout.
-    float opacity = 1.0F; ///< Alpha: an alpha blackout.
+    float level = 1.0F;   ///< Colour, already premultiplied: core::pictureLevel().
+    float opacity = 1.0F; ///< Alpha: core::pictureOpacity(). May be below `level` during a crossfade.
     std::uint32_t width = 0;
     std::uint32_t height = 0;
   };

@@ -72,7 +72,12 @@ void scanRoot(const std::string& root,
   };
   const auto add = [&](const std::string& id, std::string folder) {
     if (seen.insert(id).second) {
-      out.push_back(core::LibraryPreset{id, original, std::move(folder)});
+      // The root's own path counts too: a source often points straight at the innermost folder. Where the module keeps
+      // its originals says nothing about them.
+      const auto slash = id.find_last_of('/');
+      std::string nearest = core::nearestFolders(
+          original ? "MilkDOBS Originals/" + folder : id.substr(0, slash == std::string::npos ? 0 : slash));
+      out.push_back(core::LibraryPreset{id, original, std::move(folder), std::move(nearest)});
     }
   };
   fs::recursive_directory_iterator it(base, fs::directory_options::skip_permission_denied, ec);
@@ -119,7 +124,7 @@ LibraryStore& LibraryStore::instance() {
   return store;
 }
 
-void LibraryStore::open(const std::string& metadataFile, LogFn log) {
+void LibraryStore::open(const std::string& metadataFile, LogFn log, const std::string& viewFile) {
   close();
   {
     const std::lock_guard lock(mutex_);
@@ -132,11 +137,18 @@ void LibraryStore::open(const std::string& metadataFile, LogFn log) {
   log_ = std::move(log);
   dirty_ = false;
   keepFile_ = false;
+  viewFile_ = fromUtf8(viewFile);
+  view_ = {};
+  viewDirty_ = false;
+  keepViewFile_ = false;
   recent_.clear();
   prepareMs_.clear();
   stopScan_.store(false);
   scans_.store(0);
-  post([this] { load(); });
+  post([this] {
+    load();
+    loadView();
+  });
   thread_ = std::thread([this] { run(); });
 }
 
@@ -228,29 +240,74 @@ void LibraryStore::load() {
   metadata_ = std::move(parsed);
 }
 
+void LibraryStore::loadView() {
+  std::error_code ec;
+  if (!viewFile_.empty() && fs::exists(viewFile_, ec)) {
+    std::ifstream in(viewFile_, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    auto parsed = in.bad() || !in.is_open() ? std::nullopt : core::LibraryView::parse(text);
+    keepViewFile_ = !parsed;
+    if (!parsed && log_) {
+      log_("library: cannot use the view file; it is left as it is");
+    }
+    view_ = std::move(parsed).value_or(core::LibraryView{});
+  } else {
+    keepViewFile_ = static_cast<bool>(ec);
+  }
+  const std::lock_guard lock(mutex_);
+  changes_.view = view_;
+}
+
 void LibraryStore::save() {
+  saveMetadata();
+  saveView();
+}
+
+void LibraryStore::saveMetadata() {
   if (!dirty_ || keepFile_ || file_.empty()) {
     return;
   }
   dirty_ = false;
+  replaceFile(file_, metadata_.serialize(), "ratings"); // only this thread writes metadata_
+}
+
+void LibraryStore::saveView() {
+  if (!viewDirty_ || keepViewFile_ || viewFile_.empty()) {
+    return;
+  }
+  viewDirty_ = false;
+  replaceFile(viewFile_, view_.serialize(), "view");
+}
+
+bool LibraryStore::replaceFile(const fs::path& file, const std::string& text, const char* what) {
   std::error_code ec;
-  fs::create_directories(file_.parent_path(), ec);
-  fs::path temp = file_;
+  fs::create_directories(file.parent_path(), ec);
+  fs::path temp = file;
   temp += ".tmp";
   {
     std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-    out << metadata_.serialize(); // only this thread writes metadata_
+    out << text;
     if (!out.flush()) {
       if (log_) {
-        log_("library: cannot write the ratings file");
+        log_(std::string("library: cannot write the ") + what + " file");
       }
-      return;
+      return false;
     }
   }
-  fs::rename(temp, file_, ec);
+  fs::rename(temp, file, ec);
   if (ec && log_) {
-    log_("library: cannot replace the ratings file: " + ec.message());
+    log_(std::string("library: cannot replace the ") + what + " file: " + ec.message());
   }
+  return !ec;
+}
+
+void LibraryStore::setView(core::LibraryView view) {
+  post([this, view = std::move(view)]() mutable {
+    if (view != view_) {
+      view_ = std::move(view);
+      viewDirty_ = true;
+    }
+  });
 }
 
 void LibraryStore::publishLocked(LibraryUpdate update) {
@@ -283,6 +340,7 @@ void LibraryStore::scan(std::vector<std::string> roots, std::string originalsRoo
       return;
     }
     auto model = std::make_unique<core::LibraryModel>();
+    model->setFoldersOff(view_.foldersOff);
     model->setMetadata(metadata_);
     model->setPresets(std::move(presets));
     for (const auto& [id, ms] : prepareMs_) {

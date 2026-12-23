@@ -18,6 +18,8 @@
 #include <string_view>
 
 class QComboBox;
+class QPainter;
+class QRectF;
 
 namespace milkdobs::obs {
 
@@ -25,7 +27,7 @@ inline constexpr int kSteps = 1000;   ///< Sliders and dials: 0-1 in this many s
 inline constexpr int kMinTarget = 28; ///< docs/06 "Minimum hit target", pixels, as drawn: without a theme's margins.
 inline constexpr int kButtonHeight = 32;
 inline constexpr int kStageHeight = 36; ///< What is pressed in a hurry: a row's transport, Take, Cut, Hold, Panic...
-inline constexpr int kMasterHeight = 48; ///< The master's transport.
+inline constexpr int kMasterHeight = 40; ///< The transport bar's buttons.
 
 // State colours that OBS's themes have no role for (D40). The text says the same each time.
 inline constexpr const char* kAmber = "#f2b544";  ///< On hold; a take that is armed.
@@ -36,7 +38,11 @@ inline constexpr const char* kReady = "#8fd6a6";  ///< "Up next: ..., ready", on
 inline constexpr const char* kReadyOnLight = "#2e7d32";
 inline constexpr const char* kMeter = "#5fc98a";
 
+inline constexpr const char* kTally = "#c62828";  ///< On Program, or live.
+
 [[nodiscard]] QString qs(std::string_view text);
+/// `share` of the way from `a` to `b`.
+[[nodiscard]] QColor mix(const QColor& a, const QColor& b, double share);
 
 /// One line of text that gives way: a long preset name must not widen the dock. The whole text is its tooltip.
 class ElidedLabel final : public QLabel {
@@ -127,18 +133,25 @@ private:
 enum class Lamp { Lit, Amber, White };
 struct ButtonLook {
   int height = kButtonHeight; ///< As drawn. It does not give way when the rows overflow.
+  int width = 0;              ///< As drawn; 0: as wide as its text and the layout make it.
   Lamp lamp = Lamp::Lit;      ///< Its colour while it is checked.
   bool some = false;          ///< On for some of the sources it reaches, not all: an outline in the lamp's colour.
   bool armed = false;         ///< Amber whether checked or not.
   bool danger = false;        ///< PANIC.
   bool primary = false;       ///< The main action: filled with the theme's highlight.
+  bool plain = false;         ///< Its icon alone says that it is on (a heart, a star): the face stays as it is.
   bool flat = false;          ///< No face of its own until it is on: part of a groove.
 };
 /// Cheap when nothing changed: the refresh timer calls it.
 void setLook(QPushButton* button, const ButtonLook& look);
 /// Icons are drawn, not files: they take the colour of the button's text.
-enum class Glyph { Previous, Next, Shuffle, Dice, Back, Blackout };
-void setGlyph(QPushButton* button, Glyph glyph);
+enum class Glyph {
+  Previous, Next, Shuffle, Dice, Back, Blackout, Pause, TakeAll, Metronome,
+  Heart, Star, Folder, CloseAll, OpenAll, Search, ArrowDown, ArrowRight,
+};
+/// Fills the height of `rect`. `filled`: Heart and Star only.
+void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor& colour, bool filled = false);
+void setGlyph(QPushButton* button, Glyph glyph, int size = 16);
 /// Name, tooltip, height and focus for a control that is not a button.
 void nameControl(QWidget* control, const QString& objectName, const QString& accessible);
 

@@ -4,6 +4,8 @@
 #include "dock/RackRowWidget.h"
 
 #include <QAbstractItemView>
+#include <QAbstractSlider>
+#include <QAbstractSpinBox>
 #include <QComboBox>
 #include <QDial>
 #include <QDragEnterEvent>
@@ -11,7 +13,9 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QProgressBar>
 #include <QSlider>
 #include <QSpinBox>
@@ -59,6 +63,14 @@ void colourBadge(QLabel* badge, std::uint32_t link) {
                                        .arg(QLatin1String(kRoles[(link - 1) % 4])));
 }
 
+core::SelectMode selectModeOf(Qt::KeyboardModifiers keys) {
+  return keys.testFlag(Qt::ShiftModifier)     ? core::SelectMode::Range
+         : keys.testFlag(Qt::ControlModifier) ? core::SelectMode::Toggle
+                                              : core::SelectMode::Replace;
+}
+
+constexpr int kDrawerWidth = 520; // a wide dock does not pull the open row's controls apart
+
 } // namespace
 
 QPushButton* RackRowWidget::actionButton(
@@ -103,11 +115,7 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
                      " QPushButton:hover, QPushButton:focus { border-color: palette(highlight); }")
           .arg(kMinTarget - 2)); // and the border
   connect(header_, &QPushButton::clicked, this, [this] {
-    const auto keys = QGuiApplication::keyboardModifiers();
-    rack_.clickHeader(id_,
-                      keys.testFlag(Qt::ShiftModifier)     ? core::SelectMode::Range
-                      : keys.testFlag(Qt::ControlModifier) ? core::SelectMode::Toggle
-                                                           : core::SelectMode::Replace);
+    rack_.clickHeader(id_, selectModeOf(QGuiApplication::keyboardModifiers()));
   });
   head->addWidget(header_, 1);
   side_ = new QLabel(this);
@@ -163,13 +171,45 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
              .lamp = button == hold_       ? Lamp::Amber
                      : button == blackout_ ? Lamp::White
                                            : Lamp::Lit});
-    transport->addWidget(button, button == next ? 14 : 10);
+    button->setMaximumWidth(button == next ? 112 : 80); // a wide dock does not make wide buttons
+    transport->addWidget(button, button == next ? 140 : 100);
   }
+  transport->addStretch(1);
   setGlyph(prev, Glyph::Previous);
   setGlyph(next, Glyph::Next);
   setGlyph(shuffle_, Glyph::Shuffle);
   setGlyph(blackout_, Glyph::Blackout);
   buildDrawer();
+  selectWhenUsed();
+}
+
+/// Whatever is used in a row selects it (docs/06 "Selection"), so that the edge is always round the row in hand.
+void RackRowWidget::selectWhenUsed() {
+  for (auto* button : findChildren<QPushButton*>()) {
+    if (button != header_) { // which has its own rules
+      connect(button, &QPushButton::pressed, this, [this] { rack_.useRow(id_); });
+    }
+  }
+  for (auto* widget : findChildren<QWidget*>()) {
+    if (qobject_cast<QAbstractSlider*>(widget) != nullptr || qobject_cast<QComboBox*>(widget) != nullptr ||
+        qobject_cast<QAbstractSpinBox*>(widget) != nullptr || qobject_cast<QLineEdit*>(widget) != nullptr) {
+      widget->installEventFilter(this);
+    }
+  }
+}
+
+bool RackRowWidget::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::MouseButtonPress) {
+    rack_.useRow(id_);
+  }
+  return Card::eventFilter(watched, event);
+}
+
+/// The row's own surface, its texts and its pictures: the same as its name.
+void RackRowWidget::mousePressEvent(QMouseEvent* event) {
+  if (event->button() == Qt::LeftButton) {
+    rack_.clickHeader(id_, selectModeOf(event->modifiers()));
+  }
 }
 
 void RackRowWidget::buildSlot(PictureSlot& slot, QWidget* parent, int width, int height, const QString& word) {
@@ -183,69 +223,35 @@ void RackRowWidget::buildSlot(PictureSlot& slot, QWidget* parent, int width, int
   box->addWidget(slot.text);
 }
 
+namespace {
+QString dropZoneLook(bool under) {
+  return QStringLiteral("QPushButton { margin: 0px; padding: 0px 8px; height: %1px; min-height: %1px; "
+                        "max-height: %1px; "
+                        "background: transparent; border: 1px dashed palette(%2); border-radius: 4px; "
+                        "color: palette(window-text); }"
+                        " QPushButton:hover, QPushButton:focus { border-color: palette(link); }")
+      .arg(kStageHeight - 2)
+      .arg(under ? QLatin1String("link") : QLatin1String("button-text"));
+}
+} // namespace
+
 void RackRowWidget::buildDrawer() {
   drawer_ = new QWidget(this);
   auto* drawer = new QVBoxLayout(drawer_);
   drawer->setContentsMargins(0, 4, 0, 0);
   drawer->setSpacing(4);
 
-  // What a take needs is beside the picture of what it will show.
-  auto* cueLine = line(drawer, 6);
-  buildSlot(upNext_, drawer_, kCueWidth, kCueHeight, rack_.t("CuePreview.off"));
-  upNext_.box->setObjectName(prefix_ + QStringLiteral("cuepicture"));
-  upNext_.box->setAccessibleName(rack_.t("CuePreview"));
-  cueLine->addWidget(upNext_.box, 0, Qt::AlignTop);
-  auto* beside = new QVBoxLayout;
-  beside->setSpacing(3);
-  cueLine->addLayout(beside, 1);
-
-  auto* takes = line(beside);
-  take_ = actionButton(drawer_, "Take", rack_.t("Take"), core::RackAction::Take, false);
-  cut_ = actionButton(drawer_, "Cut", rack_.t("Cut"), core::RackAction::Cut, false);
-  setLook(take_, {.height = kStageHeight});
-  setLook(cut_, {.height = kStageHeight});
-  takes->addWidget(take_, 18); // the one to hit
-  takes->addWidget(cut_, 10);
-
-  auto* others = line(beside);
-  auto* back = actionButton(drawer_, "Back", {}, core::RackAction::Back, false);
-  auto* random = actionButton(drawer_, "Random", {}, core::RackAction::Random, false);
-  setGlyph(back, Glyph::Back);
-  setGlyph(random, Glyph::Dice);
-  heart_ = makeButton(
-      drawer_, prefix_ + QStringLiteral("favourite"), QStringLiteral("\u2661"), rack_.t("Favourite"), true);
-  heart_->setToolTip(rack_.t("Favourite.Help"));
-  connect(heart_, &QPushButton::clicked, this, [this] {
-    heart_->setChecked(!heart_->isChecked()); // the lamp shows what is stored
-    rack_.send(core::RackAction::Favourite,
-               core::TargetStrip{id_},
-               {.number = favourite_ ? 0.0 : 1.0},
-               rack_.t("Favourite"));
-  });
-  for (auto* button : {back, random, heart_}) {
-    setLook(button, {.height = kStageHeight});
-    others->addWidget(button);
-  }
-
-  auto* choices = line(beside);
-  sideCombo_ = new QComboBox(drawer_);
-  nameControl(sideCombo_, prefix_ + QStringLiteral("side"), rack_.t("Side"));
-  sideCombo_->addItem(rack_.t("Side.none"), QStringLiteral("none"));
-  sideCombo_->addItem(QStringLiteral("A"), QStringLiteral("a"));
-  sideCombo_->addItem(QStringLiteral("B"), QStringLiteral("b"));
-  connect(sideCombo_, &QComboBox::activated, this, [this] {
-    rack_.send(core::RackAction::Group,
-               core::TargetStrip{id_},
-               {.text = sideCombo_->currentData().toString().toStdString()},
-               rack_.t("Side"));
-  });
-  choices->addWidget(sideCombo_, 1);
-  cuePreview_ = makeButton(
-      drawer_, prefix_ + QStringLiteral("cuepreview"), rack_.t("CuePreview.short"), rack_.t("CuePreview"), true);
-  cuePreview_->setToolTip(rack_.t("CuePreview.Help"));
-  setLook(cuePreview_, {.height = kMinTarget + 2});
-  connect(cuePreview_, &QPushButton::clicked, this, [this] { rack_.toggleCuePreview(id_); });
-  choices->addWidget(cuePreview_);
+  dropZone_ = new ElidedButton(drawer_);
+  dropZone_->setObjectName(prefix_ + QStringLiteral("dropzone"));
+  dropZone_->setText(rack_.t("DropZone"));
+  dropZone_->setAccessibleName(rack_.t("DropZone"));
+  dropZone_->setToolTip(rack_.t("DropZone.Help"));
+  dropZone_->setAutoDefault(false);
+  dropZone_->setFocusPolicy(Qt::TabFocus);
+  dropZone_->setStyleSheet(dropZoneLook(false));
+  connect(dropZone_, &QPushButton::clicked, this, [this] { rack_.host().focusLibrary(); }); // this row is selected
+  drawer->addWidget(dropZone_);
+  buildCuePanel(drawer);
 
   auto* fadeLine = line(drawer);
   auto* fade = new QSlider(Qt::Horizontal, drawer_);
@@ -258,6 +264,31 @@ void RackRowWidget::buildDrawer() {
   fadeLine->addWidget(caption(fadeText, drawer_));
   fadeLine->addWidget(fade, 1);
   fadeLine->addWidget(fadeValue_);
+  sideCombo_ = new QComboBox(drawer_);
+  nameControl(sideCombo_, prefix_ + QStringLiteral("side"), rack_.t("Side"));
+  sideCombo_->addItem(rack_.t("Side.none"), QStringLiteral("none"));
+  sideCombo_->addItem(QStringLiteral("A"), QStringLiteral("a"));
+  sideCombo_->addItem(QStringLiteral("B"), QStringLiteral("b"));
+  connect(sideCombo_, &QComboBox::activated, this, [this] {
+    rack_.send(core::RackAction::Group,
+               core::TargetStrip{id_},
+               {.text = sideCombo_->currentData().toString().toStdString()},
+               rack_.t("Side"));
+  });
+  fadeLine->addWidget(sideCombo_);
+  heart_ = makeButton(
+      drawer_, prefix_ + QStringLiteral("favourite"), QStringLiteral("\u2661"), rack_.t("Favourite"), true);
+  heart_->setToolTip(rack_.t("Favourite.Help"));
+  connect(heart_, &QPushButton::clicked, this, [this] {
+    heart_->setChecked(!heart_->isChecked()); // the lamp shows what is stored
+    rack_.send(core::RackAction::Favourite,
+               core::TargetStrip{id_},
+               {.number = favourite_ ? 0.0 : 1.0},
+               rack_.t("Favourite"));
+  });
+  setLook(heart_, {.height = kMinTarget + 2, .width = 34});
+  heart_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  fadeLine->addWidget(heart_);
 
   auto* macros = line(drawer, 2);
   const core::Settings defaults = core::defaultSettings();
@@ -409,7 +440,62 @@ void RackRowWidget::buildDrawer() {
   follows->addWidget(followOffset_);
 
   drawer_->hide();
-  static_cast<QVBoxLayout*>(layout())->addWidget(drawer_);
+  drawer_->setMaximumWidth(kDrawerWidth);
+  auto* place = line(static_cast<QVBoxLayout*>(layout()), 0);
+  place->addWidget(drawer_, 1000);
+  place->addStretch(1);
+}
+
+/// What a cue that waits is for: see it, then take it, cut to it or drop it.
+void RackRowWidget::buildCuePanel(QVBoxLayout* into) {
+  cuePanel_ = new QWidget(drawer_);
+  into->addWidget(cuePanel_);
+  cuePanel_->hide();
+  auto* cueLine = new QHBoxLayout(cuePanel_);
+  cueLine->setContentsMargins(0, 0, 0, 0);
+  cueLine->setSpacing(6);
+  buildSlot(upNext_, cuePanel_, kCueWidth, kCueHeight, rack_.t("CuePreview.off"));
+  upNext_.box->setObjectName(prefix_ + QStringLiteral("cuepicture"));
+  upNext_.box->setAccessibleName(rack_.t("CuePreview"));
+  cueLine->addWidget(upNext_.box, 0, Qt::AlignTop);
+  auto* beside = new QVBoxLayout;
+  beside->setSpacing(3);
+  cueLine->addLayout(beside, 1);
+
+  auto* takes = line(beside);
+  take_ = actionButton(cuePanel_, "Take", rack_.t("Take"), core::RackAction::Take, false);
+  cut_ = actionButton(cuePanel_, "Cut", rack_.t("Cut"), core::RackAction::Cut, false);
+  cut_->setToolTip(rack_.t("Cut.Help"));
+  setLook(take_, {.height = kStageHeight});
+  setLook(cut_, {.height = kStageHeight});
+  take_->setMaximumWidth(160);
+  cut_->setMaximumWidth(96);
+  takes->addWidget(take_, 180); // the one to hit
+  takes->addWidget(cut_, 100);
+  takes->addStretch(1);
+
+  auto* others = line(beside);
+  auto* back = actionButton(cuePanel_, "Back", {}, core::RackAction::Back, false);
+  auto* random = actionButton(cuePanel_, "Random", {}, core::RackAction::Random, false);
+  setGlyph(back, Glyph::Back);
+  setGlyph(random, Glyph::Dice);
+  auto* choices = line(beside);
+  cuePreview_ = makeButton(
+      cuePanel_, prefix_ + QStringLiteral("cuepreview"), rack_.t("CuePreview.short"), rack_.t("CuePreview"), true);
+  cuePreview_->setToolTip(rack_.t("CuePreview.Help"));
+  connect(cuePreview_, &QPushButton::clicked, this, [this] { rack_.toggleCuePreview(id_); });
+  auto* cancel = actionButton(cuePanel_, "Cancel", rack_.t("Cancel"), core::RackAction::Cancel, false);
+  cancel->setToolTip(rack_.t("Cancel.Help"));
+  for (auto* button : {back, random, cuePreview_, cancel}) {
+    setLook(button, {.height = button == back || button == random ? kStageHeight : kMinTarget + 2});
+    button->setMaximumWidth(128);
+  }
+  others->addWidget(back);
+  others->addWidget(random);
+  others->addStretch(1);
+  choices->addWidget(cuePreview_);
+  choices->addWidget(cancel);
+  choices->addStretch(1);
 }
 
 void RackRowWidget::showCue(const core::RackRow& row, std::int64_t nowNs) {
@@ -467,6 +553,11 @@ void RackRowWidget::showCue(const core::RackRow& row, std::int64_t nowNs) {
 }
 
 void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapshot& snapshot) {
+  // Out first, then in: with both there for a moment the row is laid out too tall and jumps.
+  QWidget* const out = row.cueWaits ? static_cast<QWidget*>(dropZone_) : cuePanel_;
+  QWidget* const in = row.cueWaits ? cuePanel_ : static_cast<QWidget*>(dropZone_);
+  out->hide();
+  in->show();
   cuePreview_->setChecked(!row.cuePreviewOff);
   setup_->setChecked(rack_.setupOpen());
   setupBox_->setVisible(rack_.setupOpen());
@@ -626,18 +717,18 @@ void RackRowWidget::present(const core::RackRow& row,
   live_.box->setVisible(row.thumbnail);
   level_->setVisible(row.thumbnail);
   cue_->setVisible(!compact || row.open || row.cueLabel != core::CueLabel::Empty);
-  drawer_->setVisible(row.open);
   if (row.open) {
     showDrawer(row, snapshot);
   } else {
     audioReadNs_ = 0;
   }
+  drawer_->setVisible(row.open); // after what is in it, so that it opens at its own height
 
   // Selection is the theme's highlight; a source that cannot show its picture is amber (docs/06 "Edge cases").
   setFace(row.open ? Fill::Open : Fill::Closed,
-          row.failed     ? Edge::Failed
-          : row.selected ? Edge::Selected
-                         : Edge::None);
+          dropping_ || (row.selected && !row.failed) ? Edge::Selected
+          : row.failed                               ? Edge::Failed
+                                                     : Edge::None);
   setEnabled(!row.removed); // a ghost: nothing on it can be used
 }
 
@@ -697,13 +788,24 @@ void RackRowWidget::dropPictures() {
   dropSlot(upNext_);
 }
 
+void RackRowWidget::setDropping(bool on) {
+  dropping_ = on; // the edge follows on the next tick
+  dropZone_->setStyleSheet(dropZoneLook(on));
+}
+
 void RackRowWidget::dragEnterEvent(QDragEnterEvent* event) {
   if (event->mimeData()->hasFormat(QString::fromLatin1(kPresetMimeType))) {
     event->acceptProposedAction();
+    setDropping(true);
   }
 }
 
+void RackRowWidget::dragLeaveEvent(QDragLeaveEvent*) {
+  setDropping(false);
+}
+
 void RackRowWidget::dropEvent(QDropEvent* event) {
+  setDropping(false);
   const QByteArray preset = event->mimeData()->data(QString::fromLatin1(kPresetMimeType));
   if (!preset.isEmpty() && rack_.cueOnStrip(id_, preset.toStdString())) {
     event->acceptProposedAction();

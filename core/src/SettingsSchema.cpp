@@ -106,6 +106,7 @@ const std::vector<Spec>& specs() {
     s.push_back(choice("look_mirror", {"off", "left_right", "top_bottom", "quad"}, "off"));
     s.push_back(integer("look_kaleido", 0, 0, 12, 3));
     s.push_back(real("fade", 1.0, 0.0, 1.0));
+    s.push_back(choice("fade_mode", {"alpha", "black"}, "alpha")); // D44: what is below shows through, or not
 
     // Texture input
     s.push_back(text("texture_source_uuid", 256));

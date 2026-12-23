@@ -444,14 +444,81 @@ TEST_CASE("view filter and program first", "[rack]") {
   CHECK(rack.selection() == Ids{"pvw", "pgm", "projector"});
 }
 
+TEST_CASE("only a cue that somebody made and that waits opens the cue's controls, and they stay until it is gone",
+          "[rack]") {
+  RackList rack;
+  auto live = strips(1);
+  StripSnapshot& s = live[0].snapshot;
+  std::int64_t now = 0;
+  const auto waits = [&](std::int64_t laterMs) {
+    now += laterMs * 1'000'000;
+    rack.update(live, now);
+    return rack.view(now).rows.at(0).cueWaits;
+  };
+  CHECK_FALSE(waits(1000));
+
+  // Next: cued, and armed a moment later. Nothing may flash, however long the bar is.
+  s.cueState = CueStateKind::Preparing;
+  s.cueByHand = true;
+  CHECK_FALSE(waits(33));
+  CHECK_FALSE(waits(33));
+  s.armed = true;
+  CHECK_FALSE(waits(33));
+  s.cueState = CueStateKind::Armed;
+  CHECK_FALSE(waits(2000));
+  s = StripSnapshot{};
+  CHECK_FALSE(waits(33));
+
+  // Auto's own cue, and a follower's copy, which waits for bars without being armed.
+  s.cueState = CueStateKind::Ready;
+  CHECK_FALSE(waits(33));
+  CHECK_FALSE(waits(5000));
+  s = StripSnapshot{};
+  waits(33);
+
+  // From the library: it waits, is taken, and is shown until the take has happened.
+  s.cueState = CueStateKind::Preparing;
+  s.cueByHand = true;
+  CHECK_FALSE(waits(33));
+  CHECK(waits(200));
+  s.cueState = CueStateKind::Ready;
+  CHECK(waits(33));
+  s.armed = true;
+  CHECK(waits(2000));
+  s = StripSnapshot{};
+  CHECK_FALSE(waits(33));
+
+  // One that failed cannot be taken; nor can one of a source without a picture.
+  s.cueState = CueStateKind::Ready;
+  s.cueByHand = true;
+  waits(33);
+  CHECK(waits(200));
+  live[0].failed = true;
+  CHECK_FALSE(waits(33));
+  live[0].failed = false;
+  waits(33);
+  CHECK(waits(200));
+  s.cueState = CueStateKind::Failed;
+  CHECK_FALSE(waits(33));
+
+  // The settling starts again with each cue, and another collection forgets everything.
+  s.cueState = CueStateKind::Ready;
+  waits(33);
+  CHECK(waits(200));
+  rack.reset();
+  CHECK_FALSE(waits(33));
+}
+
 TEST_CASE("scale: thumbnails, minimal rows from nine strips, one open row and the columns",
           "[rack]") {
   RackList rack;
   auto live = strips(8);
   for (auto& s : live) {
     s.snapshot.cueState = CueStateKind::Ready;
+    s.snapshot.cueByHand = true;
   }
   rack.update(live, 0);
+  rack.update(live, RackList::kCueSettleNs);
   RackView view = rack.view(0);
   CHECK_FALSE(view.compact);
   CHECK(view.thumbnails == 8);
@@ -472,9 +539,9 @@ TEST_CASE("scale: thumbnails, minimal rows from nine strips, one open row and th
   CHECK(rack.view(0).rows[1].cuePreviewOff);
   rack.setCuePreview("s2", true);
   CHECK(rack.view(0).rows[1].cuePreview);
-  live[1].snapshot.cueState = CueStateKind::Empty; // between two cues the picture stays: it is not made again
-  rack.update(live, 0);
-  CHECK(rack.view(0).rows[1].cuePreview);
+  live[1].snapshot.cueState = CueStateKind::Empty; // nothing to show
+  rack.update(live, RackList::kCueSettleNs);
+  CHECK_FALSE(rack.view(0).rows[1].cuePreview);
 
   rack.update(strips(9), 0);
   view = rack.view(0);

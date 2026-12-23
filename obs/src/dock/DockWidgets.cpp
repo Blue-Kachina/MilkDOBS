@@ -20,14 +20,14 @@
 
 namespace milkdobs::obs {
 
-namespace {
-constexpr int kEchoMs = 600; // how long a moved control ignores the source's older value
-constexpr const char* kInkWhenOn = "milkdobsInkWhenOn";
-
 QColor mix(const QColor& a, const QColor& b, double share) {
   const auto part = [share](int x, int y) { return static_cast<int>(std::lround(x + (y - x) * share)); };
   return {part(a.red(), b.red()), part(a.green(), b.green()), part(a.blue(), b.blue())};
 }
+
+namespace {
+constexpr int kEchoMs = 600; // how long a moved control ignores the source's older value
+constexpr const char* kInkWhenOn = "milkdobsInkWhenOn";
 
 class GlyphEngine final : public QIconEngine {
 public:
@@ -48,65 +48,134 @@ public:
     } else if (state == QIcon::On && button_ != nullptr && button_->property(kInkWhenOn).toBool()) {
       colour = QColor(QLatin1String(kInk));
     }
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing);
-    painter->translate(rect.topLeft());
-    painter->scale(rect.height() / 16.0, rect.height() / 16.0); // a wider icon has its gap to the text on the right
-    painter->setPen(QPen(colour, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    QPainterPath path;
-    switch (glyph_) {
-      case Glyph::Previous:
-      case Glyph::Next:
-        if (glyph_ == Glyph::Previous) {
-          painter->translate(16, 0);
-          painter->scale(-1, 1);
-        }
-        painter->setBrush(colour);
-        painter->drawPolygon(QPolygonF({{3.5, 3.5}, {3.5, 12.5}, {10.0, 8.0}}));
-        painter->drawLine(QPointF(13, 3.5), QPointF(13, 12.5));
-        break;
-      case Glyph::Shuffle:
-        for (const auto& [from, to] : {std::pair{4.0, 12.0}, {12.0, 4.0}}) {
-          path.moveTo(1.5, from);
-          path.lineTo(4.5, from);
-          path.lineTo(9.5, to);
-          path.lineTo(14, to);
-          path.moveTo(12, to - 2);
-          path.lineTo(14.2, to);
-          path.lineTo(12, to + 2);
-        }
-        painter->drawPath(path);
-        break;
-      case Glyph::Dice:
-        painter->drawRoundedRect(QRectF(2, 2, 12, 12), 2, 2);
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(colour);
-        for (const double at : {5.2, 8.0, 10.8}) {
-          painter->drawEllipse(QPointF(at, at), 1.2, 1.2);
-        }
-        break;
-      case Glyph::Back:
-        path.moveTo(5, 2.5);
-        path.lineTo(2, 5.5);
-        path.lineTo(5, 8.5);
-        path.moveTo(2, 5.5);
-        path.lineTo(10, 5.5);
-        path.arcTo(QRectF(6.5, 5.5, 7, 7), 90, -180);
-        path.lineTo(6, 12.5);
-        painter->drawPath(path);
-        break;
-      case Glyph::Blackout:
-        painter->drawEllipse(QRectF(2, 2, 12, 12));
-        painter->drawLine(QPointF(3.8, 3.8), QPointF(12.2, 12.2));
-        break;
-    }
-    painter->restore();
+    drawGlyph(painter, glyph_, rect, colour, state == QIcon::On);
   }
 
 private:
   QPointer<QPushButton> button_;
   Glyph glyph_;
 };
+}
+
+void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor& colour, bool filled) {
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing);
+  painter->translate(rect.topLeft());
+  painter->scale(rect.height() / 16.0, rect.height() / 16.0); // a wider icon has its gap to the text on the right
+  painter->setPen(QPen(colour, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  QPainterPath path;
+  switch (glyph) {
+    case Glyph::Previous:
+    case Glyph::Next:
+      if (glyph == Glyph::Previous) {
+        painter->translate(16, 0);
+        painter->scale(-1, 1);
+      }
+      painter->setBrush(colour);
+      painter->drawPolygon(QPolygonF({{3.5, 3.5}, {3.5, 12.5}, {10.0, 8.0}}));
+      painter->drawLine(QPointF(13, 3.5), QPointF(13, 12.5));
+      break;
+    case Glyph::Shuffle:
+      for (const auto& [from, to] : {std::pair{4.0, 12.0}, {12.0, 4.0}}) {
+        path.moveTo(1.5, from);
+        path.lineTo(4.5, from);
+        path.lineTo(9.5, to);
+        path.lineTo(14, to);
+        path.moveTo(12, to - 2);
+        path.lineTo(14.2, to);
+        path.lineTo(12, to + 2);
+      }
+      painter->drawPath(path);
+      break;
+    case Glyph::Dice:
+      painter->drawRoundedRect(QRectF(2, 2, 12, 12), 2, 2);
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(colour);
+      for (const double at : {5.2, 8.0, 10.8}) {
+        painter->drawEllipse(QPointF(at, at), 1.2, 1.2);
+      }
+      break;
+    case Glyph::Back:
+      path.moveTo(5, 2.5);
+      path.lineTo(2, 5.5);
+      path.lineTo(5, 8.5);
+      path.moveTo(2, 5.5);
+      path.lineTo(10, 5.5);
+      path.arcTo(QRectF(6.5, 5.5, 7, 7), 90, -180);
+      path.lineTo(6, 12.5);
+      painter->drawPath(path);
+      break;
+    case Glyph::Blackout:
+      painter->drawEllipse(QRectF(2, 2, 12, 12));
+      painter->drawLine(QPointF(3.8, 3.8), QPointF(12.2, 12.2));
+      break;
+    case Glyph::Pause:
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(colour);
+      painter->drawRoundedRect(QRectF(3.5, 3, 3.2, 10), 0.8, 0.8);
+      painter->drawRoundedRect(QRectF(9.3, 3, 3.2, 10), 0.8, 0.8);
+      break;
+    case Glyph::TakeAll: // several, on one line
+      painter->setPen(QPen(colour, 1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter->setBrush(colour);
+      for (const double top : {2.0, 9.0}) {
+        painter->drawPolygon(QPolygonF({{3.5, top}, {3.5, top + 5}, {9.0, top + 2.5}}));
+      }
+      painter->setPen(QPen(colour, 1.6, Qt::SolidLine, Qt::RoundCap));
+      painter->drawLine(QPointF(12.5, 2), QPointF(12.5, 14));
+      break;
+    case Glyph::Metronome:
+      painter->drawPolygon(QPolygonF({{6.0, 2.0}, {10.0, 2.0}, {13.0, 14.0}, {3.0, 14.0}}));
+      painter->drawLine(QPointF(8, 11), QPointF(12.8, 4));
+      break;
+    case Glyph::Heart:
+      path.moveTo(8, 13.4);
+      path.cubicTo(3.2, 10, 1.8, 7.8, 1.8, 5.7);
+      path.cubicTo(1.8, 3.9, 3.2, 2.6, 4.9, 2.6);
+      path.cubicTo(6.2, 2.6, 7.4, 3.4, 8, 4.6);
+      path.cubicTo(8.6, 3.4, 9.8, 2.6, 11.1, 2.6);
+      path.cubicTo(12.8, 2.6, 14.2, 3.9, 14.2, 5.7);
+      path.cubicTo(14.2, 7.8, 12.8, 10, 8, 13.4);
+      painter->setBrush(filled ? QBrush(colour) : QBrush(Qt::NoBrush));
+      painter->drawPath(path);
+      break;
+    case Glyph::Star:
+      painter->setBrush(filled ? QBrush(colour) : QBrush(Qt::NoBrush));
+      painter->setPen(QPen(colour, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter->drawPolygon(QPolygonF({{8, 1.8}, {9.9, 5.8}, {14.3, 6.3}, {11, 9.3}, {11.9, 13.6}, {8, 11.4}, {4.1, 13.6},
+                                      {5, 9.3}, {1.7, 6.3}, {6.1, 5.8}}));
+      break;
+    case Glyph::Folder:
+      painter->setPen(QPen(colour, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter->drawPolygon(QPolygonF({{1.8, 3}, {6, 3}, {7.6, 4.8}, {14.2, 4.8}, {14.2, 13}, {1.8, 13}}));
+      break;
+    case Glyph::CloseAll: // two arrows that meet, or part
+    case Glyph::OpenAll:
+      for (const auto& [from, to] : glyph == Glyph::CloseAll ? std::array{std::pair{2.6, 6.2}, std::pair{13.4, 9.8}}
+                                                             : std::array{std::pair{6.2, 2.6}, std::pair{9.8, 13.4}}) {
+        path.moveTo(4, from);
+        path.lineTo(8, to);
+        path.lineTo(12, from);
+      }
+      painter->drawPath(path);
+      break;
+    case Glyph::Search:
+      painter->drawEllipse(QRectF(2.2, 2.2, 9.2, 9.2));
+      painter->drawLine(QPointF(10.4, 10.4), QPointF(14, 14));
+      break;
+    case Glyph::ArrowDown:
+    case Glyph::ArrowRight:
+      if (glyph == Glyph::ArrowRight) {
+        painter->translate(0, 16);
+        painter->rotate(-90);
+      }
+      path.moveTo(4, 6);
+      path.lineTo(8, 10);
+      path.lineTo(12, 6);
+      painter->drawPath(path);
+      break;
+  }
+  painter->restore();
 }
 
 QString qs(std::string_view text) {
@@ -302,6 +371,9 @@ void setLook(QPushButton* button, const ButtonLook& look) {
                                  "min-height: %1px; max-height: %1px; border-width: %2px; border-style: solid; }")
                       .arg(inside)
                       .arg(border);
+  if (look.width > 0) {
+    sheet += QStringLiteral(" QPushButton { min-width: %1px; max-width: %1px; }").arg(look.width - 2 * border - 8);
+  }
   if (look.some) {
     sheet += QStringLiteral(" QPushButton { border-color: %1; }").arg(lamp);
   }
@@ -316,11 +388,17 @@ void setLook(QPushButton* button, const ButtonLook& look) {
                             " QPushButton:checked { background-color: palette(highlight); border-color: "
                             "palette(highlight); color: palette(highlighted-text); }");
   }
+  if (look.plain) {
+    sheet += QStringLiteral(" QPushButton:checked { background-color: %1; border-color: %1; }")
+                 .arg(look.flat ? QStringLiteral("transparent") : QStringLiteral("palette(button)"));
+  }
   if (look.primary) {
     sheet += QStringLiteral(" QPushButton { background-color: palette(highlight); border-color: palette(highlight); "
                             "color: palette(highlighted-text); font-weight: bold; }"
                             " QPushButton:hover { border-color: palette(link); }"
-                            " QPushButton:pressed { background-color: palette(dark); }");
+                            " QPushButton:pressed { background-color: palette(dark); }"
+                            " QPushButton:disabled { background-color: transparent; border-color: palette(button); "
+                            "color: palette(light); }");
   }
   if (look.armed) {
     sheet += QStringLiteral(" QPushButton { background-color: %1; border-color: %1; color: %2; }")
@@ -338,9 +416,9 @@ void setLook(QPushButton* button, const ButtonLook& look) {
   }
 }
 
-void setGlyph(QPushButton* button, Glyph glyph) {
+void setGlyph(QPushButton* button, Glyph glyph, int size) {
   button->setIcon(QIcon(new GlyphEngine(button, glyph)));
-  button->setIconSize({button->text().isEmpty() ? 16 : 21, 16});
+  button->setIconSize({button->text().isEmpty() ? size : size + 5, size});
 }
 
 void nameControl(QWidget* control, const QString& objectName, const QString& accessible) {

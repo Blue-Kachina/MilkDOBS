@@ -181,6 +181,7 @@ private:
     std::int64_t requestedNs = 0;
     std::uint32_t elapsedMs = 0;
     bool fromAuto = false;
+    bool byHand = false; ///< For the dock only; a follower's copy is neither this nor fromAuto.
   };
   struct Arm {
     bool active = false;

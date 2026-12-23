@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <map>
 #include <random>
 #include <string>
 #include <thread>
@@ -12,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "dock/LibraryDock.Store.h"
+#include "milkdobs/core/RackModel.h"
 
 using namespace milkdobs;
 namespace fs = std::filesystem;
@@ -37,6 +40,11 @@ struct TempDir {
     std::ofstream(path / relative) << "[preset00]\n";
   }
 };
+
+/// However the compiler reads this file, the same as the name the file was made with.
+std::string utf8(const char8_t* text) {
+  return reinterpret_cast<const char*>(text);
+}
 
 std::vector<std::string> names(const core::LibraryModel& model, const core::LibraryQuery& query) {
   std::vector<std::string> out;
@@ -71,7 +79,10 @@ TEST_CASE("The library scan gives absolute ids and folders relative to the root"
   core::LibraryQuery query;
   query.text = "fractal";
   CHECK(names(model, query) == std::vector<std::string>{"Lotus", "Sea"});
-  query.text = "mdo-library"; // the root is not part of the folder
+  // The root's own name counts only as one of the two nearest folders (then it is a tag); nothing above that does.
+  query.text = dir.path.filename().string();
+  CHECK(names(model, query) == std::vector<std::string>{utf8(u8"Glühen"), "Lotus", "Sea", "Top.MILK"});
+  query.text = dir.path.parent_path().parent_path().filename().string();
   CHECK(names(model, query).empty());
 
   const auto originals = obs::scanPresetFolders({}, dir.utf8() + "/Fractal");
@@ -209,4 +220,63 @@ TEST_CASE("Workers, scans and the list use the store at the same time", "[librar
   core::LibraryQuery rated;
   rated.tab = core::LibraryTab::Rated;
   CHECK(changes.model->query(rated).size() == 200);
+}
+
+TEST_CASE("A source that points at an inner folder still gives its presets their folder names", "[library]") {
+  TempDir dir;
+  dir.file("Particles/Blobby/a.milk");
+  dir.file("Particles/Blobby/Deep/b.milk");
+  // The same preset is in the same folders whichever source it was found through.
+  for (const std::string& root : {dir.utf8(), dir.utf8() + "/Particles", dir.utf8() + "/Particles/Blobby"}) {
+    std::map<std::string, std::string> nearest;
+    for (const auto& preset : obs::scanPresetFolders({root}, "")) {
+      nearest[core::presetTitle(preset.id)] = preset.nearest.value_or("");
+    }
+    CHECK(nearest == std::map<std::string, std::string>{{"a", "Particles/Blobby"}, {"b", "Blobby/Deep"}});
+  }
+  const auto originals = obs::scanPresetFolders({}, dir.utf8() + "/Particles/Blobby");
+  REQUIRE(originals.size() == 2);
+  for (const auto& preset : originals) { // not where the module happens to be
+    CHECK(preset.nearest->starts_with("MilkDOBS Originals"));
+  }
+}
+
+TEST_CASE("The library view is kept on disk, and a newer file is left alone", "[library]") {
+  TempDir dir;
+  dir.file("presets/Blobby/a.milk");
+  const std::string ratings = dir.utf8() + "/config/preset-metadata.txt";
+  const std::string file = dir.utf8() + "/config/library-view.txt";
+  core::LibraryView view;
+  view.group = core::LibraryGroup::Author;
+  view.foldersOff = {"blobby"};
+  {
+    obs::LibraryStore store;
+    store.open(ratings, {}, file);
+    store.flush();
+    CHECK(store.take().view == core::LibraryView{}); // nothing there yet
+    store.setView(view);
+    store.scan({dir.utf8() + "/presets"}, "");
+    store.flush();
+    const auto changes = store.take();
+    CHECK_FALSE(changes.view); // the dock knows what it chose itself
+    REQUIRE(changes.model);
+    CHECK(changes.model->row(0).folderTags == std::vector<std::string>{"presets"});
+  }
+  CHECK_FALSE(fs::exists(dir.path / "config/preset-metadata.txt")); // choosing a view writes no ratings
+  {
+    obs::LibraryStore store;
+    store.open(ratings, {}, file);
+    store.flush();
+    CHECK(store.take().view == view);
+  }
+  const std::string newer = "milkdobs-library-view 2\nsomething\tnew\n";
+  std::ofstream(dir.path / "config/library-view.txt", std::ios::binary) << newer;
+  {
+    obs::LibraryStore store;
+    store.open(ratings, {}, file);
+    store.setView(view);
+    store.flush();
+  }
+  std::ifstream in(dir.path / "config/library-view.txt", std::ios::binary);
+  CHECK(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()) == newer);
 }

@@ -4,7 +4,8 @@
 // milkdobs_compose: draws a take (docs/04 section 4). `image` is the outgoing deck, `image_b` the incoming one.
 // Every weight comes from core::evaluateBlend(), so the curves live in one place (core/TransitionCurves.cpp).
 // Draw:  one take frame, or LIVE alone with w_from = 0 and w_live = 1. Textures are bound as sRGB: linear light.
-// Final: the last pass after the look effects. `level` scales colour, `opacity` alpha (premultiplied).
+// Final: the last pass after the look effects. `level` scales colour, `opacity` is the alpha. The colour is
+// premultiplied already: `level` has the fades in it (core::pictureLevel, core::pictureOpacity).
 
 uniform float4x4 ViewProj;
 uniform texture2d image;
@@ -63,12 +64,12 @@ float4 PSTake(VertInOut vert_in) : TARGET
 		float m = saturate((wipe * 1.15 - luma) / 0.15);
 		rgb = lerp(a, b, m);
 	}
-	return float4(saturate(rgb) * level * opacity, opacity);
+	return float4(saturate(rgb) * level, opacity);
 }
 
 float4 PSLive(VertInOut vert_in) : TARGET
 {
-	return float4(image_b.Sample(def_sampler, vert_in.uv).rgb * level * opacity, opacity);
+	return float4(image_b.Sample(def_sampler, vert_in.uv).rgb * level, opacity);
 }
 
 technique Draw

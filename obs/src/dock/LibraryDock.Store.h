@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -29,7 +30,8 @@
 namespace milkdobs::obs {
 
 /// Every .milk and .milkdawp under `roots` (a .milk with a .milkdawp beside it is left out, as in
-/// Playlist), with absolute UTF-8 ids ('/' separators) and the folder relative to its root. A root
+/// Playlist), with absolute UTF-8 ids ('/' separators), the folder relative to its root, and the names of
+/// the two nearest folders whatever the root is (for the originals: from "MilkDOBS Originals" on). A root
 /// that is missing or unreadable adds nothing. `stop` ends the scan early.
 [[nodiscard]] std::vector<core::LibraryPreset>
 scanPresetFolders(const std::vector<std::string>& roots,
@@ -48,6 +50,7 @@ struct LibraryUpdate {
 struct LibraryChanges {
   std::unique_ptr<core::LibraryModel> model; ///< A finished scan, or null. Apply before `updates`.
   std::vector<LibraryUpdate> updates;
+  std::optional<core::LibraryView> view; ///< Read from disk: once, soon after open().
   double scanMs = 0.0; ///< With a model: how long its scan took.
 };
 
@@ -63,9 +66,9 @@ public:
   /// The module's one store. It must be closed before the module unloads.
   static LibraryStore& instance();
 
-  /// Starts the loader, which reads `metadataFile` first (UTF-8 path; empty: nothing is kept on
+  /// Starts the loader, which reads `metadataFile` and `viewFile` first (UTF-8 paths; empty: nothing is kept on
   /// disk).
-  void open(const std::string& metadataFile, LogFn log = {});
+  void open(const std::string& metadataFile, LogFn log = {}, const std::string& viewFile = {});
   /// Saves and joins. Calls after this are ignored.
   void close();
 
@@ -76,6 +79,8 @@ public:
   void favourite(std::string preset, core::Toggle state);
   /// A `rate`, `tag` or `favourite` that names its preset (docs/07); anything else is ignored.
   void edit(core::Verb verb, const core::Args& args);
+  /// Keeps how the library is looked at.
+  void setView(core::LibraryView view);
   void notePlayed(std::string preset);
   void notePrepared(std::string preset, float ms);
   [[nodiscard]] core::PresetInfo infoOf(const std::string& preset) const;
@@ -96,7 +101,12 @@ private:
   void post(std::function<void()> job);
   void run();
   void load();
+  void loadView();
   void save();
+  void saveMetadata();
+  void saveView();
+  /// Writes beside the file first, then takes its place. False, and a line in the log, when that failed.
+  bool replaceFile(const std::filesystem::path& file, const std::string& text, const char* what);
   void publishLocked(LibraryUpdate update);
   void editMetadata(const std::string& preset, const std::function<void(core::PresetInfo&)>& edit);
 
@@ -118,6 +128,10 @@ private:
   LogFn log_;
   bool dirty_ = false;
   bool keepFile_ = false; ///< The file is there but could not be read: never write over it.
+  std::filesystem::path viewFile_;
+  core::LibraryView view_;
+  bool viewDirty_ = false;
+  bool keepViewFile_ = false; ///< The same for the view, or it is of a newer version.
   std::vector<std::string> recent_; // newest first
   std::map<std::string, float> prepareMs_;
 };

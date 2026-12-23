@@ -65,7 +65,7 @@
 | T31 | Tally with Studio mode on and off, projectors, nested scenes, a group, and a source hidden in Program | PGM = `obs_source_active`, PVW = showing but not active; correct within 1 UI tick. |
 | T32 | TAKE ALL with 4 strips, one of them not READY | The 3 READY strips fire on the same Vb (trace). The fourth slips, or all slip together if "slip together" is set. |
 | T33 | Links and Follow | Linked strips fire together. A follower copies presets with the configured bar offset. |
-| T34 | A/B crossfader sweep | Run it with different Fades, for example 100% and 80%. Each strip's level is its Fade × the equal-power gain. The stored `fade` values are the same before, during and after the sweep. A strip on neither side doesn't change. |
+| T34 | A/B crossfader sweep | Run it with different Fades, for example 100% and 80%. Each strip's level is its Fade × the equal-power gain. The stored `fade` values are the same before, during and after the sweep. A strip on neither side doesn't change. Two full-canvas strips on top of each other: at each end the program shows only that side, whichever is on top (`m6-stacked.txt`, D44). |
 | T35 | Thumbnail cost: 8 strips with thumbnails at 15 fps | The dock adds ≤ 5 % GPU and no MilkDOBS repeats compared with the dock closed. |
 | T36 | Keyboard-only run and a screen reader pass (Narrator) | Every action reachable. Tally and state announced in text. |
 | T37 | Master reach: a master Next, HOLD and BLACKOUT with 4 strips, 2 of them on Program, at each reach setting | "All" reaches 4 and "On air" reaches 2. Hotkey, websocket and OSC `master` commands reach the same strips as the dock. PANIC reaches 4 either way. |

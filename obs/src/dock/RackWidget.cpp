@@ -12,6 +12,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QScreen>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
@@ -28,7 +29,18 @@ namespace {
 
 constexpr int kRefreshMs = 33;
 constexpr std::int64_t kMessageNs = 6'000'000'000; // then the footer says what the master reaches
-constexpr int kMinRackWidth = 340; // the master section's controls, side by side
+constexpr int kMinRackWidth = 380; // one column of rows, and the bar's controls side by side
+constexpr int kGroupWidth = 400;   // the master's groups grow no wider than this
+constexpr int kGroupGap = 20;
+constexpr int kIconWidth = 38; // seven of them and PANIC fit in kMinRackWidth
+constexpr int kIconSize = 20;
+constexpr core::Quantize kQuantize[] = {core::Quantize::Now,
+                                        core::Quantize::Beat,
+                                        core::Quantize::Bar,
+                                        core::Quantize::Bars2,
+                                        core::Quantize::Bars4,
+                                        core::Quantize::Bars8,
+                                        core::Quantize::Drop};
 constexpr int kThumbnailChoices[] = {5, 10, 15, 20, 30};
 
 const char* actionKey(core::RackAction action) {
@@ -58,6 +70,23 @@ const char* actionKey(core::RackAction action) {
     default:
       return "Shuffle";
   }
+}
+
+QHBoxLayout* groupLine(QWidget* group) {
+  auto* layout = new QHBoxLayout(group);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(4);
+  return layout;
+}
+
+/// The buttons of one choice, in a groove.
+QHBoxLayout* groove(QHBoxLayout* in, int spacing = 0) {
+  auto* box = new Card(in->parentWidget(), Card::Fill::Groove);
+  auto* layout = new QHBoxLayout(box);
+  layout->setContentsMargins(2, 2, 2, 2);
+  layout->setSpacing(spacing);
+  in->addWidget(box, 0, Qt::AlignVCenter);
+  return layout;
 }
 
 } // namespace
@@ -183,7 +212,7 @@ RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_
   auto* all = new QVBoxLayout(this);
   all->setContentsMargins(4, 4, 4, 4);
   all->setSpacing(4);
-  buildMaster(all);
+  buildHeader(all);
 
   scroll_ = new PassingScrollArea(this);
   rowsBox_ = new QWidget(scroll_);
@@ -199,19 +228,8 @@ RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_
   scroll_->setWidget(rowsBox_);
   all->addWidget(scroll_, 1);
 
-  auto* foot = new QHBoxLayout;
-  message_ = new ElidedLabel(this);
-  message_->setAccessibleName(t("Message"));
-  auto* panic = makeButton(this, QStringLiteral("master.panic"), t("Panic"), t("Panic"));
-  panic->setToolTip(t("PanicHelp"));
-  panic->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-  panic->setMinimumWidth(96);
-  setLook(panic, {.height = kStageHeight, .danger = true});
-  connect(
-      panic, &QPushButton::clicked, this, [this] { send(core::RackAction::Panic, core::TargetAll{}, {}, t("Panic")); });
-  foot->addWidget(message_, 1);
-  foot->addWidget(panic);
-  all->addLayout(foot);
+  buildBar(all);
+  arrange();
 
   timer_.setInterval(kRefreshMs);
   connect(&timer_, &QTimer::timeout, this, [this] {
@@ -230,41 +248,172 @@ QString RackWidget::t(const char* key) const {
   return host_.text((std::string("MilkDOBS.Dock.") + key).c_str());
 }
 
-void RackWidget::buildMaster(QVBoxLayout* into) {
-  const core::Target master = core::TargetMaster{};
+QPushButton* RackWidget::masterButton(QBoxLayout* to,
+                                      const char* name,
+                                      const QString& text,
+                                      const QString& label,
+                                      core::RackAction action,
+                                      bool lights) {
+  auto* b = makeButton(this, QStringLiteral("master.") + QString::fromUtf8(name), text, label, lights);
+  connect(b, &QPushButton::clicked, this, [this, b, action, label, lights] {
+    if (lights) {
+      b->setChecked(!b->isChecked());
+    }
+    send(action, core::TargetMaster{}, {}, label);
+  });
+  to->addWidget(b);
+  return b;
+}
+
+/// Whose panel this is, what happened last, and which sources the transport reaches.
+void RackWidget::buildHeader(QVBoxLayout* into) {
   auto* card = new Card(this, Card::Fill::Open);
   into->addWidget(card);
-  auto* lines = new QVBoxLayout(card);
-  lines->setContentsMargins(6, 6, 6, 6);
-  lines->setSpacing(4);
-  const auto line = [&] {
-    auto* layout = new QHBoxLayout;
-    layout->setSpacing(4);
-    lines->addLayout(layout);
-    return layout;
-  };
-  const auto button = [&](QHBoxLayout* to,
-                          const char* name,
-                          const QString& text,
-                          const QString& label,
-                          core::RackAction action,
-                          bool lights) {
-    auto* b = makeButton(this, QStringLiteral("master.") + QString::fromUtf8(name), text, label, lights);
-    connect(b, &QPushButton::clicked, this, [this, b, action, master, label, lights] {
-      if (lights) {
-        b->setChecked(!b->isChecked());
-      }
-      send(action, master, {}, label);
-    });
-    to->addWidget(b);
-    return b;
-  };
+  auto* head = new QHBoxLayout(card);
+  head->setContentsMargins(10, 8, 6, 8);
+  head->setSpacing(6);
 
-  auto* clock = line();
-  leader_ = new QComboBox(this);
+  auto* words = new QVBoxLayout;
+  words->setSpacing(0);
+  auto* title = new QLabel(t("Header"), this);
+  title->setStyleSheet(QStringLiteral("font-size: 18px; font-weight: bold;"));
+  words->addWidget(title);
+  message_ = new ElidedLabel(this);
+  message_->setAccessibleName(t("Message"));
+  words->addWidget(message_);
+  head->addLayout(words, 1);
+
+  auto* reach = groove(head);
+  reachAll_ = masterButton(reach, "reach.all", t("All"), t("All"), core::RackAction::ReachAll, true);
+  reachProgram_ = masterButton(reach, "reach.program", t("OnAir"), t("OnAir"), core::RackAction::ReachOnAir, true);
+  reachAll_->setToolTip(t("All.Help"));
+  reachProgram_->setToolTip(t("OnAir.Help"));
+  auto* more = makeButton(this, QStringLiteral("master.more"), QStringLiteral("\u22EF"), t("Menu"));
+  more->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  for (auto* b : {reachAll_, reachProgram_, more}) {
+    setLook(b, {.height = kMinTarget, .flat = true});
+  }
+  more->setStyleSheet(more->styleSheet() + QStringLiteral(" QPushButton { font-size: 20px; font-weight: bold; }"
+                                                      " QPushButton::menu-indicator { width: 0px; }"));
+  buildMenu(more);
+  more->setMenu(menu_);
+  head->addWidget(more);
+}
+
+/// What the hands are on, below the rows as in a DAW: a display (tempo, when changes land, the crossfader) and one line
+/// of icon buttons with PANIC at its end.
+void RackWidget::buildBar(QVBoxLayout* into) {
+  auto* card = new Card(this, Card::Fill::Open);
+  into->addWidget(card);
+  auto* around = new QHBoxLayout(card);
+  around->setContentsMargins(6, 6, 6, 6);
+  bar_ = new QWidget(card); // no wider than its groups, so in a wide dock it stays together in the middle
+  around->addWidget(bar_);
+  barGrid_ = new QGridLayout(bar_);
+  barGrid_->setContentsMargins(0, 0, 0, 0);
+  barGrid_->setHorizontalSpacing(kGroupGap);
+  barGrid_->setVerticalSpacing(6);
+  for (auto*& group : barGroups_) {
+    group = new QWidget(bar_);
+    group->setMaximumWidth(kGroupWidth);
+  }
+
+  auto* display = groupLine(barGroups_[0]);
+  tempo_ = makeButton(this, QStringLiteral("master.tempo"), t("NoBeat"), t("Tempo"));
+  tempo_->setToolTip(t("Tempo.Help"));
+  setLook(tempo_, {.height = kMinTarget + 2, .width = 92});
+  setGlyph(tempo_, Glyph::Metronome);
+  buildTempo();
+  connect(tempo_, &QPushButton::clicked, this, [this] { openTempo(); });
+  display->addWidget(tempo_);
+
+  quantize_ = new QComboBox(this);
+  nameControl(quantize_, QStringLiteral("master.quantize"), host_.text("MilkDOBS.Quantize"));
+  quantize_->setToolTip(t("Quantize.Help"));
+  for (const auto q : kQuantize) {
+    const std::string name(core::quantizeName(q));
+    quantize_->addItem(host_.text(("MilkDOBS.Quantize." + name).c_str()), qs(name));
+  }
+  connect(quantize_, &QComboBox::activated, this, [this] {
+    send(core::RackAction::Quantize,
+         core::TargetMaster{},
+         {.text = quantize_->currentData().toString().toStdString()},
+         host_.text("MilkDOBS.Quantize") + QStringLiteral(": ") + quantize_->currentText());
+  });
+  display->addWidget(quantize_);
+
+  auto* cross = new QSlider(Qt::Horizontal, this);
+  nameControl(cross, QStringLiteral("master.crossfade"), t("Crossfade"));
+  crossfade_.bind(cross, [this](double v) {
+    send(core::RackAction::Crossfade, core::TargetAll{}, {.number = v}, {}); // no message: it would only flicker
+  });
+  display->addSpacing(4);
+  display->addWidget(new QLabel(QStringLiteral("A"), this));
+  display->addWidget(cross, 1);
+  display->addWidget(new QLabel(QStringLiteral("B"), this));
+
+  // Icons only; the tooltip says what each one is and does.
+  auto* buttons = groupLine(barGroups_[1]);
+  buttons->setSpacing(6);
+  auto* transport = groove(buttons, 2);
+  auto* prev = masterButton(transport, "prev", {}, t("PrevAll"), core::RackAction::Prev, false);
+  auto* next = masterButton(transport, "next", {}, t("NextAll"), core::RackAction::Next, false);
+  auto* random = masterButton(transport, "random", {}, t("RandomAll"), core::RackAction::Random, false);
+  auto* takeAll = masterButton(transport, "takeall", {}, t("TakeAll"), core::RackAction::TakeAll, false);
+  auto* states = groove(buttons, 2);
+  shuffle_ = masterButton(states, "shuffle", {}, t("Shuffle"), core::RackAction::Shuffle, true);
+  hold_ = masterButton(states, "hold", {}, t("Hold"), core::RackAction::Hold, true);
+  blackout_ = masterButton(states, "blackout", {}, t("Blackout"), core::RackAction::Blackout, true);
+  prev->setToolTip(t("PrevAll.Help"));
+  next->setToolTip(t("NextAll.Help"));
+  random->setToolTip(t("RandomAll.Help"));
+  takeAll->setToolTip(t("TakeAll.Help"));
+  for (const auto& [b, glyph] : {std::pair{prev, Glyph::Previous},
+                                 {next, Glyph::Next},
+                                 {random, Glyph::Dice},
+                                 {takeAll, Glyph::TakeAll},
+                                 {shuffle_, Glyph::Shuffle},
+                                 {hold_, Glyph::Pause},
+                                 {blackout_, Glyph::Blackout}}) {
+    setLook(b, {.height = kMasterHeight, .width = kIconWidth});
+    setGlyph(b, glyph, kIconSize);
+  }
+  buttons->addStretch(1);
+  auto* panic = makeButton(this, QStringLiteral("master.panic"), t("Panic"), t("Panic"));
+  panic->setToolTip(t("PanicHelp"));
+  setLook(panic, {.height = kMasterHeight, .width = 64, .danger = true});
+  connect(
+      panic, &QPushButton::clicked, this, [this] { send(core::RackAction::Panic, core::TargetAll{}, {}, t("Panic")); });
+  buttons->addWidget(panic);
+}
+
+/// Behind the tempo: set once, or when the tracker is wrong, and then out of the way.
+void RackWidget::buildTempo() {
+  tempoBox_ = new Card(this, Card::Fill::Open);
+  tempoBox_->setObjectName(QStringLiteral("master.tempo.popover"));
+  tempoBox_->setWindowFlags(Qt::Popup);
+  tempoBox_->setAttribute(Qt::WA_NoMouseReplay); // the click on the tempo that closes it must not open it again
+  auto* box = new QVBoxLayout(tempoBox_);
+  box->setContentsMargins(10, 10, 10, 10);
+  box->setSpacing(8);
+
+  auto* beat = new QHBoxLayout;
+  beat->setSpacing(4);
+  for (auto*& lamp : beats_) {
+    lamp = new BeatLamp(tempoBox_);
+    lamp->setAccessibleName(t("Beat"));
+    beat->addWidget(lamp);
+  }
+  position_ = new QLabel(tempoBox_);
+  beat->addSpacing(4);
+  beat->addWidget(position_, 1);
+  box->addLayout(beat);
+
+  leader_ = new QComboBox(tempoBox_);
   nameControl(leader_, QStringLiteral("master.leader"), t("Leader"));
+  leader_->setToolTip(t("Leader.Help"));
+  leader_->setMinimumWidth(200);
   leader_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  leader_->setMinimumContentsLength(5);
   leader_->setPlaceholderText(t("Leader.none"));
   connect(leader_, &QComboBox::activated, this, [this] {
     send(core::RackAction::Leader,
@@ -272,91 +421,55 @@ void RackWidget::buildMaster(QVBoxLayout* into) {
          {.text = leader_->currentData().toString().toStdString()},
          t("Leader") + QStringLiteral(": ") + leader_->currentText());
   });
-  clock->addWidget(new QLabel(t("Clock"), this));
-  clock->addWidget(leader_, 1);
-  for (auto*& lamp : beats_) {
-    lamp = new BeatLamp(this);
-    lamp->setAccessibleName(t("Beat"));
-    clock->addWidget(lamp);
+  box->addWidget(leader_);
+
+  auto* line = new QHBoxLayout;
+  line->setSpacing(4);
+  auto* tap = masterButton(line, "tap", t("Tap"), t("Tap"), core::RackAction::Tap, false);
+  auto* half = masterButton(line, "half", QStringLiteral("\u00BD"), t("Half"), core::RackAction::HalfTempo, false);
+  auto* twice =
+      masterButton(line, "double", QStringLiteral("\u00D72"), t("Double"), core::RackAction::DoubleTempo, false);
+  tap->setToolTip(t("Tap.Help"));
+  for (auto* b : {tap, half, twice}) {
+    setLook(b, {.height = kStageHeight});
   }
-  bpm_ = new QLabel(this);
-  bpm_->setMinimumWidth(56);
-  bpm_->setStyleSheet(QStringLiteral("font-size: 18px; font-weight: bold;"));
-  bpm_->setAlignment(Qt::AlignCenter);
-  bpm_->setAccessibleName(t("Tempo"));
-  clock->addWidget(bpm_);
-  button(clock, "tap", t("Tap"), t("Tap"), core::RackAction::Tap, false);
-  button(clock, "half", QStringLiteral("\u00BD"), t("Half"), core::RackAction::HalfTempo, false);
-  button(clock, "double", QStringLiteral("\u00D72"), t("Double"), core::RackAction::DoubleTempo, false);
-
-  auto* transport = line();
-  auto* prev = button(transport, "prev", {}, t("PrevAll"), core::RackAction::Prev, false);
-  auto* next = button(transport, "next", t("NextAll"), t("NextAll"), core::RackAction::Next, false);
-  auto* takeAll = button(transport, "takeall", t("TakeAll"), t("TakeAll"), core::RackAction::TakeAll, false);
-  auto* random = button(transport, "random", {}, t("Random"), core::RackAction::Random, false);
-  for (auto* b : {prev, next, takeAll, random}) {
-    setLook(b, {.height = kMasterHeight, .primary = b == next});
-    transport->setStretchFactor(b, b == next ? 20 : b == takeAll ? 16 : 10);
-  }
-
-  setGlyph(prev, Glyph::Previous);
-  setGlyph(next, Glyph::Next);
-  setGlyph(random, Glyph::Dice);
-
-  auto* toggles = line();
-  shuffle_ = button(toggles, "shuffle", t("Shuffle"), t("Shuffle"), core::RackAction::Shuffle, true);
-  hold_ = button(toggles, "hold", t("Hold"), t("Hold"), core::RackAction::Hold, true);
-  blackout_ = button(toggles, "blackout", t("Blackout"), t("Blackout"), core::RackAction::Blackout, true);
-  setGlyph(shuffle_, Glyph::Shuffle);
-  setGlyph(blackout_, Glyph::Blackout);
-
-  auto* timing = line();
-  const auto groove = [&](int share) {
-    auto* box = new Card(this, Card::Fill::Groove);
-    auto* layout = new QHBoxLayout(box);
-    layout->setContentsMargins(2, 2, 2, 2);
-    layout->setSpacing(0);
-    timing->addWidget(box, share);
-    return layout;
-  };
-  QHBoxLayout* when = groove(17);
-  for (const auto q : {core::Quantize::Now, core::Quantize::Beat, core::Quantize::Bar, core::Quantize::Bars4}) {
-    const std::string name(core::quantizeName(q));
-    const QString text = host_.text(("MilkDOBS.Quantize." + name).c_str());
-    const QString label = host_.text("MilkDOBS.Quantize") + QStringLiteral(": ") + text;
-    auto* b = makeButton(this, QStringLiteral("master.quantize.") + qs(name), text, label, true);
-    connect(b, &QPushButton::clicked, this, [this, b, name, label] {
-      b->setChecked(!b->isChecked());
-      send(core::RackAction::Quantize, core::TargetMaster{}, {.text = name}, label);
-    });
-    setLook(b, {.flat = true});
-    when->addWidget(b);
-    quantize_.emplace_back(q, b);
-  }
-  QHBoxLayout* reach = groove(11);
-  reachAll_ = button(reach, "reach.all", t("All"), t("All"), core::RackAction::ReachAll, true);
-  reachProgram_ = button(reach, "reach.program", t("OnAir"), t("OnAir"), core::RackAction::ReachOnAir, true);
-  setLook(reachAll_, {.flat = true});
-  setLook(reachProgram_, {.flat = true});
-  auto* more = makeButton(this, QStringLiteral("master.more"), QStringLiteral("\u22EF"), t("Menu"));
-  more->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-  more->setStyleSheet(more->styleSheet() + QStringLiteral(" QPushButton::menu-indicator { width: 0px; }"));
-  buildMenu(more);
-  more->setMenu(menu_);
-  timing->addWidget(more);
-
-  auto* fader = line();
-  auto* cross = new QSlider(Qt::Horizontal, this);
-  nameControl(cross, QStringLiteral("master.crossfade"), t("Crossfade"));
-  crossfade_.bind(cross, [this](double v) {
-    send(core::RackAction::Crossfade, core::TargetAll{}, {.number = v}, {}); // no message: it would only flicker
-  });
-  fader->addWidget(new QLabel(QStringLiteral("A"), this));
-  fader->addWidget(cross, 1);
-  fader->addWidget(new QLabel(QStringLiteral("B"), this));
+  line->setStretchFactor(tap, 3); // the one to hit in time
+  box->addLayout(line);
 }
 
-/// What has no place in the rack (PLAN "Defaults"): the longer quantize values, the view filter and the thumbnail rate.
+/// Above the tempo, and on its screen.
+void RackWidget::openTempo() {
+  tempoBox_->adjustSize();
+  const QPoint corner = tempo_->mapToGlobal(QPoint(0, 0));
+  const QRect room = screen()->availableGeometry();
+  int y = corner.y() - tempoBox_->height() - 4;
+  if (y < room.top()) {
+    y = corner.y() + tempo_->height() + 4;
+  }
+  const int x = std::max(room.left(), std::min(corner.x(), room.right() - tempoBox_->width()));
+  tempoBox_->move(x, y);
+  tempoBox_->show();
+}
+
+/// Puts the bar's groups in as many columns as fit.
+void RackWidget::arrange() {
+  const int columns = width() >= 2 * kGroupWidth ? 2 : 1;
+  if (columns == barColumns_) {
+    return;
+  }
+  barColumns_ = columns;
+  for (auto* group : barGroups_) {
+    barGrid_->removeWidget(group);
+  }
+  auto [display, buttons] = barGroups_;
+  barGrid_->addWidget(columns == 2 ? buttons : display, 0, 0); // in one line the buttons lead, as in a DAW
+  barGrid_->addWidget(columns == 2 ? display : buttons, 2 - columns, columns - 1);
+  barGrid_->setColumnStretch(0, 1);
+  barGrid_->setColumnStretch(1, columns == 2 ? 1 : 0);
+  bar_->setMaximumWidth(columns * kGroupWidth + (columns - 1) * kGroupGap);
+}
+
+/// What has no place in the rack: the view filter, the floating switch and the thumbnail rate.
 void RackWidget::buildMenu(QWidget* owner) {
   menu_ = new QMenu(owner);
   const auto add = [this](QMenu* to, const QString& name, const QString& text) {
@@ -365,16 +478,6 @@ void RackWidget::buildMenu(QWidget* owner) {
     action->setCheckable(true);
     return action;
   };
-  QMenu* quantize = menu_->addMenu(host_.text("MilkDOBS.Quantize"));
-  for (const auto q : {core::Quantize::Bars2, core::Quantize::Bars8, core::Quantize::Drop}) {
-    const std::string name(core::quantizeName(q));
-    const QString text = host_.text(("MilkDOBS.Quantize." + name).c_str());
-    QAction* action = add(quantize, QStringLiteral("menu.quantize.") + qs(name), text);
-    connect(action, &QAction::triggered, this, [this, name, text] {
-      send(core::RackAction::Quantize, core::TargetMaster{}, {.text = name}, text);
-    });
-    menuQuantize_.emplace_back(q, action);
-  }
   QMenu* view = menu_->addMenu(t("View"));
   for (const auto filter : {core::ViewFilter::All,
                             core::ViewFilter::Program,
@@ -396,6 +499,10 @@ void RackWidget::buildMenu(QWidget* owner) {
     prefs.programFirst = !prefs.programFirst;
     setViewPrefs(prefs);
   });
+  menuFloating_ = add(menu_, QStringLiteral("menu.floating"), t("Floating"));
+  menuFloating_->setToolTip(t("Floating.Help"));
+  connect(menuFloating_, &QAction::triggered, this, [this] { host_.setFloating(!host_.floating()); });
+  menu_->setToolTipsVisible(true);
   QMenu* rate = menu_->addMenu(t("ThumbnailRate"));
   for (const int fps : kThumbnailChoices) {
     QAction* action = add(rate, QStringLiteral("menu.fps.%1").arg(fps), t("Fps").arg(fps));
@@ -503,16 +610,19 @@ void RackWidget::refreshMaster(std::int64_t nowNs) {
   refreshCombo(leader_, leaders, leader);
 
   const core::MasterSnapshot clock = core::masterSnapshot(m, host_.leaderClock(nowNs), nowNs);
-  bpm_->setText(clock.beat ? QString::number(clock.bpm, 'f', 1) : t("NoBeat"));
-  bpm_->setToolTip(clock.beat ? t("Position").arg(clock.bar + 1).arg(clock.beatInBar + 1) : t("NoBeat"));
+  tempo_->setText(clock.beat ? QString::number(clock.bpm, 'f', 1) : t("NoBeat"));
+  position_->setText(clock.beat ? t("Position").arg(clock.bar + 1).arg(clock.beatInBar + 1) : t("NoBeat"));
   for (std::size_t i = 0; i < beats_.size(); ++i) {
     beats_[i]->setOn(clock.beat && clock.beatInBar == i);
   }
 
   const auto toggle = [&](QPushButton* button, const char* key, std::uint32_t on, Lamp lamp) {
-    button->setText(QStringLiteral("%1 %2/%3").arg(t(key)).arg(on).arg(m.reached));
+    const QString count = t("OnFor").arg(on).arg(m.reached);
+    button->setToolTip(t((std::string(key) + ".Help").c_str()) + QLatin1Char('\n') + count);
+    button->setAccessibleDescription(count);
     button->setChecked(m.reached > 0 && on == m.reached);
-    setLook(button, {.height = kStageHeight, .lamp = lamp, .some = on > 0 && on < m.reached});
+    setLook(button,
+            {.height = kMasterHeight, .width = kIconWidth, .lamp = lamp, .some = on > 0 && on < m.reached});
   };
   toggle(shuffle_, "Shuffle", m.shuffleOn, Lamp::Lit);
   toggle(hold_, "Hold", m.holdOn, Lamp::Amber);
@@ -528,16 +638,15 @@ void RackWidget::refreshMaster(std::int64_t nowNs) {
     infos.push_back(strip.info);
   }
   const auto common = core::commonQuantize(infos, m.reach);
-  for (const auto& [q, button] : quantize_) {
-    button->setChecked(common == q);
-  }
-  for (const auto& [q, action] : menuQuantize_) {
-    action->setChecked(common == q);
+  if (!quantize_->view()->isVisible()) { // nobody is choosing
+    quantize_->setPlaceholderText(m.reached > 0 ? t("Mixed") : QStringLiteral("\u2013"));
+    quantize_->setCurrentIndex(common ? quantize_->findData(qs(core::quantizeName(*common))) : -1);
   }
   for (const auto& [filter, action] : menuFilter_) {
     action->setChecked(prefs_.filter == filter);
   }
   menuProgramFirst_->setChecked(prefs_.programFirst);
+  menuFloating_->setChecked(host_.floating());
   for (const auto& [fps, action] : menuFps_) {
     action->setChecked(prefs_.thumbnailFps == fps);
   }
@@ -639,6 +748,13 @@ void RackWidget::clickHeader(const core::StripId& id, core::SelectMode mode) {
   refresh();
 }
 
+void RackWidget::useRow(const core::StripId& id) {
+  const auto selected = list_.selection();
+  if (std::find(selected.begin(), selected.end(), id) == selected.end()) {
+    clickHeader(id, core::SelectMode::Replace);
+  }
+}
+
 void RackWidget::toggleOpen(const core::StripId& id) {
   list_.toggleOpen(id);
   refresh();
@@ -721,12 +837,14 @@ void RackWidget::keyPressEvent(QKeyEvent* event) {
 
 void RackWidget::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
-  if (!shown_) {
-    shown_ = true;
-    if (onFirstShow) {
-      onFirstShow();
-    }
+  if (onShow) {
+    onShow();
   }
+}
+
+void RackWidget::resizeEvent(QResizeEvent* event) {
+  QWidget::resizeEvent(event);
+  arrange();
 }
 
 void RackWidget::hideEvent(QHideEvent* event) {
@@ -737,6 +855,10 @@ void RackWidget::hideEvent(QHideEvent* event) {
 }
 
 // ---- Test hook --------------------------------------------------------------------------------------------------
+
+bool RackWidget::usable(const QWidget& control) const {
+  return control.isEnabled() && (tempoBox_->isAncestorOf(&control) || control.isVisibleTo(this));
+}
 
 bool RackWidget::press(const std::string& control) {
   const std::string_view name(control);
@@ -773,7 +895,7 @@ bool RackWidget::press(const std::string& control) {
   }
   for (auto* button : findChildren<QPushButton*>(qs(name))) {
     // What a user could not press, the hook does not press either; a button with a menu would block.
-    if (button->isEnabled() && button->isVisibleTo(this) && button->menu() == nullptr) {
+    if (usable(*button) && button->menu() == nullptr) {
       button->click();
       return true;
     }
@@ -783,7 +905,7 @@ bool RackWidget::press(const std::string& control) {
 
 bool RackWidget::set(const std::string& control, double value) {
   for (QWidget* widget : findChildren<QWidget*>(qs(control))) {
-    if (!widget->isEnabled() || !widget->isVisibleTo(this)) {
+    if (!usable(*widget)) {
       continue;
     }
     if (auto* slider = qobject_cast<QAbstractSlider*>(widget)) {

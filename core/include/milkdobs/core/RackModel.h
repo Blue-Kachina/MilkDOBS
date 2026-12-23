@@ -187,9 +187,10 @@ struct RackRow {
   bool selected = false;
   bool open = false;
   bool thumbnail = false;  ///< The LIVE picture is drawn.
-  /// The open row's picture of its cue, unless turned off for this strip. It does not depend on the cue's state: the
-  /// picture stays, black, between two cues, because making one takes OBS's graphics lock.
-  bool cuePreview = false;
+  /// Somebody cued a preset and it waits, or waited, for its take: the cue's picture and controls have a use. A one-step
+  /// change (Next, auto) never sets it, and one that was set stays until the cue is gone, so nothing flickers.
+  bool cueWaits = false;
+  bool cuePreview = false;    ///< The open row's picture of the cue that waits, unless turned off for this strip.
   bool cuePreviewOff = false; ///< Turned off for this strip.
 };
 
@@ -207,6 +208,9 @@ struct RackView {
 /// thread.
 class RackList {
 public:
+  /// Next is a cue and a take, sent one after the other: a cue without a take is one that waits only after this long.
+  static constexpr std::int64_t kCueSettleNs = 150'000'000;
+
   /// The strips there are now. One that was there before and is gone leaves a ghost for three
   /// seconds.
   void update(std::vector<RackStrip> strips, std::int64_t nowNs);
@@ -249,6 +253,8 @@ private:
   [[nodiscard]] std::vector<std::pair<const RackStrip*, bool>> ordered(std::int64_t nowNs) const;
 
   std::vector<RackStrip> strips_; // by position, then id
+  std::map<StripId, std::int64_t> cueSince_; // cued by hand and not armed since; kept while the cue is there
+  std::set<StripId> cueWaits_;
   std::vector<Ghost> ghosts_;
   std::set<StripId> selected_;
   std::set<StripId> noCuePreview_;

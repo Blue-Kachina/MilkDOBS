@@ -60,6 +60,38 @@ function Get-PackageVersion {
   [pscustomobject]@{ Numeric = $numeric; Label = $Label }
 }
 
+# ---- The build belongs to the tree -----------------------------------------------------------------
+
+# Throws unless obs/milkdobs.dll in $BuildDir was built from $Tree and is up to date. The package takes the DLL from
+# the build and the locale and effects from the tree: from two versions of the source, the docks show raw text keys.
+function Assert-BuildMatchesTree {
+  param([Parameter(Mandatory)][string]$BuildDir, [Parameter(Mandatory)][string]$Tree)
+  $cache = Join-Path $BuildDir 'CMakeCache.txt'
+  if (-not (Test-Path -LiteralPath $cache -PathType Leaf)) { throw "$BuildDir is not a CMake build folder (no CMakeCache.txt)" }
+  $values = @{}
+  foreach ($line in Get-Content -LiteralPath $cache) {
+    if ($line -match '^(CMAKE_HOME_DIRECTORY|CMAKE_GENERATOR|CMAKE_MAKE_PROGRAM):[A-Z]+=(.*)$') { $values[$Matches[1]] = $Matches[2] }
+  }
+  $from = $values['CMAKE_HOME_DIRECTORY']
+  if (-not $from) { throw "$cache does not say which source tree it builds" }
+  $full = { param($path) [System.IO.Path]::GetFullPath($path).TrimEnd('\', '/') }
+  if ((& $full $from) -ne (& $full $Tree)) { # -ne ignores case, as Windows paths do
+    throw ("The build and the source tree do not match: $BuildDir was built from $(& $full $from), but this script " +
+      "packages the texts of $(& $full $Tree). Run the New-Package.ps1 of the tree that was built, or build this one.")
+  }
+  if ($values['CMAKE_GENERATOR'] -notlike 'Ninja*') {
+    throw "Cannot tell whether $BuildDir is up to date: its generator is '$($values['CMAKE_GENERATOR'])', not Ninja"
+  }
+  # A dry run: it builds nothing. Any other line, such as "Re-running CMake", means that there is something to do.
+  $global:LASTEXITCODE = 0
+  $said = @(& $values['CMAKE_MAKE_PROGRAM'] -C $BuildDir -n milkdobs 2>&1 | ForEach-Object { "$_".Trim() } |
+      Where-Object { $_ -and $_ -notmatch '^ninja: Entering directory' })
+  if ($LASTEXITCODE -ne 0) { throw "Ninja could not check ${BuildDir}: $($said -join ' ')" }
+  if ($said.Count -ne 1 -or $said[0] -ne 'ninja: no work to do.') {
+    throw "milkdobs.dll in $BuildDir is older than its source. Build it, run the tests, then package. Ninja would run: $($said | Select-Object -First 3 | Join-String -Separator '; ')"
+  }
+}
+
 # ---- T70: inventory comparison ---------------------------------------------------------------------
 
 # What an install may add (docs/11 T70): the plugin folder and everything in it, its config folder, and its

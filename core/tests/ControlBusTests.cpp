@@ -724,6 +724,52 @@ TEST_CASE("a crossfader sweep: each level is Fade x gain, and no strip's stored 
   CHECK(pictureLevel(0.8, 1.0, 1.0) == 0.0);
 }
 
+TEST_CASE("a faded strip shows what is below it", "[core][controlbus][t34]") {
+  const auto near = [](double value, double expected) { return std::abs(value - expected) < 1e-9; };
+  // As the compositor and OBS draw it: `top` over `bottom`, premultiplied. Returns each strip's part of the picture.
+  struct Parts {
+    double top, bottom, backdrop;
+  };
+  const auto stacked = [](CrossfadeGroup top, CrossfadeGroup bottom, double x) {
+    const double t = crossfadeGain(top, x);
+    const double b = crossfadeGain(bottom, x);
+    const double through = 1.0 - pictureOpacity(1.0, t, false);
+    return Parts{pictureLevel(1.0, t), pictureLevel(1.0, b) * through,
+                 through * (1.0 - pictureOpacity(1.0, b, false))};
+  };
+  // The reported bug: B on top of A, fader at A, and only black. Both orders, because a strip does not know its place.
+  for (const auto& [top, bottom] : {std::pair{CrossfadeGroup::B, CrossfadeGroup::A}, {CrossfadeGroup::A, CrossfadeGroup::B}}) {
+    const double topEnd = top == CrossfadeGroup::A ? 0.0 : 1.0;
+    const Parts away = stacked(top, bottom, 1.0 - topEnd);
+    CHECK(near(away.top, 0.0));
+    CHECK(near(away.bottom, 1.0));
+    CHECK(near(away.backdrop, 0.0));
+    const Parts home = stacked(top, bottom, topEnd);
+    CHECK(near(home.top, 1.0));
+    CHECK(near(home.bottom, 0.0));
+    double lastTop = -1.0;
+    double lastBottom = 2.0;
+    for (int i = 0; i <= 100; ++i) {
+      const double towards = i / 100.0;
+      const Parts p = stacked(top, bottom, topEnd == 1.0 ? towards : 1.0 - towards);
+      CHECK(p.top >= lastTop);       // no jump back, no strip that pops in
+      CHECK(p.bottom <= lastBottom);
+      CHECK(p.top + p.bottom >= 0.975); // sin + cos^3 is never below 0.979: no visible dip
+      CHECK(p.top + p.bottom <= 1.2);  // and hardly any glare
+      CHECK(p.backdrop <= 0.25 + 1e-9);
+      lastTop = p.top;
+      lastBottom = p.bottom;
+    }
+  }
+  // Fade: transparent, or to black. The crossfader is transparent either way.
+  CHECK(pictureOpacity(0.4, 1.0, false) == 0.4);
+  CHECK(pictureOpacity(0.4, 1.0, true) == 1.0);
+  CHECK(pictureOpacity(0.4, 0.0, true) == 0.0);
+  CHECK(pictureOpacity(1.0, 1.0, false) == 1.0);
+  CHECK(pictureOpacity(0.5, 1.0, false, 0.5) == 0.25); // a blackout half way
+  CHECK(pictureOpacity(1.0, 1.0, true, 1.0) == 0.0);
+}
+
 TEST_CASE("the master snapshot carries the leader's tempo, beat and bar", "[core][controlbus][t37]") {
   constexpr std::int64_t kMs = 1'000'000;
   Rig rig;

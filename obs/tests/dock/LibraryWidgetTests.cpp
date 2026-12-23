@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The library dock's look and behaviour (docs/06 "The library") without OBS and without a window on the desktop. The
+// pictures go to dock-shots, for people to look at. LibraryDockTests.cpp times it with a full pack.
+
+#include <QAbstractButton>
+#include <QApplication>
+#include <QComboBox>
+#include <QFile>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMap>
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "dock/DockWidgets.h"
+#include "dock/LibraryDock.Widget.h"
+
+using namespace milkdobs;
+using core::LibraryGroup;
+using obs::LibraryWidget;
+
+namespace {
+
+std::string idOf(const std::string& folder, const std::string& name) {
+  return "D:/Cream/" + folder + "/" + name + ".milk";
+}
+
+struct Fixture {
+  std::map<QString, QString> locale;
+  std::set<std::string> missing;
+  std::vector<std::pair<std::string, bool>> cued;
+  std::vector<core::LibraryView> kept;
+  std::vector<core::Command> edits;
+  core::PresetMetadata metadata;
+  QPalette before = QApplication::palette();
+  LibraryWidget* widget = nullptr;
+
+  Fixture() {
+    QPalette dark; // near OBS's Yami
+    dark.setColor(QPalette::Window, QColor(0x1d, 0x1f, 0x26));
+    dark.setColor(QPalette::Base, QColor(0x27, 0x2a, 0x33));
+    dark.setColor(QPalette::Button, QColor(0x3c, 0x40, 0x4d));
+    dark.setColor(QPalette::Light, QColor(0x5b, 0x62, 0x73));
+    dark.setColor(QPalette::Highlight, QColor(0x28, 0x4c, 0xb8));
+    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::HighlightedText}) {
+      dark.setColor(role, QColor(0xfe, 0xfe, 0xfe));
+    }
+    dark.setColor(QPalette::PlaceholderText, QColor(0xa0, 0xa2, 0xa8));
+    QApplication::setPalette(dark);
+    QFile file(QStringLiteral(MILKDOBS_LOCALE_FILE));
+    REQUIRE(file.open(QIODevice::ReadOnly));
+    for (const QByteArray& raw : file.readAll().split('\n')) {
+      const QString line = QString::fromUtf8(raw).trimmed();
+      if (const auto at = line.indexOf(QStringLiteral("=\"")); at > 0) {
+        locale[line.left(at)] = line.mid(at + 2, line.size() - at - 3);
+      }
+    }
+    widget = new LibraryWidget({[this](const char* key) {
+                                  const auto it = locale.find(QStringLiteral("MilkDOBS.Library.") + QString::fromUtf8(key));
+                                  if (it == locale.end()) {
+                                    missing.insert(key);
+                                    return QString::fromUtf8(key);
+                                  }
+                                  return it->second;
+                                },
+                                [this](const std::string& preset, bool cursor) {
+                                  cued.emplace_back(preset, cursor);
+                                  return QStringLiteral("Cued to 1");
+                                },
+                                [this](const core::Command& command) {
+                                  edits.push_back(command);
+                                  return true;
+                                },
+                                [this](const core::LibraryView& view) { kept.push_back(view); }});
+    widget->setAttribute(Qt::WA_DontShowOnScreen);
+    widget->resize(420, 960);
+    widget->show();
+  }
+  ~Fixture() {
+    delete widget;
+    QApplication::setPalette(before);
+    CHECK(missing == std::set<std::string>{});
+  }
+
+  /// The presets of the user's own two sources, more or less.
+  void fill() {
+    const std::vector<std::pair<std::string, std::vector<std::string>>> pack{
+        {"Particles/Blobby",
+         {"$$$ Royal - Mashup (287)", "$$$ Royal - Mashup (372)", "amandio c - pole - mess", "amandio c - pulse",
+          "bdrv + al EoS - more waveforms 5 mx", "geite' - bornless", "geite' - spooksville roams",
+          "lice - veritubule", "Martin - QBikal - Surface Turbulence II hakanh mash-up k ripoff"}},
+        {"Particles/Crystal", {"shifter - plasmic", "shifter - plasmic fact"}},
+        {"Particles/Grid", {"EoS - matrix cube F dots", "271 nz+"}},
+        {"Waveform/Wire Flower",
+         {"Geiss - Drift", "Geiss - Flower", "Flexi - explosion", "cellular growth", "Zylot - Rays (Burst)"}}};
+    std::vector<core::LibraryPreset> presets;
+    for (const auto& [folder, names] : pack) {
+      for (const auto& name : names) {
+        presets.push_back({idOf(folder, name), false, "", folder});
+      }
+    }
+    metadata.set("geite' - bornless.milk", {4, false, {"slow"}, true});
+    metadata.set("Geiss - Drift.milk", {4, false, {}, true});
+    metadata.set("amandio c - pulse.milk", {3, false, {}});
+    obs::LibraryChanges changes;
+    changes.view = core::LibraryView{};
+    changes.model = std::make_unique<core::LibraryModel>();
+    changes.model->setPresets(std::move(presets));
+    changes.model->setMetadata(metadata);
+    changes.model->setPrepareTime(idOf("Particles/Blobby", "geite' - bornless"), 64.0F);
+    widget->apply(std::move(changes));
+    widget->setReach({2, QStringLiteral("1 Background, 2 Overlay"), {}});
+    widget->setPlaying({{{1, "amandio c - pulse"}, {2, "Geiss - Drift"}}, {{1, "geite' - bornless"}}});
+  }
+  template<typename T = QAbstractButton> T* find(const char* name) {
+    auto* found = widget->findChild<T*>(QString::fromLatin1(name));
+    INFO(name);
+    REQUIRE(found != nullptr);
+    return found;
+  }
+  obs::LibraryTree& tree() { return *dynamic_cast<obs::LibraryTree*>(find<QTreeView>("library.list")); }
+  obs::LibraryList& list() { return *dynamic_cast<obs::LibraryList*>(tree().model()); }
+  void choose(const std::string& preset) { widget->selectRow(list().rowOf(preset)); }
+  void shot(const char* name) {
+    QApplication::processEvents();
+    CHECK(widget->grab().save(QStringLiteral(MILKDOBS_SHOT_DIR "/%1.png").arg(QString::fromLatin1(name))));
+  }
+  /// What can be seen, by indentation.
+  QStringList seen() {
+    QStringList out;
+    for (QModelIndex i = list().index(0, 0); i.isValid(); i = tree().indexBelow(i)) {
+      out += QString(list().depth(i) * 2, QLatin1Char(' ')) + i.data().toString();
+    }
+    return out;
+  }
+};
+
+} // namespace
+
+TEST_CASE("the library groups by folder first and every grouping has its picture", "[library][dock]") {
+  Fixture f;
+  f.shot("library-empty");
+  f.fill();
+  const std::string bornless = idOf("Particles/Blobby", "geite' - bornless");
+  f.choose(bornless);
+  CHECK(f.widget->view().group == LibraryGroup::Folder);
+  CHECK(f.seen().mid(0, 3) == QStringList{"Particles", "  Blobby", "    $$$ Royal - Mashup (287)"});
+  CHECK(f.find("library.group.folder")->isChecked());
+  CHECK(f.find("library.favourite")->isChecked());
+  CHECK(f.find<QLabel>("library.name")->text() == "geite' - bornless");
+  CHECK(f.find<QLabel>("library.from")->text() == "From its folders: particles, blobby");
+  CHECK(f.find<QLabel>("library.status")->text() == "Cues to: 1 Background, 2 Overlay");
+  f.shot("library-folder");
+  { // the groups are cards that stand out from what is behind them
+    const QImage image = f.tree().grab().toImage();
+    const QRect heading = f.tree().visualRect(f.list().index(0, 0));
+    CHECK(image.pixelColor(heading.center().x(), 3) == QApplication::palette().color(QPalette::Base));
+  }
+
+  f.find("library.group.author")->click();
+  CHECK(f.kept.back().group == LibraryGroup::Author);
+  // Under the author's name the title is enough. Authors with one preset share a group.
+  CHECK(f.seen().mid(0, 3) == QStringList{"$$$ Royal", "  Mashup (287)", "  Mashup (372)"});
+  CHECK(f.seen().contains("Other authors"));
+  CHECK(f.seen().contains("  EoS - matrix cube F dots"));
+  CHECK(f.widget->currentPreset() == bornless); // it stays chosen
+  f.shot("library-author");
+  f.find("library.group.tag")->click();
+  f.shot("library-tag");
+  f.find("library.group.rating")->click();
+  CHECK(f.seen().mid(0, 1) == QStringList{"4 stars"});
+  f.shot("library-rating");
+  f.find("library.group.none")->click();
+  CHECK(f.seen().size() == f.widget->rows());
+  CHECK_FALSE(f.find("library.foldall")->isVisible());
+  f.shot("library-none");
+  f.find<QComboBox>("library.sort")->setCurrentIndex(2);
+  CHECK(f.widget->presetAt(0) == bornless);
+  f.shot("library-speed");
+  CHECK(f.kept.size() == 4); // what is sorted or searched is not kept
+}
+
+TEST_CASE("groups close and open, and a search opens them only for its time", "[library][dock]") {
+  Fixture f;
+  f.fill();
+  f.choose(idOf("Particles/Blobby", "geite' - bornless"));
+  auto* fold = f.find("library.foldall");
+  CHECK(fold->accessibleName() == "Close all groups");
+  fold->click();
+  CHECK(f.seen() == QStringList{"Particles", "  Blobby", "  Crystal", "  Grid", "Waveform", "  Wire Flower"});
+  CHECK(fold->accessibleName() == "Open all groups");
+  CHECK(f.widget->currentPreset() == idOf("Particles/Blobby", "geite' - bornless")); // out of sight, still chosen
+  CHECK(f.widget->cueCurrent());
+  CHECK(f.cued.size() == 1);
+  // A closed group says what is inside.
+  const QModelIndex blobby = f.list().index(0, 0, f.list().index(0, 0));
+  CHECK(f.list().liveOn(blobby) == "1");
+  CHECK(f.list().nextOn(blobby) == "1");
+  CHECK(f.list().liveOn(f.list().index(1, 0)) == "2");
+  f.shot("library-closed");
+
+  auto* search = f.find<QLineEdit>("library.search");
+  search->setText("wire");
+  CHECK(f.widget->rows() == 5); // the folder's name is a tag
+  CHECK(f.seen().size() == 7);
+  f.shot("library-search");
+  search->clear();
+  CHECK(f.seen().size() == 6); // closed again
+
+  // The keyboard: a heading opens with Enter, and choosing a row opens what it is under.
+  f.tree().setCurrentIndex(f.list().index(1, 0, f.list().index(0, 0)));
+  QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+  QApplication::sendEvent(&f.tree(), &enter);
+  CHECK(f.seen().contains("    shifter - plasmic"));
+  CHECK(f.cued.size() == 1);
+  f.choose(idOf("Waveform/Wire Flower", "Geiss - Drift"));
+  CHECK(f.seen().contains("    Geiss - Drift"));
+  QKeyEvent again(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+  QApplication::sendEvent(&f.tree(), &again);
+  REQUIRE(f.cued.size() == 2);
+  CHECK(f.cued.back() == std::pair{idOf("Waveform/Wire Flower", "Geiss - Drift"), false});
+  // What was opened by hand stays so after a rating changes.
+  obs::LibraryChanges changes;
+  obs::LibraryUpdate update;
+  update.kind = obs::LibraryUpdate::Kind::Metadata;
+  update.metadata = f.metadata;
+  update.metadata.set("271 nz+.milk", {2, false, {}});
+  changes.updates.push_back(std::move(update));
+  const auto before = f.seen();
+  f.widget->apply(std::move(changes));
+  CHECK(f.seen() == before);
+}
+
+TEST_CASE("folder names are switched off as tags in their panel", "[library][dock]") {
+  Fixture f;
+  f.fill();
+  f.choose(idOf("Particles/Blobby", "geite' - bornless"));
+  f.find("library.folders.show")->click();
+  auto* names = f.find<QListWidget>("library.folders");
+  CHECK(names->isVisible());
+  CHECK_FALSE(f.tree().isVisible());
+  CHECK(names->count() == 6);
+  CHECK(f.widget->toggleFolder("grid"));
+  CHECK_FALSE(f.widget->toggleFolder("nothing"));
+  f.shot("library-folders");
+  emit names->itemClicked(names->item(0));
+  CHECK(f.kept.back().foldersOff == std::set<std::string>{"grid", "particles"});
+  CHECK(f.find<QLabel>("library.from")->text() == "From its folders: blobby");
+  auto* tag = f.find<QComboBox>("library.tags");
+  CHECK(tag->findData("particles") < 0);
+  CHECK(tag->findData("slow") >= 0); // the user's own
+  tag->setCurrentIndex(tag->findData("wire flower"));
+  CHECK(f.widget->rows() == 5);
+  f.find("library.folders.none")->click();
+  CHECK(tag->currentData().toString().isEmpty()); // that tag is no more, so nothing is filtered by it
+  CHECK(f.widget->rows() == 18);
+  CHECK(f.find<QLabel>("library.from")->text() == "No tags from its folders");
+  f.find("library.folders.all")->click();
+  CHECK(f.kept.back().foldersOff.empty());
+  f.find("library.folders.done")->click();
+  CHECK(f.tree().isVisible());
+  CHECK(f.edits.empty()); // nothing is ever written to a preset
+}
+
+TEST_CASE("the line under the title says where a cue goes", "[library][dock]") {
+  Fixture f;
+  f.fill();
+  auto* status = f.find<QLabel>("library.status");
+  CHECK(f.find("library.reach.selected")->text() == "Selected 2");
+  f.widget->setReach({});
+  CHECK(status->text() == "Select a row in the controller first");
+  f.find("library.reach.cursor")->click();
+  CHECK(status->text() == "Point at a row in the controller first");
+  f.widget->setReach({0, {}, QStringLiteral("2 Overlay")});
+  CHECK(status->text() == "Cues to: 2 Overlay");
+  f.widget->selectRow(0);
+  f.find("library.cue")->click();
+  REQUIRE(f.cued.size() == 1);
+  CHECK(f.cued[0].second);
+  CHECK(status->text() == "Cued to 1");
+  f.widget->setReach({0, {}, QStringLiteral("1 Background")});
+  CHECK(status->text() == "Cued to 1"); // stays for a while
+}
+
+TEST_CASE("every control of the library can be hit, reached and named", "[library][dock]") {
+  Fixture f;
+  f.fill();
+  f.widget->selectRow(0);
+  for (const bool panel : {false, true}) {
+    f.widget->showFolders(panel);
+    QApplication::processEvents();
+    for (auto* control : f.widget->findChildren<QWidget*>()) {
+      const bool ours = control->objectName().startsWith("library.");
+      if (!ours || !control->isVisible() || qobject_cast<QLabel*>(control) != nullptr) {
+        continue;
+      }
+      INFO(control->objectName().toStdString() << " " << control->width() << "x" << control->height());
+      CHECK(control->width() >= obs::kMinTarget);
+      CHECK(control->height() >= obs::kMinTarget);
+      CHECK_FALSE(control->accessibleName().isEmpty());
+      CHECK(control->focusPolicy() != Qt::NoFocus);
+      CHECK(f.widget->rect().contains(QRect(control->mapTo(f.widget, QPoint()), control->size())));
+    }
+  }
+  f.widget->showFolders(false);
+  for (int i = 0; i < f.list().rows(); ++i) {
+    CHECK(f.tree().heartRect(f.list().indexOf(i)).width() >= obs::kMinTarget);
+  }
+  CHECK(f.widget->minimumSizeHint().width() <= 420); // docs/06: the docks open at 420
+}

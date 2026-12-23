@@ -167,6 +167,7 @@ TEST_CASE("defaults: every documented key has its documented default", "[core][s
   CHECK(d.boolean("follow_leader") == false);
   CHECK(d.text("preset_cue_kind") == "unset");
   CHECK(d.number("fade") == 1.0);
+  CHECK(d.text("fade_mode") == "alpha"); // also what a collection saved without the key gets
   CHECK(d.number("look_sat") == 1.0);
   CHECK(d.text("look_mirror") == "off");
   for (const char* macro : {"macro_1", "macro_4", "macro_8"}) {
@@ -298,6 +299,7 @@ TEST_CASE("every rule: invalid input becomes the default and is reported", "[cor
       {R"({"preset_folder": "line\nbreak"})", "preset_folder", IssueKind::BadText},
       {R"({"look_kaleido": 2})", "look_kaleido", IssueKind::OutOfRange}, // off, or 3..12
       {R"({"look_kaleido": 13})", "look_kaleido", IssueKind::OutOfRange},
+      {R"({"fade_mode": "white"})", "fade_mode", IssueKind::UnknownEnum},
       {R"({"look_mirror": "diagonal"})", "look_mirror", IssueKind::UnknownEnum},
       {R"({"macro_3": 1.5})", "macro_3", IssueKind::OutOfRange},
       {R"({"macro_8": -0.1})", "macro_8", IssueKind::OutOfRange},

@@ -28,9 +28,11 @@ void setLibraryCursorStrip(core::StripId strip);
 void focusLibrarySearch();
 
 /// Test hook, any thread; `verb` and `text` are those of a `dock` script step whose name starts
-/// with "library.": "press library.show|rescan|cue|row<N>|reach.cursor|reach.selected", "set
-/// library.search <words>", "set library.tab <0-4>", "set library.sort <name|rating|prepare>",
-/// "shot library.<name>".
+/// with "library.": "press library.show|rescan|cue|row<N>|reach.cursor|reach.selected",
+/// "press library.group.<none|folder|author|tag|rating>|foldall|folders.show|folders.all|folders.none|folders.done",
+/// "press library.folder.<name>" (its tag on or off; '_' for a space), "set library.search <words>",
+/// "set library.tab <0-4>", "set library.tags <tag>", "set library.sort <name|rating|prepare>", "shot library.<name>".
+/// Row numbers count presets in the list's order, whatever it is grouped by.
 void testLibraryDock(const std::string& verb, const std::string& text);
 
 } // namespace milkdobs::obs

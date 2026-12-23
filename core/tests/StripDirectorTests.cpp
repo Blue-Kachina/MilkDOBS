@@ -1320,6 +1320,34 @@ TEST_CASE("the parked preset is saved as parked: Back finds it again and auto is
   CHECK(after.d.livePreset() == "live");
 }
 
+TEST_CASE("the snapshot says whether somebody asked for the cue", "[core][director]") {
+  const auto byHand = [](const Rig& r) {
+    StripSnapshot s;
+    r.d.fillSnapshot(s, r.view(), r.now);
+    return s.cueByHand;
+  };
+  Rig r(manual());
+  CHECK_FALSE(byHand(r));
+  for (const Origin origin : {Origin::Dock, Origin::Hotkey, Origin::Websocket, Origin::Osc, Origin::Auto}) {
+    AppliedCommand cue = Rig::cmd(Verb::Cue);
+    cue.args.text = "p1";
+    cue.origin = origin;
+    r.apply(cue);
+    CHECK(byHand(r) == (origin != Origin::Auto)); // Auto: a follower's copy
+  }
+  r.cue("p2");
+  CHECK(byHand(r));
+  r.apply(Rig::cmd(Verb::Cancel));
+  CHECK_FALSE(byHand(r));
+
+  // After a restart: one that waited for its take still does.
+  for (const SavedCue::Kind kind : {SavedCue::Kind::Cue, SavedCue::Kind::Auto}) {
+    Rig after(manual());
+    after.d.restoreCue({kind, "p3"}, 0);
+    CHECK(byHand(after) == (kind == SavedCue::Kind::Cue));
+  }
+}
+
 TEST_CASE("a restored cue never replaces one the operator already made, and a cancelled one is not saved",
           "[core][director][t50]") {
   Rig r(manual());

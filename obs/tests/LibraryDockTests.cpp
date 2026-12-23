@@ -12,8 +12,8 @@
 #include <QElapsedTimer>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QScrollBar>
-#include <QTabBar>
 #include <QTreeView>
 #include <cstdio>
 #include <filesystem>
@@ -84,7 +84,8 @@ void exercise(const std::string& folder, int expected) {
                              [&](const core::Command& command) {
                                store.edit(command.verb, command.args);
                                return true;
-                             }});
+                             },
+                             [&](const core::LibraryView& view) { store.setView(view); }});
   widget.resize(600, 500);
   widget.show();
 
@@ -103,7 +104,7 @@ void exercise(const std::string& folder, int expected) {
   CHECK(shown < kNewScanMs);
 
   auto* search = widget.findChild<QLineEdit*>("library.search");
-  auto* tabs = widget.findChild<QTabBar*>("library.tab");
+  auto* tabs = widget.findChild<QComboBox*>("library.tab");
   auto* sort = widget.findChild<QComboBox*>("library.sort");
   auto* view = widget.findChild<QTreeView*>("library.list");
   REQUIRE((search && tabs && sort && view));
@@ -130,9 +131,31 @@ void exercise(const std::string& folder, int expected) {
     step([&] { tabs->setCurrentIndex(i); });
   }
   auto* bar = view->verticalScrollBar();
-  for (int i = 0; i <= 10; ++i) {
-    step([&] { bar->setValue(bar->maximum() * i / 10); });
+  const auto scroll = [&] {
+    for (int i = 0; i <= 10; ++i) {
+      step([&] { bar->setValue(bar->maximum() * i / 10); });
+    }
+  };
+  scroll();
+  auto* fold = widget.findChild<QAbstractButton*>("library.foldall");
+  REQUIRE(fold);
+  // Every grouping, with all of its groups open: the longest list there is.
+  for (const auto group : {core::LibraryGroup::Rating,
+                           core::LibraryGroup::Tag,
+                           core::LibraryGroup::Author,
+                           core::LibraryGroup::None,
+                           core::LibraryGroup::Folder}) {
+    step([&] { widget.setGroup(group); });
+    if (group != core::LibraryGroup::None) {
+      step([&] { fold->click(); });
+      step([&] { fold->click(); });
+    }
+    step([&] { search->setText(QStringLiteral("e")); });
+    step([&] { search->clear(); });
+    scroll();
   }
+  step([&] { widget.toggleFolder("dancer"); });
+  step([&] { widget.toggleFolder("dancer"); });
   CHECK(worstKey < kKeystrokeMs);
 
   widget.selectRow(expected - 1);
@@ -140,8 +163,11 @@ void exercise(const std::string& folder, int expected) {
   REQUIRE_FALSE(last.empty());
   CHECK(widget.cueCurrent());
   CHECK(cued == last);
-  const auto* model = view->model();
-  std::unique_ptr<QMimeData> drag(model->mimeData({model->index(expected - 1, 1)}));
+  auto* tree = dynamic_cast<obs::LibraryTree*>(view);
+  auto* list = dynamic_cast<obs::LibraryList*>(view->model());
+  REQUIRE((tree && list));
+  tree->openAll(true); // what follows clicks rows; a real pack's many groups start closed
+  std::unique_ptr<QMimeData> drag(list->mimeData({list->indexOf(expected - 1)}));
   REQUIRE(drag);
   CHECK(drag->data("application/x-milkdobs-preset").toStdString() == last);
 
@@ -157,7 +183,7 @@ void exercise(const std::string& folder, int expected) {
   CHECK(update < kKeystrokeMs);
   CHECK(widget.currentPreset() == last);
 
-  // Hearts: a click in the first column or the button; a double click there does not cue.
+  // Hearts: a click on it or on the button; a double click there does not cue.
   auto* heart = widget.findChild<QAbstractButton*>("library.favourite");
   REQUIRE(heart);
   const auto sync = [&] {
@@ -167,12 +193,38 @@ void exercise(const std::string& folder, int expected) {
   const std::string first = widget.presetAt(2); // `last` heads the list now: it was prepared
   cued.clear();
   REQUIRE(first != last);
-  emit view->clicked(model->index(2, 0));
-  emit view->doubleClicked(model->index(2, 0));
+  const auto mouse = [&](QEvent::Type type, const QPoint& at) { // straight to the widget: nothing reaches the desktop
+    QMouseEvent event(type,
+                      at,
+                      view->viewport()->mapToGlobal(at),
+                      Qt::LeftButton,
+                      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                      Qt::NoModifier);
+    QCoreApplication::sendEvent(view->viewport(), &event);
+  };
+  const auto click = [&](int row, bool onHeart) {
+    const QModelIndex index = list->indexOf(row);
+    view->scrollTo(index);
+    const QPoint at = onHeart ? tree->heartRect(index).center() : view->visualRect(index).center();
+    mouse(QEvent::MouseButtonPress, at);
+    mouse(QEvent::MouseButtonRelease, at);
+    return at;
+  };
+  CHECK(tree->heartRect(list->indexOf(2)).width() >= 28);
+  CHECK(tree->heartRect(list->indexOf(2)).height() >= 28);
+  const QPoint there = click(2, true);
   CHECK(cued.empty());
+  CHECK(widget.currentPreset() == last); // a heart does not choose its row
   sync();
   CHECK(store.infoOf(first).favourite);
-  CHECK(model->index(2, 0).data().toString() == QStringLiteral("\u2665"));
+  mouse(QEvent::MouseButtonDblClick, there);
+  mouse(QEvent::MouseButtonRelease, there);
+  CHECK(cued.empty());
+  sync();
+  CHECK_FALSE(store.infoOf(first).favourite); // the second of two quick clicks takes it away again
+  click(2, true);
+  sync();
+  CHECK(store.infoOf(first).favourite);
   CHECK_FALSE(heart->isChecked()); // the current row is another one
   heart->click();
   sync();
@@ -185,7 +237,10 @@ void exercise(const std::string& folder, int expected) {
   sync();
   CHECK(widget.rows() == 1);
   CHECK_FALSE(heart->isEnabled()); // the row it stood for has left this tab
-  emit view->clicked(model->index(0, 1)); // the other columns only select
+  mouse(QEvent::MouseButtonDblClick, click(0, false)); // the rest of the row chooses it, and cues it
+  mouse(QEvent::MouseButtonRelease, view->visualRect(list->indexOf(0)).center());
+  CHECK(widget.currentPreset() == widget.presetAt(0));
+  CHECK(cued == widget.presetAt(0));
   sync();
   CHECK(widget.rows() == 1);
 
@@ -229,7 +284,7 @@ void exercise(const std::string& folder, int expected) {
   CHECK(widget.rows() == 1);
 
   std::printf("library %d presets: scan %.0f ms (loader), queueing it %.2f ms, first show %.0f ms, "
-              "worst keystroke/sort/tab/scroll %.1f ms, live update %.1f ms\n",
+              "worst keystroke/sort/filter/group/scroll %.1f ms, live update %.1f ms\n",
               expected,
               scanMs,
               asked,

@@ -73,7 +73,7 @@ TEST_CASE("tabs: favourites, rated, originals and recent", "[library]") {
 
 TEST_CASE("the tag filter takes any of its tags", "[library]") {
   const LibraryModel library = sample();
-  CHECK(library.allTags() == Names{"ambient", "slow", "strobe", "techno"});
+  CHECK(library.metadata().allTags() == Names{"ambient", "slow", "strobe", "techno"}); // allTags() has the folders' too
   CHECK(names(library, {"", LibraryTab::All, {"Strobe"}}) == Names{"Grid Pulse"});
   CHECK(names(library, {"", LibraryTab::All, {"strobe", "ambient"}}) ==
         Names{"Fractal Sea", "Grid Pulse"});
@@ -155,4 +155,144 @@ TEST_CASE("a cue from the library goes to the strips given", "[library][bus]") {
   CHECK(command->origin == Origin::Dock);
   CHECK(bus.submit(*command).outcome == Outcome::Accepted);
   CHECK(cued == std::vector<std::pair<StripId, std::string>>{{"a", "bundle:x.milk"}});
+}
+
+TEST_CASE("the nearest folders and the author come out of a path", "[library]") {
+  CHECK(nearestFolders("D:/Packs/Cream/Particles/Blobby") == "Particles/Blobby");
+  CHECK(nearestFolders("D:\\Packs\\Blobby\\") == "Packs/Blobby");
+  CHECK(nearestFolders("D:/presets") == "presets");
+  CHECK(nearestFolders("D:/").empty());
+  CHECK(nearestFolders("/").empty());
+  CHECK(nearestFolders("").empty());
+
+  CHECK(splitPresetName("Geiss - Drift").author == "Geiss");
+  CHECK(splitPresetName("Martin - QBikal - Surface").title == "QBikal - Surface"); // only the first dash counts
+  CHECK(splitPresetName("fiberglass-Fvese-remix").author.empty());
+  CHECK(splitPresetName("fiberglass-Fvese-remix").title == "fiberglass-Fvese-remix");
+  CHECK(splitPresetName(" - lost").author.empty());
+  CHECK(splitPresetName("Geiss - ").title == "Geiss - ");
+}
+
+namespace {
+
+/// Two sources that point straight at an inner folder, so `folder` is empty for both.
+LibraryModel packs() {
+  LibraryModel library;
+  const auto add = [](const std::string& nearest, const std::string& name) {
+    return LibraryPreset{"D:/Cream/" + nearest + "/" + name + ".milk", false, "", nearest};
+  };
+  library.setPresets({add("Particles/Blobby", "geite' - bornless"),
+                      add("Particles/Blobby", "Lice - veritubule"),
+                      add("Particles/Crystal", "Geite' - spooksville roams"),
+                      add("Dancer/Blobby", "sway"),
+                      add("Waveform/Wire Flower", "Geiss - Drift"),
+                      add("Waveform/Wire Flower", "geiss - Flower"),
+                      {"alone.milk"}});
+  PresetMetadata metadata;
+  metadata.set("Geiss - Drift.milk", {4, false, {"slow"}});
+  metadata.set("sway.milk", {5, false, {"blobby"}}); // the user's own tag with a folder's name
+  library.setMetadata(std::move(metadata));
+  return library;
+}
+
+/// "name(count)", an inner group after its outer one with '>'; the kinds without a name as "?".
+Names headings(const std::vector<LibraryBranch>& branches) {
+  Names out;
+  for (const auto& b : branches) {
+    out.push_back((b.name.empty() ? "?" : b.name) + "(" + std::to_string(b.count()) + ")");
+    for (const auto& inner : b.inside) {
+      out.push_back("> " + inner.name + "(" + std::to_string(inner.count()) + ")");
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+TEST_CASE("groups by folder, author, tag and rating", "[library][group]") {
+  const LibraryModel library = packs();
+  const auto all = library.query({});
+  CHECK(library.group(all, LibraryGroup::None).empty());
+  CHECK(headings(library.group(all, LibraryGroup::Folder)) == Names{"Dancer(1)",
+                                                                    "> Blobby(1)",
+                                                                    "Particles(3)",
+                                                                    "> Blobby(2)",
+                                                                    "> Crystal(1)",
+                                                                    "Waveform(2)",
+                                                                    "> Wire Flower(2)",
+                                                                    "?(1)"});
+  // Capitals do not make another author; one preset does not make a group.
+  const auto authors = library.group(all, LibraryGroup::Author);
+  CHECK(headings(authors) == Names{"Geiss(2)", "geite'(2)", "?(1)", "?(2)"});
+  CHECK(authors[2].kind == LibraryBranch::Kind::OtherAuthors);
+  CHECK(authors[3].kind == LibraryBranch::Kind::NoAuthor);
+  // The same folder name under two parents is one tag, and so is the user's own; nobody is in it twice.
+  CHECK(headings(library.group(all, LibraryGroup::Tag)) == Names{"blobby(3)",
+                                                                 "crystal(1)",
+                                                                 "dancer(1)",
+                                                                 "particles(3)",
+                                                                 "slow(1)",
+                                                                 "waveform(2)",
+                                                                 "wire flower(2)",
+                                                                 "?(1)"});
+  CHECK(headings(library.group(all, LibraryGroup::Rating)) == Names{"5(1)", "4(1)", "?(5)"});
+
+  // Every preset of the query is there, in the query's order.
+  LibraryQuery query;
+  query.sort = LibrarySort::Rating;
+  query.text = "ge";
+  const auto shown = library.query(query);
+  const auto folders = library.group(shown, LibraryGroup::Folder);
+  REQUIRE(folders.back().inside.size() == 1);
+  CHECK(library.row(folders.back().inside[0].rows.front()).name == "Geiss - Drift");
+  std::size_t total = 0;
+  for (const auto& b : folders) {
+    total += b.count();
+  }
+  CHECK(total == shown.size());
+
+  for (const auto group :
+       {LibraryGroup::None, LibraryGroup::Folder, LibraryGroup::Author, LibraryGroup::Tag, LibraryGroup::Rating}) {
+    CHECK(parseLibraryGroup(libraryGroupName(group)) == group);
+  }
+  CHECK_FALSE(parseLibraryGroup("size"));
+}
+
+TEST_CASE("folder names are tags until they are switched off, and are never stored", "[library][group]") {
+  LibraryModel library = packs();
+  const PresetMetadata before = library.metadata();
+  CHECK(library.allTags() ==
+        Names{"blobby", "crystal", "dancer", "particles", "slow", "waveform", "wire flower"});
+  CHECK(names(library, {"particles crystal"}) == Names{"Geite' - spooksville roams"});
+  CHECK(names(library, {"", LibraryTab::All, {"Blobby"}}) == Names{"geite' - bornless", "Lice - veritubule", "sway"});
+
+  library.setFoldersOff({"blobby", "particles"});
+  CHECK(library.allTags() == Names{"blobby", "crystal", "dancer", "slow", "waveform", "wire flower"});
+  CHECK(names(library, {"", LibraryTab::All, {"blobby"}}) == Names{"sway"}); // the user's own tag stays
+  CHECK(names(library, {"particles"}).empty());
+  CHECK(library.group(library.query({}), LibraryGroup::Folder).size() == 4); // the folders themselves are still there
+  CHECK(headings(library.folders()).size() == 8);
+  CHECK(library.metadata() == before);
+
+  library.setPresets({{"D:/x/Particles/Blobby/a.milk", false, "", "Particles/Blobby"}}); // a rescan keeps the choice
+  CHECK(library.row(0).folderTags.empty());
+  library.setFoldersOff({});
+  CHECK(library.row(0).folderTags == Names{"particles", "blobby"});
+  CHECK(library.row(0).nearest == "Particles/Blobby");
+}
+
+TEST_CASE("the library view survives a round trip and refuses a newer file", "[library][group]") {
+  LibraryView view;
+  CHECK(view.group == LibraryGroup::Folder);
+  view.group = LibraryGroup::Tag;
+  view.foldersOff = {"presets", "wire flower"};
+  CHECK(LibraryView::parse(view.serialize()) == view);
+  // A file of version 1, as it was first written. It must keep decoding.
+  CHECK(LibraryView::parse("milkdobs-library-view 1\ngroup\ttag\nfolder-off\tpresets\nfolder-off\twire flower\n") ==
+        view);
+  const auto odd = LibraryView::parse("milkdobs-library-view 1\r\ngroup\tsize\r\nwhat\nnew\tthing\r\n");
+  REQUIRE(odd);
+  CHECK(*odd == LibraryView{});
+  CHECK_FALSE(LibraryView::parse("milkdobs-library-view 2\ngroup\ttag\n"));
+  CHECK_FALSE(LibraryView::parse("something else"));
 }

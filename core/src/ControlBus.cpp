@@ -204,6 +204,10 @@ double pictureLevel(double fade, double crossGain, double dark) noexcept {
   return fade * crossGain * (1.0 - std::clamp(dark, 0.0, 1.0));
 }
 
+double pictureOpacity(double fade, double crossGain, bool fadeToBlack, double clear) noexcept {
+  return (fadeToBlack ? 1.0 : fade) * crossGain * crossGain * (1.0 - std::clamp(clear, 0.0, 1.0));
+}
+
 MasterSnapshot masterSnapshot(MasterState state, const ClockView& leader, std::int64_t nowNs) {
   MasterSnapshot out;
   out.state = std::move(state);

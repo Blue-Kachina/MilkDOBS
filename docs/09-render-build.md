@@ -139,6 +139,8 @@ docs/  records/                                         # this kit
 
 ## Packaging
 
+- **The build must be of the tree that packages it, and up to date.** The DLL comes from the build folder, the locale and effects from the source tree. `New-Package.ps1` stops when the CMake cache names another tree, or when a Ninja dry run has something to do. Package a worktree with the script in that worktree.
+
 | OS | Format | Install location |
 |---|---|---|
 | Windows | Inno Setup installer plus a zip. Signed when signing is set up (copy the SignPath knowledge from MilkDAWp2). | `%ProgramData%\obs-studio\plugins\milkdobs\{bin\64bit,data}`, the per-machine plugin path in current OBS. Check it at M0 against the OBS version in use, and fall back to the documented folder for that version. |

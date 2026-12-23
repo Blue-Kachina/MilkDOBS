@@ -3,322 +3,335 @@
 
 #include "dock/LibraryDock.Widget.h"
 
-#include <QAbstractTableModel>
-#include <QAction>
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QHBoxLayout>
-#include <QHeaderView>
-#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMenu>
-#include <QMimeData>
-#include <QRadioButton>
+#include <QPainter>
 #include <QScrollBar>
 #include <QShortcut>
-#include <QTabBar>
-#include <QToolButton>
-#include <QTreeView>
+#include <QSignalBlocker>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <utility>
-#include <vector>
 
+#include "dock/DockWidgets.h"
+#include "dock/LibraryDock.Folders.h"
 #include "milkdobs/core/RackModel.h"
 
 namespace milkdobs::obs {
 
 namespace {
 
-enum Column : int { Favourite, Rating, Name, Tags, Prepare, Columns };
+constexpr int kMessageMs = 6000;
+constexpr int kGap = 6;
 
-QString qs(const std::string& text) {
-  return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+constexpr std::array kGroups{core::LibraryGroup::None,
+                             core::LibraryGroup::Folder,
+                             core::LibraryGroup::Author,
+                             core::LibraryGroup::Tag,
+                             core::LibraryGroup::Rating};
+
+/// A groove around the buttons of one choice, as in the rack's header.
+QHBoxLayout* groove(QHBoxLayout* in, QWidget* parent) {
+  auto* box = new Card(parent, Card::Fill::Groove);
+  auto* layout = new QHBoxLayout(box);
+  layout->setContentsMargins(2, 2, 2, 2);
+  layout->setSpacing(0);
+  in->addWidget(box, 0, Qt::AlignVCenter);
+  return layout;
 }
 
-} // namespace
-
-/// The query's result over the core model. Only the rows on screen are ever made into text.
-class LibraryList final : public QAbstractTableModel {
+/// A small picture beside a line of text.
+class GlyphLabel final : public QWidget {
 public:
-  explicit LibraryList(std::function<QString(const char*)> text) : text_(std::move(text)) {}
+  GlyphLabel(QWidget* parent, Glyph glyph) : QWidget(parent), glyph_(glyph) { setFixedSize(14, 14); }
 
-  [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override {
-    return parent.isValid() ? 0 : static_cast<int>(shown_.size());
-  }
-  [[nodiscard]] int columnCount(const QModelIndex& parent = {}) const override {
-    return parent.isValid() ? 0 : Columns;
-  }
-
-  [[nodiscard]] QVariant
-  headerData(int section, Qt::Orientation orientation, int role) const override {
-    static constexpr const char* kKeys[] = {
-        "Column.favourite", "Column.rating", "Column.name", "Column.tags", "Column.prepare"};
-    if (orientation != Qt::Horizontal || section < 0 || section >= Columns) {
-      return {};
-    }
-    if (section == Favourite && role == Qt::DisplayRole) {
-      return QStringLiteral("\u2665"); // the column is as narrow as its heart
-    }
-    if (role != Qt::DisplayRole &&
-        (section != Favourite || (role != Qt::AccessibleTextRole && role != Qt::ToolTipRole))) {
-      return {};
-    }
-    return text_(kKeys[section]);
-  }
-
-  [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override {
-    if (!index.isValid() || index.row() >= rowCount() ||
-        (role != Qt::DisplayRole && role != Qt::ToolTipRole && role != Qt::AccessibleTextRole)) {
-      return {};
-    }
-    const core::LibraryRow row = library_->row(shown_[static_cast<std::size_t>(index.row())]);
-    if (role == Qt::ToolTipRole && index.column() == Favourite) {
-      return text_(row.info.favourite ? "Favourite.remove" : "Favourite.add");
-    }
-    if (role == Qt::ToolTipRole) {
-      return qs(row.folder.empty() ? row.name : row.folder + "/" + row.name);
-    }
-    switch (index.column()) {
-      case Favourite:
-        if (role == Qt::AccessibleTextRole) {
-          return text_(row.info.favourite ? "Favourite.yes" : "Favourite.no");
-        }
-        return row.info.favourite ? QStringLiteral("\u2665") : QStringLiteral("\u2661");
-      case Rating:
-        if (role == Qt::AccessibleTextRole) {
-          return row.info.rating;
-        }
-        return QString(row.info.rating, QChar(0x2605));
-      case Name:
-        return qs(row.name);
-      case Tags:
-        return qs(core::PresetMetadata::joinTags(row.info.tags));
-      case Prepare:
-        return row.lastPrepareMs
-                   ? QStringLiteral("%1 ms").arg(static_cast<int>(*row.lastPrepareMs + 0.5F))
-                   : QString();
-      default:
-        return {};
-    }
-  }
-
-  [[nodiscard]] Qt::ItemFlags flags(const QModelIndex& index) const override {
-    return index.isValid() ? Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled
-                           : Qt::NoItemFlags;
-  }
-  [[nodiscard]] QStringList mimeTypes() const override {
-    return {QString::fromLatin1(kPresetMimeType)};
-  }
-  [[nodiscard]] QMimeData* mimeData(const QModelIndexList& indexes) const override {
-    if (indexes.isEmpty()) {
-      return nullptr;
-    }
-    auto* data = new QMimeData;
-    data->setData(QString::fromLatin1(kPresetMimeType),
-                  QByteArray::fromStdString(presetAt(indexes.front().row())));
-    return data;
-  }
-  [[nodiscard]] Qt::DropActions supportedDragActions() const override { return Qt::CopyAction; }
-
-  [[nodiscard]] std::string presetAt(int row) const {
-    return row >= 0 && row < rowCount() ? library_->row(shown_[static_cast<std::size_t>(row)]).id
-                                        : std::string{};
-  }
-  [[nodiscard]] core::PresetInfo infoAt(int row) const {
-    return row >= 0 && row < rowCount() ? library_->row(shown_[static_cast<std::size_t>(row)]).info
-                                        : core::PresetInfo{};
-  }
-  [[nodiscard]] int rowOf(const std::string& preset) const {
-    for (int row = 0; !preset.empty() && row < rowCount(); ++row) {
-      if (presetAt(row) == preset) {
-        return row;
-      }
-    }
-    return -1;
-  }
-
-  [[nodiscard]] core::LibraryModel* library() const noexcept { return library_.get(); }
-
-  /// Swaps in a new scan and its result.
-  void reset(std::unique_ptr<core::LibraryModel> library, const core::LibraryQuery& query) {
-    beginResetModel();
-    library_ = std::move(library);
-    shown_ = library_ ? library_->query(query) : std::vector<std::size_t>{};
-    endResetModel();
-  }
-  /// Runs the query again. True when the rows changed; otherwise only their contents may have.
-  bool requery(const core::LibraryQuery& query) {
-    if (!library_) {
-      return false;
-    }
-    auto shown = library_->query(query);
-    if (shown == shown_) {
-      if (!shown_.empty()) {
-        emit dataChanged(index(0, 0), index(rowCount() - 1, Columns - 1));
-      }
-      return false;
-    }
-    beginResetModel();
-    shown_ = std::move(shown);
-    endResetModel();
-    return true;
+protected:
+  void paintEvent(QPaintEvent*) override {
+    QPainter painter(this);
+    drawGlyph(&painter, glyph_, rect(), palette().color(QPalette::WindowText));
   }
 
 private:
-  std::function<QString(const char*)> text_;
-  std::unique_ptr<core::LibraryModel> library_;
-  std::vector<std::size_t> shown_;
+  Glyph glyph_;
+};
+
+} // namespace
+
+/// The search box, with how many presets it found inside.
+class SearchBox final : public QLineEdit {
+public:
+  SearchBox(QWidget* parent, const QString& clearText) : QLineEdit(parent), clear_(new QPushButton(this)) {
+    clear_->setObjectName(QStringLiteral("library.search.clear"));
+    clear_->setText(QStringLiteral("\u00D7"));
+    clear_->setAccessibleName(clearText);
+    clear_->setToolTip(clearText);
+    clear_->setCursor(Qt::ArrowCursor);
+    clear_->setFocusPolicy(Qt::NoFocus); // Esc does it from the keyboard
+    setLook(clear_, {.height = kMinTarget, .width = kMinTarget, .flat = true});
+    clear_->hide();
+    connect(clear_, &QPushButton::clicked, this, [this] { clear(); });
+    connect(this, &QLineEdit::textChanged, this, [this] { arrange(); });
+    auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    escape->setContext(Qt::WidgetShortcut);
+    connect(escape, &QShortcut::activated, this, [this] { clear(); });
+  }
+  void setCount(const QString& count) {
+    if (count != count_) {
+      count_ = count;
+      setAccessibleDescription(count);
+      arrange();
+    }
+  }
+  [[nodiscard]] const QString& count() const noexcept { return count_; }
+
+protected:
+  void resizeEvent(QResizeEvent* event) override {
+    QLineEdit::resizeEvent(event);
+    arrange();
+  }
+  void paintEvent(QPaintEvent* event) override {
+    QLineEdit::paintEvent(event);
+    QPainter painter(this);
+    const QColor quiet = mix(palette().color(QPalette::Base), palette().color(QPalette::Text), 0.72);
+    drawGlyph(&painter, Glyph::Search, QRectF(9, (height() - 14) / 2.0, 14, 14), quiet);
+    painter.setPen(quiet);
+    painter.drawText(rect().adjusted(0, 0, -right(), 0), Qt::AlignRight | Qt::AlignVCenter, count_);
+  }
+
+private:
+  [[nodiscard]] int right() const { return text().isEmpty() ? 9 : kMinTarget + 6; }
+  void arrange() {
+    clear_->setVisible(!text().isEmpty());
+    clear_->setGeometry(width() - kMinTarget - 2, (height() - kMinTarget) / 2, kMinTarget, kMinTarget);
+    setTextMargins(24, 0, right() + fontMetrics().horizontalAdvance(count_) + 6, 0);
+    update();
+  }
+
+  QPushButton* clear_;
+  QString count_;
 };
 
 LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent)
-    : QWidget(parent), hooks_(std::move(hooks)) {
+    : QWidget(parent), hooks_(std::move(hooks)), messageOver_(new QTimer(this)) {
   setObjectName(QStringLiteral("milkdobs.library"));
-  const auto& text = hooks_.text;
-  list_ = std::make_unique<LibraryList>(text);
+  list_ = std::make_unique<LibraryList>(hooks_.text);
+  messageOver_->setSingleShot(true);
+  messageOver_->setInterval(kMessageMs);
+  connect(messageOver_, &QTimer::timeout, this, [this] { updateStatus(); });
 
   auto* all = new QVBoxLayout(this);
   all->setContentsMargins(4, 4, 4, 4);
-  all->setSpacing(4);
+  all->setSpacing(kGap);
+  all->addWidget(buildHeader());
+  tree_ = new LibraryTree(this,
+                          list_.get(),
+                          hooks_.text,
+                          {.choose = [this](const std::string&) { updateEditor(); },
+                           .heart = [this](const std::string& preset) { toggleFavourite(list_->rowOf(preset)); },
+                           .cue = [this] { cueCurrent(); },
+                           .opened = [this] { updateGroups(); }});
+  tree_->setObjectName(QStringLiteral("library.list"));
+  tree_->setAccessibleName(hooks_.text("List"));
+  all->addWidget(tree_, 1);
+  folders_ = new FolderTagsPanel(this,
+                                 {.text = hooks_.text,
+                                  .changed = [this](std::set<std::string> off) { setFoldersOff(std::move(off)); },
+                                  .done = [this] { showFolders(false); }});
+  folders_->hide();
+  all->addWidget(folders_, 1);
+  all->addWidget(buildFooter());
 
-  search_ = new QLineEdit(this);
+  fillTags();
+  updateGroups();
+  updateEditor();
+  updateStatus();
+}
+
+LibraryWidget::~LibraryWidget() {
+  tree_->setModel(nullptr); // list_ goes before the children do
+}
+
+QWidget* LibraryWidget::buildHeader() {
+  const auto& text = hooks_.text;
+  auto* card = new Card(this, Card::Fill::Open);
+  auto* lines = new QVBoxLayout(card);
+  lines->setContentsMargins(10, 8, 8, 8);
+  lines->setSpacing(8);
+
+  auto* head = new QHBoxLayout;
+  head->setSpacing(6);
+  auto* words = new QVBoxLayout;
+  words->setSpacing(0);
+  auto* title = new QLabel(text("Heading"), card);
+  title->setStyleSheet(QStringLiteral("font-size: 18px; font-weight: bold;"));
+  words->addWidget(title);
+  status_ = new ElidedLabel(card);
+  status_->setObjectName(QStringLiteral("library.status"));
+  words->addWidget(status_);
+  head->addLayout(words, 1);
+  auto* reach = groove(head, card);
+  reachButtons_ = new QButtonGroup(this);
+  for (const auto& [id, name, key, help] :
+       {std::tuple{0, "library.reach.selected", "Reach.selected", "Reach.selected.Help"},
+        std::tuple{1, "library.reach.cursor", "Reach.cursor", "Reach.cursor.Help"}}) {
+    auto* button = makeButton(card, QString::fromLatin1(name), text(key), text(key), true);
+    button->setToolTip(text(help));
+    setLook(button, {.height = kMinTarget, .flat = true});
+    reachButtons_->addButton(button, id);
+    reach->addWidget(button);
+  }
+  reachButtons_->button(0)->setChecked(true);
+  connect(reachButtons_, &QButtonGroup::idClicked, this, [this] {
+    messageOver_->stop();
+    updateStatus();
+  });
+  lines->addLayout(head);
+
+  search_ = new SearchBox(card, text("Search.clear"));
   search_->setObjectName(QStringLiteral("library.search"));
   search_->setPlaceholderText(text("Search"));
   search_->setAccessibleName(text("Search"));
-  search_->setClearButtonEnabled(true);
-  all->addWidget(search_);
+  search_->setFixedHeight(kButtonHeight);
+  search_->setCount(text("Scanning"));
+  lines->addWidget(search_);
 
-  auto* filter = new QHBoxLayout;
-  tabs_ = new QTabBar(this);
-  tabs_->setObjectName(QStringLiteral("library.tab"));
-  tabs_->setAccessibleName(text("Tabs"));
-  tabs_->setExpanding(false);
-  for (const char* key : {"Tab.all",
-                          "Tab.favourites",
-                          "Tab.rated",
-                          "Tab.recent",
-                          "Tab.originals"}) { // LibraryTab's order
-    tabs_->addTab(text(key));
+  auto* filters = new QHBoxLayout;
+  filters->setSpacing(6);
+  const auto combo = [&](const char* name, const char* key) {
+    auto* box = new QComboBox(card);
+    nameControl(box, QString::fromLatin1(name), text(key));
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    box->setMinimumContentsLength(4);
+    box->setMaxVisibleItems(20);
+    filters->addWidget(box, 1);
+    return box;
+  };
+  which_ = combo("library.tab", "Tabs");
+  for (const char* key :
+       {"Tab.all", "Tab.favourites", "Tab.rated", "Tab.recent", "Tab.originals"}) { // LibraryTab's order
+    which_->addItem(text(key));
   }
-  tags_ = new QToolButton(this);
-  tags_->setObjectName(QStringLiteral("library.tags"));
-  tags_->setAccessibleName(text("Tags"));
-  tags_->setText(text("Tags"));
-  tags_->setPopupMode(QToolButton::InstantPopup);
-  tags_->setMenu(new QMenu(tags_));
-  tags_->setMinimumHeight(28);
-  filter->addWidget(tabs_, 1);
-  filter->addWidget(tags_);
-  all->addLayout(filter);
-
-  auto* line = new QHBoxLayout;
-  line->addWidget(new QLabel(text("CueTo"), this));
-  reach_ = new QButtonGroup(this);
-  auto* selected = new QRadioButton(text("CueTo.selected"), this);
-  selected->setObjectName(QStringLiteral("library.reach.selected"));
-  auto* cursor = new QRadioButton(text("CueTo.cursor"), this);
-  cursor->setObjectName(QStringLiteral("library.reach.cursor"));
-  selected->setChecked(true);
-  reach_->addButton(selected, 0);
-  reach_->addButton(cursor, 1);
-  line->addWidget(selected);
-  line->addWidget(cursor);
-  line->addStretch(1);
-  line->addWidget(new QLabel(text("Sort"), this));
-  sort_ = new QComboBox(this);
-  sort_->setObjectName(QStringLiteral("library.sort"));
-  sort_->setAccessibleName(text("Sort"));
-  sort_->setMinimumHeight(28);
-  for (const auto sort :
-       {core::LibrarySort::Name, core::LibrarySort::Rating, core::LibrarySort::PrepareTime}) {
+  tag_ = combo("library.tags", "Tags");
+  sort_ = combo("library.sort", "Sort");
+  for (const auto sort : {core::LibrarySort::Name, core::LibrarySort::Rating, core::LibrarySort::PrepareTime}) {
     const std::string name(core::librarySortName(sort));
     sort_->addItem(text(("Sort." + name).c_str()), qs(name));
   }
-  line->addWidget(sort_);
-  all->addLayout(line);
+  lines->addLayout(filters);
 
-  view_ = new QTreeView(this);
-  view_->setObjectName(QStringLiteral("library.list"));
-  view_->setAccessibleName(text("List"));
-  view_->setModel(list_.get());
-  view_->setRootIsDecorated(false);
-  view_->setUniformRowHeights(true); // the view then never measures 10 000 rows
-  view_->setAllColumnsShowFocus(true);
-  view_->setSelectionBehavior(QAbstractItemView::SelectRows);
-  view_->setSelectionMode(QAbstractItemView::SingleSelection);
-  view_->setDragEnabled(true);
-  view_->setDragDropMode(QAbstractItemView::DragOnly);
-  view_->setToolTip(text("DragHelp"));
-  auto* header = view_->header();
-  header->setStretchLastSection(false);
-  header->setSectionResizeMode(
-      Name, QHeaderView::Stretch); // fixed widths elsewhere: no measuring of every row
-  header->setMinimumSectionSize(20);
-  header->setSectionResizeMode(Favourite, QHeaderView::Fixed);
-  view_->setColumnWidth(Favourite, 28);
-  view_->setColumnWidth(Rating, 80);
-  view_->setColumnWidth(Tags, 140);
-  view_->setColumnWidth(Prepare, 70);
-  all->addWidget(view_, 1);
+  auto* grouping = new QHBoxLayout;
+  grouping->setSpacing(6);
+  grouping->addWidget(new QLabel(text("GroupBy"), card));
+  auto* choice = groove(grouping, card);
+  groups_ = new QButtonGroup(this);
+  for (const auto group : kGroups) {
+    const std::string name(core::libraryGroupName(group));
+    const QString label = text(("GroupBy." + name).c_str());
+    auto* button = makeButton(card,
+                              QStringLiteral("library.group.") + qs(name),
+                              label,
+                              text("GroupBy") + QLatin1Char(' ') + label,
+                              true);
+    setLook(button, {.height = kMinTarget, .flat = true});
+    groups_->addButton(button, static_cast<int>(group));
+    choice->addWidget(button);
+  }
+  grouping->addStretch(1);
+  foldersButton_ =
+      makeButton(card, QStringLiteral("library.folders.show"), {}, text("Folders.Title"), true);
+  foldersButton_->setToolTip(text("Folders.show.Help"));
+  setGlyph(foldersButton_, Glyph::Folder);
+  foldAll_ = makeButton(card, QStringLiteral("library.foldall"), {}, text("FoldAll.close"));
+  for (auto* button : {foldersButton_, foldAll_}) {
+    setLook(button, {.height = kButtonHeight, .width = kButtonHeight});
+    grouping->addWidget(button);
+  }
+  QSizePolicy keepsPlace = foldAll_->sizePolicy();
+  keepsPlace.setRetainSizeWhenHidden(true); // the buttons beside it must not jump
+  foldAll_->setSizePolicy(keepsPlace);
+  lines->addLayout(grouping);
 
-  auto* editor = new QHBoxLayout; // for the chosen preset
-  message_ = new QLabel(this);
-  message_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-  count_ = new QLabel(text("Scanning"), this);
-  heart_ = new QToolButton(this);
-  heart_->setObjectName(QStringLiteral("library.favourite"));
-  heart_->setCheckable(true);
-  heart_->setMinimumHeight(28);
-  heart_->setText(text("Favourite"));
+  connect(search_, &QLineEdit::textChanged, this, [this] { requery(); });
+  connect(which_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
+  connect(tag_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
+  connect(sort_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
+  connect(groups_, &QButtonGroup::idClicked, this, [this](int id) { setGroup(static_cast<core::LibraryGroup>(id)); });
+  connect(foldersButton_, &QPushButton::clicked, this, [this](bool on) { showFolders(on); });
+  connect(foldAll_, &QPushButton::clicked, this, [this] { tree_->openAll(!tree_->anyOpen()); });
+  connect(search_, &QLineEdit::returnPressed, this, [this] {
+    if (currentPreset().empty()) {
+      selectRow(0);
+    }
+    cueCurrent();
+  });
+  return card;
+}
+
+QWidget* LibraryWidget::buildFooter() {
+  const auto& text = hooks_.text;
+  auto* card = new Card(this, Card::Fill::Open);
+  auto* lines = new QVBoxLayout(card);
+  lines->setContentsMargins(10, 8, 8, 8);
+  lines->setSpacing(8);
+  auto* words = new QVBoxLayout;
+  words->setSpacing(2);
+  name_ = new ElidedLabel(card);
+  name_->setObjectName(QStringLiteral("library.name"));
+  name_->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  words->addWidget(name_);
+  auto* from = new QHBoxLayout;
+  from->setSpacing(5);
+  from->addWidget(new GlyphLabel(card, Glyph::Folder));
+  from_ = new ElidedLabel(card);
+  from_->setObjectName(QStringLiteral("library.from"));
+  from->addWidget(from_, 1);
+  words->addLayout(from);
+  lines->addLayout(words);
+
+  auto* editor = new QHBoxLayout;
+  editor->setSpacing(6);
+  heart_ = makeButton(card, QStringLiteral("library.favourite"), {}, text("Favourite"), true);
   heart_->setToolTip(text("Favourite.Help"));
+  setGlyph(heart_, Glyph::Heart);
+  setLook(heart_, {.height = kStageHeight, .width = kStageHeight, .plain = true});
   editor->addWidget(heart_);
+  auto* rating = groove(editor, card);
   for (std::size_t i = 0; i < stars_.size(); ++i) {
     const int number = static_cast<int>(i) + 1;
-    auto* star = new QToolButton(this);
-    star->setObjectName(QStringLiteral("library.rate%1").arg(number));
-    star->setCheckable(true);
-    star->setMinimumHeight(28);
-    star->setAccessibleName(text("Rate").arg(number));
-    star->setToolTip(text("Rate").arg(number));
-    connect(star, &QToolButton::clicked, this, [this, number] {
+    auto* star = makeButton(
+        card, QStringLiteral("library.rate%1").arg(number), {}, text("Rate").arg(number), true);
+    setGlyph(star, Glyph::Star);
+    setLook(star, {.height = kButtonHeight, .width = kMinTarget, .plain = true, .flat = true});
+    connect(star, &QPushButton::clicked, this, [this, number] {
       updateEditor(); // they show what is stored, not what was pressed
       rateCurrent(number);
     });
-    editor->addWidget(star);
+    rating->addWidget(star);
     stars_[i] = star;
   }
-  tagEdit_ = new QLineEdit(this);
+  tagEdit_ = new QLineEdit(card);
   tagEdit_->setObjectName(QStringLiteral("library.tagedit"));
   tagEdit_->setAccessibleName(text("TagEdit"));
   tagEdit_->setPlaceholderText(text("TagEdit"));
   tagEdit_->setToolTip(text("TagEdit.Help"));
-  tagEdit_->setMinimumWidth(80);
+  tagEdit_->setMinimumWidth(60);
+  tagEdit_->setFixedHeight(kStageHeight);
   editor->addWidget(tagEdit_, 1);
-  all->addLayout(editor);
+  cue_ = makeButton(card, QStringLiteral("library.cue"), text("Cue"), text("Cue"));
+  cue_->setToolTip(text("Cue.Help"));
+  setLook(cue_, {.height = kStageHeight, .width = 72, .primary = true});
+  editor->addWidget(cue_);
+  lines->addLayout(editor);
 
-  auto* foot = new QHBoxLayout;
-  foot->addWidget(message_, 1);
-  foot->addWidget(count_);
-  all->addLayout(foot);
-
-  connect(search_, &QLineEdit::textChanged, this, [this] { requery(false); });
-  connect(tabs_, &QTabBar::currentChanged, this, [this] { requery(false); });
-  connect(sort_, &QComboBox::currentIndexChanged, this, [this] { requery(false); });
-  connect(view_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
-    if (index.column() != Favourite) { // two quick clicks on a heart must not cue
-      cueCurrent();
-    }
-  });
-  connect(view_, &QTreeView::clicked, this, [this](const QModelIndex& index) {
-    if (index.column() == Favourite) {
-      toggleFavourite(index.row());
-    }
-  });
-  connect(heart_, &QToolButton::clicked, this, [this] {
+  connect(heart_, &QPushButton::clicked, this, [this] {
     updateEditor(); // it shows what is stored, not what was pressed
-    toggleFavourite(view_->currentIndex().row());
+    toggleFavourite(list_->rowOf(currentPreset()));
   });
+  connect(cue_, &QPushButton::clicked, this, [this] { cueCurrent(); });
   connect(tagEdit_, &QLineEdit::editingFinished, this, [this] { commitTags(); }); // Enter, or leaving the box
   auto* undo = new QShortcut(QKeySequence(Qt::Key_Escape), tagEdit_);
   undo->setContext(Qt::WidgetShortcut);
@@ -326,95 +339,136 @@ LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent)
     tagEdit_->setModified(false);
     updateEditor();
   });
-  connect(view_->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] { updateEditor(); });
-  for (const int key : {Qt::Key_Return, Qt::Key_Enter}) {
-    auto* shortcut = new QShortcut(QKeySequence(key), view_);
-    shortcut->setContext(Qt::WidgetShortcut);
-    connect(shortcut, &QShortcut::activated, this, [this] { cueCurrent(); });
-  }
-  connect(search_, &QLineEdit::returnPressed, this, [this] {
-    if (currentPreset().empty()) {
-      selectRow(0);
-    }
-    cueCurrent();
-  });
-  buildTagMenu();
-  updateEditor();
+  return card;
 }
 
-LibraryWidget::~LibraryWidget() {
-  view_->setModel(nullptr); // list_ goes before the children do
-}
-
-void LibraryWidget::buildTagMenu() {
-  QMenu* menu = tags_->menu();
-  menu->clear();
-  std::vector<std::string> known =
+void LibraryWidget::fillTags() {
+  const QString chosen = tag_->currentData().toString();
+  const std::vector<std::string> known =
       list_->library() != nullptr ? list_->library()->allTags() : std::vector<std::string>{};
-  std::erase_if(tagFilter_, [&](const std::string& tag) {
-    return std::find(known.begin(), known.end(), tag) == known.end();
-  });
+  std::vector<std::pair<QString, QString>> items{{hooks_.text("Tags.any"), QString()}};
   for (const auto& tag : known) {
-    QAction* action = menu->addAction(qs(tag));
-    action->setCheckable(true);
-    action->setChecked(std::find(tagFilter_.begin(), tagFilter_.end(), tag) != tagFilter_.end());
-    connect(action, &QAction::toggled, this, [this, tag](bool on) {
-      std::erase(tagFilter_, tag);
-      if (on) {
-        tagFilter_.push_back(tag);
-      }
-      requery(false);
-    });
+    items.emplace_back(qs(tag), qs(tag));
   }
-  tags_->setEnabled(!known.empty());
-  tags_->setText(tagFilter_.empty()
-                     ? hooks_.text("Tags")
-                     : hooks_.text("Tags") + QStringLiteral(" (%1)").arg(tagFilter_.size()));
+  const bool there = chosen.isEmpty() || std::binary_search(known.begin(), known.end(), chosen.toStdString());
+  const QSignalBlocker quiet(tag_); // whoever calls this runs the query
+  refreshCombo(tag_, items, there ? chosen : QString());
+  tag_->setEnabled(!known.empty());
 }
 
-void LibraryWidget::requery(bool newModel) {
+void LibraryWidget::requery() {
   core::LibraryQuery query;
   query.text = search_->text().toStdString();
-  query.tab = static_cast<core::LibraryTab>(std::max(0, tabs_->currentIndex()));
-  query.sort = core::parseLibrarySort(sort_->currentData().toString().toStdString())
-                   .value_or(core::LibrarySort::Name);
-  query.tags = tagFilter_;
-  tags_->setText(tagFilter_.empty()
-                     ? hooks_.text("Tags")
-                     : hooks_.text("Tags") + QStringLiteral(" (%1)").arg(tagFilter_.size()));
-  const std::string current = newModel ? std::string{} : currentPreset();
-  if (list_->requery(query) && !current.empty()) {
-    selectRow(list_->rowOf(current));
+  query.tab = static_cast<core::LibraryTab>(std::max(0, which_->currentIndex()));
+  query.sort =
+      core::parseLibrarySort(sort_->currentData().toString().toStdString()).value_or(core::LibrarySort::Name);
+  if (const QString tag = tag_->currentData().toString(); !tag.isEmpty()) {
+    query.tags = {tag.toStdString()};
   }
+  if (list_->requery(query, view_.group)) {
+    tree_->showAgain(!search_->text().trimmed().isEmpty());
+    tree_->restoreCurrent();
+  }
+  tree_->viewport()->update();
   updateCount();
   updateEditor();
 }
 
+void LibraryWidget::setGroup(core::LibraryGroup group) {
+  showFolders(false);
+  if (group == view_.group) {
+    return;
+  }
+  view_.group = group;
+  hooks_.keep(view_);
+  updateGroups();
+  requery();
+}
+
+void LibraryWidget::updateGroups() {
+  if (folders_ == nullptr) {
+    return; // still being built
+  }
+  groups_->button(static_cast<int>(view_.group))->setChecked(true);
+  const bool panel = !folders_->isHidden();
+  foldersButton_->setChecked(panel);
+  const bool open = tree_->anyOpen();
+  foldAll_->setVisible(!panel && view_.group != core::LibraryGroup::None);
+  if (foldAll_->property("milkdobsOpen") != QVariant(open)) {
+    foldAll_->setProperty("milkdobsOpen", open);
+    setGlyph(foldAll_, open ? Glyph::CloseAll : Glyph::OpenAll);
+    const QString words = hooks_.text(open ? "FoldAll.close" : "FoldAll.open");
+    foldAll_->setAccessibleName(words);
+    foldAll_->setToolTip(words);
+  }
+}
+
+void LibraryWidget::showFolders(bool on) {
+  if (on && folders_->isHidden() && list_->library() != nullptr) {
+    folders_->fill(list_->library()->folders(), view_.foldersOff);
+  }
+  const bool hadFocus = folders_->isAncestorOf(focusWidget());
+  folders_->setVisible(on);
+  tree_->setVisible(!on);
+  if (on) {
+    folders_->takeFocus();
+  } else if (hadFocus) {
+    tree_->setFocus(Qt::OtherFocusReason);
+  }
+  updateGroups();
+}
+
+bool LibraryWidget::toggleFolder(const std::string& name) {
+  if (folders_->isHidden() && list_->library() != nullptr) {
+    folders_->fill(list_->library()->folders(), view_.foldersOff);
+  }
+  return folders_->toggle(name);
+}
+
+void LibraryWidget::setFoldersOff(std::set<std::string> off) {
+  view_.foldersOff = std::move(off);
+  hooks_.keep(view_);
+  if (core::LibraryModel* library = list_->library()) {
+    library->setFoldersOff(view_.foldersOff);
+  }
+  fillTags();
+  requery();
+}
+
 void LibraryWidget::updateEditor() {
-  const QModelIndex current = view_->currentIndex();
-  const core::PresetInfo info = list_->infoAt(current.row());
-  heart_->setEnabled(current.isValid());
-  heart_->setChecked(info.favourite);
+  if (cue_ == nullptr) {
+    return; // still being built
+  }
+  const core::LibraryRow row = list_->rowAt(list_->rowOf(tree_->chosen()));
+  const bool any = !row.id.empty();
+  name_->setLine(any ? qs(row.name) : hooks_.text("NoPreset"));
+  QStringList folders;
+  for (const auto& tag : row.folderTags) {
+    folders += qs(tag);
+  }
+  from_->setLine(folders.isEmpty() ? hooks_.text(any ? "FromFolders.none" : "NoPreset.Help")
+                                   : hooks_.text("FromFolders").arg(folders.join(QStringLiteral(", "))));
+  heart_->setEnabled(any);
+  heart_->setChecked(row.info.favourite);
+  cue_->setEnabled(any);
   for (std::size_t i = 0; i < stars_.size(); ++i) {
-    const bool lit = static_cast<int>(i) < info.rating;
-    stars_[i]->setEnabled(current.isValid());
-    stars_[i]->setChecked(lit);
-    stars_[i]->setText(lit ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
+    stars_[i]->setEnabled(any);
+    stars_[i]->setChecked(static_cast<int>(i) < row.info.rating);
   }
   if (tagEdit_->isModified()) {
     return; // being typed: a preset that goes live or a new scan must not take the words away
   }
-  tagged_ = currentPreset();
-  tagsBefore_ = info.tags;
-  tagEdit_->setEnabled(current.isValid());
-  if (const QString tags = qs(core::PresetMetadata::joinTags(info.tags)); tagEdit_->text() != tags) {
+  tagged_ = row.id;
+  tagsBefore_ = row.info.tags;
+  tagEdit_->setEnabled(any);
+  if (const QString tags = qs(core::PresetMetadata::joinTags(row.info.tags)); tagEdit_->text() != tags) {
     tagEdit_->setText(tags); // also clears isModified()
   }
 }
 
 bool LibraryWidget::toggleFavourite(int row) {
   const std::string preset = list_->presetAt(row);
-  const bool on = !list_->infoAt(row).favourite;
+  const bool on = !list_->rowAt(row).info.favourite;
   const auto command = core::libraryFavourite(preset, on);
   if (!command || !hooks_.edit(*command)) {
     return false;
@@ -425,7 +479,7 @@ bool LibraryWidget::toggleFavourite(int row) {
 
 bool LibraryWidget::rateCurrent(int stars) {
   const std::string preset = currentPreset();
-  const int rating = list_->infoAt(view_->currentIndex().row()).rating == stars ? 0 : stars;
+  const int rating = list_->rowAt(list_->rowOf(preset)).info.rating == stars ? 0 : stars;
   const auto command = core::libraryRate(preset, rating);
   if (!command || !hooks_.edit(*command)) {
     return false;
@@ -456,25 +510,33 @@ bool LibraryWidget::commitTags() {
 
 void LibraryWidget::updateCount() {
   if (const core::LibraryModel* library = list_->library()) {
-    count_->setText(hooks_.text("Count").arg(list_->rowCount()).arg(library->size()));
+    const auto all = library->size();
+    const bool every = static_cast<std::size_t>(list_->rows()) == all;
+    search_->setCount(every ? hooks_.text(all == 1 ? "Count.one" : "Count.all").arg(all)
+                            : hooks_.text("Count").arg(list_->rows()).arg(all));
   }
 }
 
 void LibraryWidget::apply(LibraryChanges changes) {
+  if (changes.view) {
+    view_ = std::move(*changes.view); // once, before the first scan is in
+    updateGroups();
+  }
   if (!changes.model && changes.updates.empty()) {
     return;
   }
-  const std::string current = currentPreset();
-  const int scroll = view_->verticalScrollBar()->value();
-  bool metadata = false;
+  const int scroll = tree_->verticalScrollBar()->value();
+  bool tags = false;
   if (changes.model) {
-    list_->reset(std::move(changes.model), {});
-    metadata = true;
+    changes.model->setFoldersOff(view_.foldersOff); // they may have changed while it was scanning
+    list_->setLibrary(std::move(changes.model));
+    tags = true;
   }
   core::LibraryModel* library = list_->library();
   if (library == nullptr) {
     return; // nothing scanned yet: the scan will carry these
   }
+  const bool scanned = tags;
   for (auto& update : changes.updates) {
     switch (update.kind) {
       case LibraryUpdate::Kind::Played:
@@ -485,21 +547,50 @@ void LibraryWidget::apply(LibraryChanges changes) {
         break;
       case LibraryUpdate::Kind::Metadata:
         library->setMetadata(std::move(update.metadata));
-        metadata = true;
+        tags = true;
         break;
     }
   }
-  if (metadata) {
-    buildTagMenu();
+  if (tags) {
+    fillTags();
   }
-  requery(true);
-  selectRow(list_->rowOf(current));
-  view_->verticalScrollBar()->setValue(scroll);
+  if (scanned && !folders_->isHidden()) {
+    folders_->fill(library->folders(), view_.foldersOff);
+  }
+  requery();
+  tree_->doItemsLayout(); // or the place to scroll back to is not there yet
+  tree_->verticalScrollBar()->setValue(scroll);
+}
+
+void LibraryWidget::setPlaying(LibraryPlaying playing) {
+  if (list_->setPlaying(std::move(playing))) {
+    tree_->viewport()->update();
+  }
+}
+
+void LibraryWidget::setReach(LibraryReach reach) {
+  if (reach != reach_) {
+    reach_ = std::move(reach);
+    const QString words = hooks_.text("Reach.selected");
+    reachButtons_->button(0)->setText(
+        reach_.selected > 0 ? words + QLatin1Char(' ') + QString::number(reach_.selected) : words);
+    updateStatus();
+  }
+}
+
+void LibraryWidget::updateStatus() {
+  if (messageOver_->isActive()) {
+    return;
+  }
+  const bool cursor = reachButtons_->checkedId() == 1;
+  const QString& names = cursor ? reach_.cursorName : reach_.selectedNames;
+  status_->setLine(names.isEmpty() ? hooks_.text(cursor ? "CuesTo.cursor" : "NoTarget")
+                                   : hooks_.text("CuesTo").arg(names));
 }
 
 void LibraryWidget::setMessage(const QString& message) {
-  message_->setText(message);
-  message_->setToolTip(message);
+  status_->setLine(message);
+  messageOver_->start();
 }
 
 void LibraryWidget::focusSearch() {
@@ -512,25 +603,24 @@ bool LibraryWidget::cueCurrent() {
   if (preset.empty()) {
     return false;
   }
-  setMessage(hooks_.cue(preset, reach_->checkedId() == 1));
+  setMessage(hooks_.cue(preset, reachButtons_->checkedId() == 1));
   return true;
 }
 
 void LibraryWidget::selectRow(int row) {
-  if (row >= 0 && row < list_->rowCount()) {
-    view_->setCurrentIndex(list_->index(row, Name));
+  if (row >= 0 && row < list_->rows()) {
+    tree_->selectRow(row);
   }
 }
 
 int LibraryWidget::rows() const {
-  return list_->rowCount();
+  return list_->rows();
 }
 std::string LibraryWidget::presetAt(int row) const {
   return list_->presetAt(row);
 }
 std::string LibraryWidget::currentPreset() const {
-  const QModelIndex index = view_->currentIndex();
-  return index.isValid() ? list_->presetAt(index.row()) : std::string{};
+  return list_->rowOf(tree_->chosen()) >= 0 ? tree_->chosen() : std::string{};
 }
 const core::LibraryModel* LibraryWidget::library() const noexcept {
   return list_->library();

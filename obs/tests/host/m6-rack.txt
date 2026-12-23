@@ -35,9 +35,9 @@ dock press key.h
 wait 500
 dock shot r4-key-hold-on-link
 dock press key.h
-dock press menu.quantize.8bars
+dock set master.quantize 5
 wait 300
-dock press master.quantize.bar
+dock set master.quantize 2
 dock press menu.view.program
 wait 500
 dock shot r5-program-only

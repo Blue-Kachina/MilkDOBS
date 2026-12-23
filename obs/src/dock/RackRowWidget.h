@@ -18,6 +18,7 @@ class QComboBox;
 class QLabel;
 class QProgressBar;
 class QSpinBox;
+class QVBoxLayout;
 
 namespace milkdobs::obs {
 
@@ -39,7 +40,10 @@ public:
 
 protected:
   void dragEnterEvent(QDragEnterEvent* event) override;
+  void dragLeaveEvent(QDragLeaveEvent* event) override;
   void dropEvent(QDropEvent* event) override;
+  void mousePressEvent(QMouseEvent* event) override;
+  bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
   /// A box that holds a live picture, or a word while there is none.
@@ -56,6 +60,9 @@ private:
   void updateSlot(PictureSlot& slot, bool cue, bool wanted, int fps, const QWidget* viewport);
   static void dropSlot(PictureSlot& slot);
   void buildDrawer();
+  void buildCuePanel(QVBoxLayout* into);
+  void setDropping(bool on);
+  void selectWhenUsed();
   void showCue(const core::RackRow& row, std::int64_t nowNs);
   void showDrawer(const core::RackRow& row, const core::StripSnapshot& snapshot);
   QPushButton*
@@ -91,6 +98,9 @@ private:
 
   // ---- Under More ----
   QWidget* drawer_ = nullptr;
+  ElidedButton* dropZone_ = nullptr; // while nothing waits to be taken; then the panel takes its place
+  QWidget* cuePanel_ = nullptr;
+  bool dropping_ = false; // a preset is being dragged over the row
   PictureSlot upNext_;
   QPushButton* cuePreview_ = nullptr;
   Knob fade_;

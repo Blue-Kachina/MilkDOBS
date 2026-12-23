@@ -2,16 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The controller dock's widgets over a ControlBus of their own (docs/06). Nothing is shown on screen
-// (WA_DontShowOnScreen) and no input event is made: controls are pressed through the test hook's own functions.
+// (WA_DontShowOnScreen) and the desktop gets no input: controls are pressed through the test hook's own functions, and
+// a mouse press, where one matters, is a Qt event handed straight to the widget.
 // Images of the rack are written to MILKDOBS_SHOT_DIR.
 
 #include <QAbstractSlider>
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDragEnterEvent>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
 #include <QLabel>
+#include <QMimeData>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
@@ -170,6 +175,8 @@ public:
     return new FakePicture(parent, cuesAlive, fps);
   }
   void focusLibrary() override { ++libraryFocus; }
+  [[nodiscard]] bool floating() override { return floats; }
+  void setFloating(bool on) override { floats = on; }
 
   std::int64_t now = 100'000'000'000;
   core::ControlBus bus;
@@ -184,6 +191,7 @@ public:
   int displaysAlive = 0;
   int lastFps = 0;
   int libraryFocus = 0;
+  bool floats = true;
   int cuesMade = 0;
   int cuesAlive = 0;
   int lastCueFps = 0;
@@ -206,6 +214,17 @@ void open(RackWidget& rack, int width = 400, int height = 900) {
   rack.setAttribute(Qt::WA_DontShowOnScreen);
   rack.resize(width, height);
   rack.show();
+  settle(rack);
+}
+
+/// A preset that somebody cued and that is waiting for its take.
+void cueWaits(FakeHost& host, RackWidget& rack, const core::StripId& id) {
+  auto& s = host.strip(id).snapshot;
+  s.cueState = core::CueStateKind::Ready;
+  s.cueByHand = true;
+  core::copySnapshotText(s.cuePreset, "Grid Pulse");
+  settle(rack);
+  host.now += core::RackList::kCueSettleNs;
   settle(rack);
 }
 
@@ -297,6 +316,7 @@ TEST_CASE("Controls are drawn at least 28 px high in OBS's theme, also when the 
   }
   RackWidget rack(host);
   open(rack, 400, 600);
+  cueWaits(host, rack, "uuid-1");
   REQUIRE(rack.press("strip1.more"));
   settle(rack);
   REQUIRE(rack.press("strip1.setup"));
@@ -333,9 +353,8 @@ TEST_CASE("Controls are drawn at least 28 px high in OBS's theme, also when the 
     INFO(name);
     CHECK(drawnHeight(*button(rack, name)) >= 36);
   }
-  CHECK(drawnHeight(*button(rack, "master.next")) >= 48);
-  CHECK(drawnHeight(*button(rack, "master.takeall")) >= 48);
-  CHECK(button(rack, "master.next")->width() > button(rack, "master.prev")->width());
+  CHECK(drawnHeight(*button(rack, "master.next")) >= 40);
+  CHECK(drawnHeight(*button(rack, "master.takeall")) >= 40);
   CHECK(button(rack, "strip1.take")->width() > button(rack, "strip1.cut")->width());
   CHECK(rack.minimumSizeHint().width() <= 400);
 }
@@ -350,6 +369,7 @@ TEST_CASE("One open row and three closed ones fit the dock of docs/06", "[dock][
   }
   RackWidget rack(host);
   open(rack, 400, 1060);
+  cueWaits(host, rack, "uuid-1"); // the tallest it gets
   REQUIRE(rack.press("strip1.more"));
   settle(rack);
   auto* scroll = rack.findChild<QScrollArea*>();
@@ -370,7 +390,7 @@ TEST_CASE("One open row and three closed ones fit the dock of docs/06", "[dock][
   CHECK_FALSE(rack.set("strip2.audio", 1));
 }
 
-TEST_CASE("A row is a surface of its own and says when it is blacked out; the footer comes to rest", "[dock][theme]") {
+TEST_CASE("A row is a surface of its own and says when it is blacked out; the last action comes to rest", "[dock][theme]") {
   FakeHost host;
   host.add("Background", 1);
   host.add("Overlay", 2);
@@ -382,7 +402,7 @@ TEST_CASE("A row is a surface of its own and says when it is blacked out; the fo
   const QPoint gap = row->mapTo(&rack, QPoint(row->width() / 2, row->height() + 3));
   CHECK(image.pixelColor(corner) != image.pixelColor(gap));
 
-  CHECK(allText(rack).contains(QStringLiteral("Master reaches 2 of 2 sources")));
+  CHECK(allText(rack).contains(QStringLiteral("Transport: 2 of 2 sources")));
   const auto blacked = [&] {
     int badges = 0;
     for (const auto* label : row->findChildren<QLabel*>()) {
@@ -399,7 +419,7 @@ TEST_CASE("A row is a surface of its own and says when it is blacked out; the fo
   CHECK(allText(rack).contains(QStringLiteral("Blackout: sent to 1")));
   host.now += 7'000'000'000;
   settle(rack);
-  CHECK(allText(rack).contains(QStringLiteral("Master reaches 2 of 2 sources")));
+  CHECK(allText(rack).contains(QStringLiteral("Transport: 2 of 2 sources")));
 }
 
 TEST_CASE("Hold, Blackout, Panic and an armed take have colours of their own", "[dock][theme]") {
@@ -442,9 +462,7 @@ TEST_CASE("Hold, Blackout, Panic and an armed take have colours of their own", "
 
   // Armed: pressing Take again fires now, and the button says so.
   auto& s = host.strip(first).snapshot;
-  s.cueState = core::CueStateKind::Ready;
-  core::copySnapshotText(s.cuePreset, "Grid Pulse");
-  settle(rack);
+  cueWaits(host, rack, first);
   CHECK(button(rack, "strip1.take")->text() == QStringLiteral("Take"));
   CHECK(face(button(rack, "strip1.take")) == plain);
   s.armed = true;
@@ -464,10 +482,9 @@ TEST_CASE("Every control of the rack is named, 28 px and themed, and every strin
   FakeHost host;
   const auto first = host.add("Background", 1);
   host.add("Overlay", 2);
-  host.strip(first).snapshot.cueState = core::CueStateKind::Ready;
-  core::copySnapshotText(host.strip(first).snapshot.cuePreset, "Grid Pulse");
   RackWidget rack(host);
   open(rack, 400, 900);
+  cueWaits(host, rack, first);
   REQUIRE(rack.press("strip1.more"));
   settle(rack);
   REQUIRE(rack.press("strip1.setup"));
@@ -529,15 +546,15 @@ TEST_CASE("Row and master controls send the commands of docs/06", "[dock]") {
   settle(rack);
   CHECK(host.info(second).hold);
   CHECK(button(rack, "strip2.hold")->isChecked());
-  CHECK(button(rack, "master.hold")->text() == QStringLiteral("Hold 1/2"));
+  CHECK(button(rack, "master.hold")->toolTip().endsWith(QStringLiteral("On for 1 of 2")));
   CHECK_FALSE(button(rack, "master.hold")->isChecked());
   REQUIRE(rack.press("master.hold")); // any strip off: all on
   settle(rack);
-  CHECK(button(rack, "master.hold")->text() == QStringLiteral("Hold 2/2"));
+  CHECK(button(rack, "master.hold")->toolTip().endsWith(QStringLiteral("On for 2 of 2")));
   CHECK(button(rack, "master.hold")->isChecked());
   host.took();
 
-  REQUIRE(rack.press("master.quantize.beat"));
+  REQUIRE(rack.set("master.quantize", 1));
   settle(rack);
   CHECK(host.took() == std::vector<std::string>{"1:set", "2:set"});
   REQUIRE(rack.press("master.panic"));
@@ -546,17 +563,17 @@ TEST_CASE("Row and master controls send the commands of docs/06", "[dock]") {
   settle(rack);
   CHECK(host.bus.master().reach == core::MasterReach::Program);
 
-  // TAKE and CUT are dead while nothing is cued (and hidden until More).
+  // TAKE and CUT are not there while nothing is cued, nor until More.
   CHECK_FALSE(rack.press("strip1.take"));
   REQUIRE(rack.press("strip1.more"));
   settle(rack);
-  CHECK_FALSE(button(rack, "strip1.take")->isEnabled());
-  host.strip(first).snapshot.cueState = core::CueStateKind::Ready;
-  settle(rack);
+  CHECK_FALSE(rack.press("strip1.take"));
+  cueWaits(host, rack, first);
   host.took();
   REQUIRE(rack.press("strip1.take"));
   REQUIRE(rack.press("strip1.cut"));
-  CHECK(host.took() == std::vector<std::string>{"1:take", "1:cut"});
+  REQUIRE(rack.press("strip1.cancel"));
+  CHECK(host.took() == std::vector<std::string>{"1:take", "1:cut", "1:cancel"});
 }
 
 TEST_CASE("One row is open at a time", "[dock]") {
@@ -567,15 +584,309 @@ TEST_CASE("One row is open at a time", "[dock]") {
   open(rack);
   REQUIRE(rack.press("strip1.more"));
   settle(rack);
-  CHECK(button(rack, "strip1.back")->isVisibleTo(&rack));
-  CHECK_FALSE(button(rack, "strip2.back")->isVisibleTo(&rack));
+  CHECK(button(rack, "strip1.setup")->isVisibleTo(&rack));
+  CHECK_FALSE(button(rack, "strip2.setup")->isVisibleTo(&rack));
   REQUIRE(rack.press("strip2.more"));
   settle(rack);
-  CHECK_FALSE(button(rack, "strip1.back")->isVisibleTo(&rack));
-  CHECK(button(rack, "strip2.back")->isVisibleTo(&rack));
+  CHECK_FALSE(button(rack, "strip1.setup")->isVisibleTo(&rack));
+  CHECK(button(rack, "strip2.setup")->isVisibleTo(&rack));
   REQUIRE(rack.press("strip2.more"));
   settle(rack);
-  CHECK_FALSE(button(rack, "strip2.back")->isVisibleTo(&rack));
+  CHECK_FALSE(button(rack, "strip2.setup")->isVisibleTo(&rack));
+}
+
+TEST_CASE("The open row has a drop zone until somebody cues a preset, then what the cue needs", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  auto* row = button(rack, "strip1.next")->parentWidget();
+  auto* zone = button(rack, "strip1.dropzone");
+  const char* const needs[] = {"strip1.take", "strip1.cut", "strip1.back", "strip1.random", "strip1.cuepreview",
+                               "strip1.cancel"};
+  const auto shown = [&](bool cue) {
+    CHECK(zone->isVisibleTo(&rack) != cue);
+    for (const char* name : needs) {
+      INFO(name);
+      CHECK(button(rack, name)->isVisibleTo(&rack) == cue);
+    }
+    for (const char* name : {"strip1.favourite", "strip1.setup"}) { // no part of a cue
+      CHECK(button(rack, name)->isVisibleTo(&rack));
+    }
+  };
+  shown(false);
+  const int small = row->height();
+  CHECK(shot(rack, "rack-dropzone"));
+  const auto at = [&](const char* name) {
+    auto* widget = rack.findChild<QWidget*>(QString::fromUtf8(name));
+    return QRect(widget->mapTo(&rack, QPoint()), widget->size());
+  };
+  INFO("zone " << at("strip1.dropzone").top() << "-" << at("strip1.dropzone").bottom());
+  INFO("side " << at("strip1.side").top() << " more " << at("strip1.more").bottom());
+  CHECK(zone->height() == 36);
+  CHECK(at("strip1.side").top() - at("strip1.dropzone").bottom() >= 5);
+
+  // Next: a cue and its take. The row must not jump.
+  auto& s = host.strip(first).snapshot;
+  s.cueState = core::CueStateKind::Preparing;
+  s.cueByHand = true;
+  settle(rack);
+  shown(false);
+  s.armed = true;
+  host.now += 2'000'000'000;
+  settle(rack);
+  shown(false);
+  CHECK(row->height() == small);
+  s.armed = false;
+  s.cueState = core::CueStateKind::Empty;
+  settle(rack);
+
+  cueWaits(host, rack, first);
+  shown(true);
+  CHECK(row->height() >= small + 60);
+  CHECK(shot(rack, "rack-cue-waits"));
+  s.cueState = core::CueStateKind::Empty;
+  settle(rack);
+  shown(false);
+  CHECK(row->height() == small);
+
+  // It leads to the library, with this row as the one that is cued.
+  REQUIRE(rack.press("strip2.select"));
+  REQUIRE(rack.press("strip1.dropzone"));
+  CHECK(host.libraryFocus == 1);
+  CHECK(rack.selection() == std::vector<core::StripId>{first});
+}
+
+TEST_CASE("A preset dragged over a row lights its drop zone, and dropping it cues it there", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  host.add("Background", 1);
+  host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack);
+  REQUIRE(rack.press("strip2.more"));
+  settle(rack);
+  auto* row = button(rack, "strip2.next")->parentWidget();
+  auto* zone = button(rack, "strip2.dropzone");
+  const QString resting = zone->styleSheet();
+  QMimeData preset;
+  preset.setData(QString::fromLatin1(obs::kPresetMimeType), "a/Grid Pulse.milk");
+  QMimeData other;
+  other.setText(QStringLiteral("not a preset"));
+  const auto enter = [&](const QMimeData& data) { // handed straight to the widget: nothing is dragged on the desktop
+    QDragEnterEvent event(QPoint(5, 5), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    event.ignore();
+    QApplication::sendEvent(row, &event);
+    return event.isAccepted();
+  };
+  CHECK_FALSE(enter(other));
+  CHECK(zone->styleSheet() == resting);
+  CHECK(enter(preset));
+  CHECK(zone->styleSheet() != resting);
+  QDragLeaveEvent leave;
+  QApplication::sendEvent(row, &leave);
+  CHECK(zone->styleSheet() == resting);
+
+  host.took();
+  CHECK(enter(preset));
+  QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &preset, Qt::LeftButton, Qt::NoModifier);
+  QApplication::sendEvent(row, &drop);
+  CHECK(zone->styleSheet() == resting);
+  CHECK(host.took() == std::vector<std::string>{"2:cue"});
+}
+
+TEST_CASE("Whatever is used in a row selects it", "[dock]") {
+  FakeHost host;
+  host.add("Background", 1);
+  host.add("Overlay", 2);
+  host.add("Cam Melt", 3);
+  RackWidget rack(host);
+  open(rack, 400, 1200);
+  using Ids = std::vector<core::StripId>;
+  const auto press = [&](QWidget* widget, QPoint at, Qt::KeyboardModifiers keys = Qt::NoModifier) {
+    QMouseEvent event(
+        QEvent::MouseButtonPress, at, widget->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, keys);
+    QApplication::sendEvent(widget, &event);
+  };
+  REQUIRE(rack.press("strip1.select"));
+  CHECK(rack.selection() == Ids{"uuid-1"});
+  REQUIRE(rack.press("strip2.more")); // the user's report: row 2 opened and row 1 kept the edge
+  settle(rack);
+  CHECK(rack.selection() == Ids{"uuid-2"});
+  CHECK(button(rack, "strip2.select")->isChecked());
+  CHECK_FALSE(button(rack, "strip1.select")->isChecked());
+  REQUIRE(rack.press("strip3.hold"));
+  CHECK(rack.selection() == Ids{"uuid-3"});
+
+  // A slider, a dial and a menu: pressing them is enough.
+  for (const char* name : {"strip2.fade", "strip2.macro1", "strip2.side"}) {
+    REQUIRE(rack.press("strip1.select"));
+    auto* widget = rack.findChild<QWidget*>(QString::fromUtf8(name));
+    REQUIRE(widget != nullptr);
+    const bool menu = qobject_cast<QComboBox*>(widget) != nullptr;
+    press(widget, menu ? QPoint(-5, -5) : QPoint(3, 3)); // beside the menu's arrow: nothing may pop up on the desktop
+    INFO(name);
+    CHECK(rack.selection() == Ids{"uuid-2"});
+  }
+
+  // The row's surface is the same as its name, with Ctrl and Shift too.
+  auto* first = button(rack, "strip1.next")->parentWidget();
+  press(first, {2, 2});
+  CHECK(rack.selection() == Ids{"uuid-1"});
+  press(button(rack, "strip3.next")->parentWidget(), {2, 2}, Qt::ControlModifier);
+  CHECK(rack.selection() == Ids{"uuid-1", "uuid-3"});
+  // Using one row of a selection keeps the selection.
+  REQUIRE(rack.press("strip3.shuffle"));
+  CHECK(rack.selection() == Ids{"uuid-1", "uuid-3"});
+  REQUIRE(rack.press("master.next")); // the master is no row
+  CHECK(rack.selection() == Ids{"uuid-1", "uuid-3"});
+}
+
+TEST_CASE("The dock's own switch floats and docks it", "[dock]") {
+  FakeHost host;
+  host.add("Background", 1);
+  RackWidget rack(host);
+  open(rack);
+  auto* action = rack.findChild<QAction*>(QStringLiteral("menu.floating"));
+  REQUIRE(action != nullptr);
+  CHECK(action->isChecked());
+  REQUIRE(rack.press("menu.floating"));
+  settle(rack);
+  CHECK_FALSE(host.floats);
+  CHECK_FALSE(action->isChecked());
+  REQUIRE(rack.press("menu.floating"));
+  settle(rack);
+  CHECK(host.floats);
+  CHECK(action->isChecked());
+}
+
+TEST_CASE("The transport is below the rows, and a wide dock does not stretch the controls", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  for (std::uint32_t i = 1; i <= 3; ++i) {
+    host.add("Source " + std::to_string(i), i);
+  }
+  RackWidget rack(host);
+  open(rack, 420, 960);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  const auto at = [&](const char* name) {
+    auto* widget = rack.findChild<QWidget*>(QString::fromUtf8(name));
+    REQUIRE(widget != nullptr);
+    return QRect(widget->mapTo(&rack, QPoint()), widget->size());
+  };
+  CHECK(at("master.reach.all").bottom() < at("strip1.next").top());
+  CHECK(at("master.next").top() > at("strip3.next").bottom());
+  CHECK(at("master.quantize").bottom() < at("master.next").top());
+  CHECK(at("master.next").center().y() == at("master.panic").center().y()); // one line of buttons
+  CHECK(shot(rack, "rack-narrow"));
+
+  for (const int width : {380, 420, 700, 900, 1300, 1900}) {
+    rack.resize(width, 960);
+    settle(rack);
+    settle(rack);
+    CHECK(shot(rack, ("rack-" + std::to_string(width)).c_str()));
+    CHECK(rack.width() == width);
+    for (auto* b : rack.findChildren<QPushButton*>()) {
+      if (!b->isVisibleTo(&rack) || dynamic_cast<obs::ElidedButton*>(b) != nullptr) {
+        continue;
+      }
+      const QRect r(b->mapTo(&rack, QPoint()), b->size());
+      const int icon = b->icon().isNull() ? 0 : b->iconSize().width() + (b->text().isEmpty() ? 0 : 4);
+      INFO(width << " " << b->objectName().toStdString() << " " << r.x() << "+" << r.width());
+      CHECK(r.width() <= 170);
+      CHECK(r.right() < width);
+      CHECK(b->fontMetrics().horizontalAdvance(b->text()) + icon + 10 <= b->width());
+    }
+    CHECK(at("strip1.fade").width() <= 520);
+    CHECK(at("master.crossfade").width() >= 60);
+    CHECK(at("master.crossfade").width() <= 260);
+    CHECK(at("master.next").width() == 38);
+    if (width >= 800) { // one line, and together in the middle
+      CHECK(std::abs(at("master.quantize").center().y() - at("master.next").center().y()) <= 2);
+      CHECK(at("master.panic").right() < at("master.tempo").left());
+      CHECK(std::abs((at("master.prev").left() + at("master.crossfade").right()) - width) <= 40);
+    }
+  }
+}
+
+TEST_CASE("The transport's buttons are icons that say in a tooltip what they do; only PANIC is a word", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  host.add("Background", 1);
+  host.add("Overlay", 2);
+  RackWidget rack(host);
+  open(rack);
+  for (const char* name :
+       {"prev", "next", "random", "takeall", "shuffle", "hold", "blackout"}) {
+    auto* b = button(rack, (std::string("master.") + name).c_str());
+    INFO(name);
+    CHECK(b->text().isEmpty());
+    CHECK_FALSE(b->icon().isNull());
+    CHECK(b->toolTip().size() > b->accessibleName().size());
+    CHECK(b->toolTip().startsWith(b->accessibleName().section(QLatin1Char(' '), 0, 0)));
+  }
+  CHECK(button(rack, "master.panic")->text() == QStringLiteral("PANIC"));
+
+  // One value for all, or "Mixed".
+  auto* when = rack.findChild<QComboBox*>(QStringLiteral("master.quantize"));
+  REQUIRE(when != nullptr);
+  const auto reports = [&](const char* id, core::Quantize q) { // as a source does once it has the setting
+    core::StripInfo info = host.info(id);
+    info.defaultQuantize = q;
+    host.bus.updateStrip(info);
+  };
+  REQUIRE(rack.set("master.quantize", 5));
+  CHECK(host.sent.back().command.args.value == "8bars");
+  reports("uuid-1", core::Quantize::Bars8);
+  reports("uuid-2", core::Quantize::Bars8);
+  settle(rack);
+  CHECK(when->currentText() == QStringLiteral("8 bars"));
+  reports("uuid-1", core::Quantize::Beat);
+  settle(rack);
+  CHECK(when->currentIndex() == -1);
+  CHECK(when->placeholderText() == QStringLiteral("Mixed"));
+}
+
+TEST_CASE("The tempo's controls are in a popover of the transport, not in the header", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  RackWidget rack(host);
+  open(rack);
+  auto* box = rack.findChild<QWidget*>(QStringLiteral("master.tempo.popover"));
+  REQUIRE(box != nullptr);
+  CHECK(box->windowType() == Qt::Popup);
+  CHECK_FALSE(box->isVisible());
+  for (const char* name : {"master.leader", "master.tap", "master.half", "master.double"}) {
+    auto* control = rack.findChild<QWidget*>(QString::fromUtf8(name));
+    REQUIRE(control != nullptr);
+    INFO(name);
+    CHECK(box->isAncestorOf(control));
+    CHECK_FALSE(control->accessibleName().isEmpty());
+  }
+  // The hook uses them without opening it: a popup would be on the desktop.
+  REQUIRE(rack.set("master.leader", 1));
+  CHECK(host.bus.leaderClock() == first);
+  host.took();
+  REQUIRE(rack.press("master.tap"));
+  CHECK(host.took() == std::vector<std::string>{"1:tap"});
+  CHECK_FALSE(box->isVisible());
+
+  // Opened where nothing reaches the desktop: above the tempo, with nothing cut off.
+  box->setAttribute(Qt::WA_DontShowOnScreen);
+  REQUIRE(rack.press("master.tempo"));
+  settle(rack);
+  CHECK(box->isVisible());
+  CHECK(box->width() >= box->minimumSizeHint().width());
+  CHECK(box->height() >= box->minimumSizeHint().height());
+  CHECK(box->grab().save(QStringLiteral(MILKDOBS_SHOT_DIR "/tempo-popover.png")));
+  box->close();
+  CHECK_FALSE(box->isVisible());
 }
 
 TEST_CASE("The open row's controls send their settings", "[dock]") {
@@ -756,7 +1067,7 @@ TEST_CASE("Key events are read as docs/06 names them", "[dock][keyboard]") {
   CHECK_FALSE(obs::parseKeyName("meta+x").has_value());
 }
 
-TEST_CASE("The master menu sets the longer quantize values and the view", "[dock]") {
+TEST_CASE("The master menu sets the view", "[dock]") {
   FakeHost host;
   const auto first = host.add("Background", 1);
   host.add("Overlay", 2, false);
@@ -764,7 +1075,7 @@ TEST_CASE("The master menu sets the longer quantize values and the view", "[dock
   open(rack);
   host.took();
   CHECK_FALSE(rack.press("master.more")); // a button with a menu would block the hook
-  REQUIRE(rack.press("menu.quantize.8bars"));
+  REQUIRE(rack.set("master.quantize", 5));
   CHECK(host.sent.size() == 2);
   CHECK(host.sent.front().command.args.value == "8bars");
 
@@ -809,7 +1120,7 @@ TEST_CASE("The clock line names the leader and the position", "[dock]") {
   host.clock.nextBarIndex = 11;
   settle(rack);
   CHECK(leader->currentData().toString() == QString::fromStdString(first));
-  CHECK(allText(rack).contains(QStringLiteral("124.0")));
+  CHECK(button(rack, "master.tempo")->text() == QStringLiteral("124.0"));
   int lit = 0;
   for (auto* widget : rack.findChildren<QWidget*>()) {
     const auto* lamp = dynamic_cast<obs::BeatLamp*>(widget);
@@ -865,6 +1176,8 @@ TEST_CASE("The open row shows what is up next, one row at a time", "[dock][thumb
   const auto second = host.add("Overlay", 2);
   RackWidget rack(host);
   open(rack, 400, 1200);
+  cueWaits(host, rack, first);
+  cueWaits(host, rack, second);
   CHECK(host.cuesMade == 0); // no row is open
 
   REQUIRE(rack.press("strip1.more"));
@@ -874,13 +1187,16 @@ TEST_CASE("The open row shows what is up next, one row at a time", "[dock][thumb
   CHECK(host.lastCueFps == 15);
   CHECK(host.displaysAlive == 2); // the LIVE pictures are separate
 
-  // Cues come and go; the picture is made once.
-  for (const auto state : {core::CueStateKind::Preparing, core::CueStateKind::Ready, core::CueStateKind::Empty}) {
+  // Another cue in its place: the picture is made once. It goes with the cue.
+  for (const auto state : {core::CueStateKind::Preparing, core::CueStateKind::Ready}) {
     host.strip(first).snapshot.cueState = state;
     settle(rack);
   }
   CHECK(host.cuesMade == 1);
   CHECK(shot(rack, "rack-cue-preview"));
+  host.strip(first).snapshot.cueState = core::CueStateKind::Empty;
+  settle(rack);
+  CHECK(host.cuesAlive == 0);
 
   REQUIRE(rack.press("strip2.more")); // opens this row and closes the other
   settle(rack);
@@ -913,9 +1229,11 @@ TEST_CASE("The open row shows what is up next, one row at a time", "[dock][thumb
 TEST_CASE("The cue preview can be turned off for one source, and that is kept", "[dock][thumbnails]") {
   FakeHost host;
   const auto first = host.add("Background", 1);
-  host.add("Overlay", 2);
+  const auto second = host.add("Overlay", 2);
   RackWidget rack(host);
   open(rack, 400, 1200);
+  cueWaits(host, rack, first);
+  cueWaits(host, rack, second);
   REQUIRE(rack.press("strip1.more"));
   settle(rack);
   CHECK(button(rack, "strip1.cuepreview")->isChecked());
@@ -934,6 +1252,7 @@ TEST_CASE("The cue preview can be turned off for one source, and that is kept", 
   rack.reset();
   CHECK(host.cuesAlive == 0);
   settle(rack);
+  host.now += core::RackList::kCueSettleNs;
   REQUIRE(rack.press("strip1.more"));
   settle(rack);
   CHECK(host.cuesAlive == 0);
@@ -1052,7 +1371,7 @@ TEST_CASE("Rows say what the source says", "[dock]") {
 // The host scripts press controls by name: a renamed or hidden control must fail here, not in OBS.
 TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-scripts]") {
   for (const char* script : {"m6-dock.txt", "m6-dock-storm.txt", "m6-crossfade.txt", "m6-rack.txt",
-                             "m6-rack-reopen.txt", "m6-dock-return.txt"}) {
+                             "m6-rack-reopen.txt", "m6-dock-return.txt", "m6-dock-float.txt"}) {
     FakeHost host;
     host.add("Background", 1);
     host.add("Overlay", 2);

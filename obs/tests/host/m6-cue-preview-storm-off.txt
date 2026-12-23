@@ -1,16 +1,147 @@
-# m6-cue-preview-storm.txt with the preview turned off in the open row: the comparison run.
+# m6-cue-preview-storm.txt with the picture turned off in the open row: the comparison run. cue_previews= stays 0.
 wait_live 90000
 dock show
-wait 1000
+dock press library.show
+wait 1500
+dock set master.quantize 0
 dock press strip1.more
 wait 500
+dock press library.row1
+dock press library.cue
+wait 1500
 dock press strip1.cuepreview
-wait 3000
+wait 300
+dock press strip1.cancel
+wait 1000
 record start
 wait 2000
 obsstats storm-begin
-storm 25 2000 alternate
+dock press library.row0
+dock press library.cue
 wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+stats
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row1
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row2
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row3
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
+dock press library.row0
+dock press library.cue
+wait 1500
+dock press strip1.take
+wait 1300
 obsstats storm-end
 record stop
 wait 1500

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The library dock's widgets (docs/06): search, tabs, tag filter, sort, the list and its drag. Qt
-// only, no OBS, so it is built into a test and timed with a full pack. UI thread.
+// The library dock's widgets (docs/06 "The library"): where a cue goes, search, filters and grouping on top, the list
+// (LibraryDock.List.h) or the folder names used as tags (LibraryDock.Folders.h) in the middle, and the chosen preset
+// below. Qt only, no OBS, so it is built into a test and timed with a full pack. UI thread.
 
 #pragma once
 
@@ -11,24 +12,32 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
+#include <vector>
 
+#include "dock/LibraryDock.List.h"
 #include "dock/LibraryDock.Store.h"
 
 class QButtonGroup;
 class QComboBox;
-class QLabel;
 class QLineEdit;
-class QTabBar;
-class QToolButton;
-class QTreeView;
+class QPushButton;
+class QTimer;
 
 namespace milkdobs::obs {
 
-/// What a drag from the list carries: the preset id as UTF-8. A rack row that takes it cues it.
-inline constexpr const char* kPresetMimeType = "application/x-milkdobs-preset";
+class ElidedLabel;
+class FolderTagsPanel;
+class SearchBox;
 
-class LibraryList; // the item model
+/// Where a cue from the library goes now, in words. Empty: nowhere.
+struct LibraryReach {
+  int selected = 0;      ///< How many rows are selected in the rack.
+  QString selectedNames; ///< "1 Background, 2 Overlay".
+  QString cursorName;
+  bool operator==(const LibraryReach&) const = default;
+};
 
 class LibraryWidget final : public QWidget {
 public:
@@ -40,52 +49,78 @@ public:
     std::function<QString(const std::string& preset, bool underCursor)> cue;
     /// Send a change to a preset's favourite mark, stars or tags. False when it was refused.
     std::function<bool(const core::Command& command)> edit;
+    /// Keep how the library is looked at.
+    std::function<void(const core::LibraryView& view)> keep;
   };
 
   explicit LibraryWidget(Hooks hooks, QWidget* parent = nullptr);
   ~LibraryWidget() override;
-  [[nodiscard]] QSize sizeHint() const override { return {560, 320}; }
+  [[nodiscard]] QSize sizeHint() const override { return {420, 720}; }
 
   /// Takes in what the loader finished.
   void apply(LibraryChanges changes);
+  void setPlaying(LibraryPlaying playing);
+  void setReach(LibraryReach reach);
+  /// Shown for a few seconds in place of where a cue goes.
   void setMessage(const QString& message);
   void focusSearch();
-  /// Enter or double-click on the current row. False without one.
+  /// Enter or double-click on the chosen preset. False without one.
   bool cueCurrent();
   /// The heart of a row: a favourite, or no longer. False without that row.
   bool toggleFavourite(int row);
-  /// 1-5 stars for the current row; the number it already has clears them. False without a row.
+  /// 1-5 stars for the chosen preset; the number it already has clears them. False without one.
   bool rateCurrent(int stars);
   /// Stores what the tag box says for the preset it was filled for. False when nothing changed.
   bool commitTags();
+  /// Rows are places in the result, whatever it is grouped by. Opens what the row is under.
   void selectRow(int row);
   [[nodiscard]] int rows() const;
   [[nodiscard]] std::string presetAt(int row) const;
+  /// The chosen preset while the filters let it through, also when its heading is closed.
   [[nodiscard]] std::string currentPreset() const;
   [[nodiscard]] const core::LibraryModel* library() const noexcept;
+  [[nodiscard]] const core::LibraryView& view() const noexcept { return view_; }
+  void setGroup(core::LibraryGroup group);
+  /// The panel with the folder names, in place of the list.
+  void showFolders(bool on);
+  /// Uses a folder name as a tag, or no longer. False when there is no such folder.
+  bool toggleFolder(const std::string& name);
 
 private:
-  void buildTagMenu();
-  void requery(bool newModel);
+  QWidget* buildHeader();
+  QWidget* buildFooter();
+  void fillTags();
+  void requery();
+  void setFoldersOff(std::set<std::string> off);
   void updateCount();
   void updateEditor();
+  void updateGroups();
+  void updateStatus();
 
   Hooks hooks_;
-  QLineEdit* search_;
-  QTabBar* tabs_;
-  QToolButton* tags_;
-  QToolButton* heart_;
-  std::array<QToolButton*, 5> stars_{};
-  QLineEdit* tagEdit_;
+  core::LibraryView view_;
+  LibraryReach reach_;
+  std::unique_ptr<LibraryList> list_;
+  ElidedLabel* status_ = nullptr;
+  QTimer* messageOver_;
+  QButtonGroup* reachButtons_ = nullptr;
+  SearchBox* search_ = nullptr;
+  QComboBox* which_ = nullptr;
+  QComboBox* tag_ = nullptr;
+  QComboBox* sort_ = nullptr;
+  QButtonGroup* groups_ = nullptr;
+  QPushButton* foldersButton_ = nullptr;
+  QPushButton* foldAll_ = nullptr;
+  LibraryTree* tree_ = nullptr;
+  FolderTagsPanel* folders_ = nullptr;
+  ElidedLabel* name_ = nullptr;
+  ElidedLabel* from_ = nullptr;
+  QPushButton* heart_ = nullptr;
+  std::array<QPushButton*, 5> stars_{};
+  QLineEdit* tagEdit_ = nullptr;
+  QPushButton* cue_ = nullptr;
   std::string tagged_; // the preset that the tag box shows
   std::vector<std::string> tagsBefore_;
-  QButtonGroup* reach_;
-  QComboBox* sort_;
-  QTreeView* view_;
-  QLabel* count_;
-  QLabel* message_;
-  std::unique_ptr<LibraryList> list_;
-  std::vector<std::string> tagFilter_;
 };
 
 } // namespace milkdobs::obs

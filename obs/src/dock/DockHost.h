@@ -58,6 +58,11 @@ public:
   [[nodiscard]] virtual QWidget* createCueDisplay(QWidget* parent, const std::string& uuid, int maxFps) = 0;
   /// The "/" key: show the library dock and put the cursor in its search box.
   virtual void focusLibrary() = 0;
+
+  /// Whether the dock is a window of its own. OBS takes a dock's float button away while its docks are locked, so the
+  /// dock has a switch of its own.
+  [[nodiscard]] virtual bool floating() = 0;
+  virtual void setFloating(bool on) = 0;
 };
 
 } // namespace milkdobs::obs

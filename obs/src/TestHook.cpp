@@ -485,6 +485,11 @@ void run(std::string path) {
       }
       break;
     case ScriptStep::Kind::Screenshot:
+      if (step.text == "program") {
+        obs_frontend_take_screenshot(); // the mix a viewer gets: how stacked strips cover each other
+        blog(LOG_INFO, "[milkdobs] test: screenshot requested for the program");
+        break;
+      }
       for (const auto& [uuid, endpoint] : Runtime::instance().strips()) {
         obs_source_t* source = obs_get_source_by_uuid(uuid.c_str());
         if (source != nullptr) {

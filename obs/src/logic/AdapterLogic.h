@@ -151,7 +151,7 @@ struct ScriptStep {
     Command,    ///< cmd <verb> [text], or cmdat <position> <verb> [text]: a ControlBus command (docs/07 names)
     Storm,      ///< storm <count> <interval ms> [cut|blend|alternate]: cue_random + take, repeated (T20: alternate)
     Stats,      ///< stats: log every source's counters
-    Screenshot, ///< screenshot: OBS's own source screenshot of every MilkDOBS source
+    Screenshot, ///< screenshot [program]: OBS's own screenshot of every MilkDOBS source, or of the program
     Quit,       ///< quit: close OBS's main window (a window message, never input injection)
     ObsStats,   ///< obsstats [label]: log libobs's own frame counters (the OBS Stats window's numbers)
     Record,     ///< record start|stop: OBS's own recording output, so encoding lag has an encoder to measure

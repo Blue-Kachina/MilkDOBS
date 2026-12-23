@@ -1,0 +1,11 @@
+# After m6-library-groups.txt, with -KeepCollection: grouped by tag, and "particles" is not a tag. It puts both back.
+wait_live 90000
+dock press library.show
+wait 4000
+dock press library.row0
+dock shot library.groups-reopened
+dock press library.folder.particles
+dock press library.group.folder
+wait 1500
+stats
+quit

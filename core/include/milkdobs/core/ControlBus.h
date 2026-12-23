@@ -215,9 +215,13 @@ enum class CrossfadeGroup : std::uint8_t { None, A, B }; ///< Persisted by name:
 [[nodiscard]] std::string_view crossfadeGroupName(CrossfadeGroup group) noexcept;
 /// Equal-power gain of a strip for crossfader position `x` (0: all A, 1: all B). A strip in no group is not touched: 1.
 [[nodiscard]] double crossfadeGain(CrossfadeGroup group, double x) noexcept;
-/// How bright a strip is drawn, in linear light: its own Fade, times the crossfader's gain, times an opaque blackout
-/// (`dark`: 0 none, 1 black). The only place where the three meet; none of them is ever written back (D27).
+/// How bright a strip is drawn, in linear light: its own Fade, times the crossfader's gain, times the blackout (`dark`:
+/// 0 none, 1 all of it). The only place where the three meet; none of them is ever written back (D27).
 [[nodiscard]] double pictureLevel(double fade, double crossGain, double dark = 0.0) noexcept;
+/// How much of what lies below a strip it covers (premultiplied alpha, D44). Fade counts unless it fades to black. The
+/// crossfader's gain counts squared: the two equal-power gains then cover 1 between them, so the lower strip keeps
+/// showing during a sweep. `clear` is a transparent blackout; a black one covers, so it is not passed here.
+[[nodiscard]] double pictureOpacity(double fade, double crossGain, bool fadeToBlack, double clear = 0.0) noexcept;
 
 struct StripInfo {
   StripId id;
@@ -303,6 +307,7 @@ struct StripSnapshot {
   bool shuffle = false;
   CrossfadeGroup group = CrossfadeGroup::None;
   bool armed = false;
+  bool cueByHand = false; ///< Somebody asked for the cue (any front end): not auto, and not a follower's copy.
   char livePreset[128] = {};
   std::uint8_t liveRating = 0;
   bool liveFavourite = false;

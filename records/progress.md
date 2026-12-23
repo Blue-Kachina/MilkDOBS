@@ -967,6 +967,139 @@ Pictures: `hosts/night-runs/design/after/`; the comparison: `hosts/night-runs/de
 
 ---
 
+## Session 20 · 22 December 2026 (user present) · Selection, a floating dock, and the transport at the bottom
+
+**Intended outcome:** the three points of the user's report on session 19's build. Sessions 13-19 were committed first (branch `vj-dock-polish`). Pins unchanged.
+
+**Built**
+- **Selection follows use:** More, any other button, a slider, a dial or a menu of a row selects that row; its empty surface acts as its name. A row that is already in a selection of several leaves it alone.
+- **Floating by default (D41), with a switch of the dock's own** (⋯ → Floating window). Cause of "permanently docked": the dock's own first-show code docked it at the side, and the user's OBS has Docks → Lock Docks on, which removes every float button. The new marker `controller-floated` makes a dock from an earlier version float once.
+- **Header and bar (D41, awaiting the user's approval):** clock, last action and reach on top; quantize, crossfader, transport, states and PANIC below the rows. Groups, row buttons and the open row have a largest width; a wide dock puts the groups side by side. Three messages are shorter. Smallest dock width 380 px (was 340).
+
+**Changed files:** `obs/src/dock` ControllerDock, DockHost, RackRowWidget, RackWidget; locale; `RackWidgetTests.cpp` (three new cases); `m6-dock-float.txt` (new); `docs/01, 06`.
+
+**Found on the way:** on a start without a saved layout OBS shows and hides every dock, which used up "the first show". The placement now waits for a show that lasts.
+
+| Check | Result |
+|---|---|
+| `records/overnight/2026-12-21/build.ps1`, Release and Debug | ctest 476/476 and 441/441 (the dock's cases are one ctest entry) |
+| `m6-dock-float.txt`, portable OBS 33.0.3, docks locked, the packaged DLL | floating 420 x 960, docked, floating, docked; clean exit, 0 repeats, 1 leak as before |
+| Restart from a docked layout without the new marker (an update) | floats |
+| Restart after docking it with the switch | stays docked |
+| `New-Package.ps1` | T71 static PASS; setup `0f672a22...6261`, zip `6ac4395f...02bb`; the package of session 19 is in `build-night-release\package-session19` |
+
+**Not run:** the installer itself, OBS 33.1.0, a mouse or keyboard by hand, moving a floating dock by hand while docks are locked, other themes, display scaling, more than one screen.
+
+**Next:** the user's opinion of the header and the bar.
+
+---
+
+## Session 21 · 22 December 2026 (user present) · A proper header, a tempo popover and icon buttons
+
+**Intended outcome:** the user's second report on the header and the bar (built on session 20, still uncommitted). Pins unchanged.
+
+**Built**
+- **Header:** title, last action (at rest: how many sources the transport reaches), All / On air, ⋯. Nothing about tempo.
+- **Tempo popover:** the transport bar shows the tempo; clicking it opens the beat lamps, the bar position, the clock leader, Tap, ½ and ×2. The test hook uses these without opening it.
+- **Transport bar:** icon-only buttons in two groups (Previous, Next, Random, Take all; Shuffle, Hold, Blackout) and PANIC, 40 px high, in one line at 380 px. Tooltips name and explain each; "On for 1 of 4" moved from the buttons into them. The master's buttons were 48 px high.
+- **Quantize** is one menu with all seven values ("Mixed" when the sources differ); its submenu in ⋯ is gone. Control names: `dock set master.quantize <0-6>` replaces `master.quantize.<value>` and `menu.quantize.<value>`. These are test hook names, not a persisted interface.
+
+**Changed files:** `obs/src/dock` DockWidgets, RackWidget; locale; `RackWidgetTests.cpp` (two new cases; expectations changed for the new texts, sizes and names); `m6-dock.txt`, `m6-rack.txt`, `m6-dock-return.txt` (the quantize steps); `m6-dock-transport.txt` (new); `docs/01, 06`.
+
+| Check | Result |
+|---|---|
+| `records/overnight/2026-12-21/build.ps1`, Release and Debug | ctest 476/476 and 441/441 |
+| `m6-dock-transport.txt`, portable OBS 33.0.3, docks locked, the packaged DLL | clean exit, 0 repeats, 1 leak as before; pictures of the bar, the popover and a 900 px dock |
+| `m6-dock.txt`, `m6-rack.txt`, same DLL | every step done, clean exits, 0 repeats; 3 leaks and 1, 3 being what `m6-dock.txt` also had in the overnight run (it switches collections) |
+| `New-Package.ps1` | setup `efc6cc6a...753f`, zip `5411d477...583b`; the package of session 20 is in `build-night-release\package-session20` |
+
+**Not run:** `m6-dock-return.txt` after its edit, the installer itself, OBS 33.1.0, a mouse or keyboard by hand (so also: closing the popover by a click elsewhere), other themes, display scaling, more than one screen.
+
+**Next:** the user's decision about the open row (cue picture, Take, Cut, Back, Random, Preview).
+
+---
+
+## Session 22 · 22 December 2026 (user present) · A drop zone in the open row, and the cue's controls only when needed
+
+**Intended outcome:** the user's decision on the open row (D42). Built on session 21, uncommitted, while another session worked on the library dock. Pins unchanged.
+
+**Built**
+- **Drop zone** in the open row; a preset dragged over the row lights it, a click opens the library. The row is about 70 px lower than with the cue's controls.
+- **Cue panel** (picture, Take, Cut, Back, Random, Preview, new: Cancel) in its place while a cue that somebody made waits, until it is taken or cancelled. Next, Random, auto and a follower's copy do not open it: `StripSnapshot::cueByHand`, and 150 ms without an armed take (`RackList::kCueSettleNs`). A cue restored after a restart opens it.
+- Heart and crossfader side moved to the Fade line.
+- **Fixed on the way:** More opened the row too tall for a few ticks (467 px, then 290), because hidden parts were hidden after the row was shown.
+
+**Changed files:** `core` ControlBus.h, StripDirector, RackModel and their tests; `obs/src/dock` RackRowWidget; locale; `RackWidgetTests.cpp`; `m6-cue-preview*.txt` (they cue through the library, as `cmdat` and `storm` count as automatic; the second expected count is now 0); `m6-dropzone.txt` (new); `docs/01, 06`.
+
+| Check | Result |
+|---|---|
+| `build.ps1`, Release and Debug, this change on session 21 | ctest 478/478 and 443/443 |
+| The same, a snapshot of the shared checkout with the library work | 478/478 and 443/443 |
+| `m6-dropzone.txt`, portable OBS 33.0.3 (a copy, `hosts/obs-33.0.3-s22`), five runs | previews 0, 0, 1, 0 as intended; 1 leak as before; repeats 3 in the first run (at take 2), 0 in the other four |
+| `m6-cue-preview.txt`, `-reopen` (cues restored after a restart), `-quit` | previews as intended (0, 0, 1, 0, 1, 1, 0; 0, 1, 0, 1; 1), clean exits, 0 repeats; leaks 1, 2, 1 (`-reopen` switches collections; not compared with an earlier build) |
+| `m6-cue-preview-storm.txt`, 25 takes with the picture open, recording; and `-storm-off` | both: 25 takes, 0 repeats, 0 lagged and 0 skipped frames, clean exit, 1 leak |
+| 8 takes with the picture on, and with it off, two runs each | 0 repeats in all 32 takes |
+| `New-Package.ps1` to `build-night-release/package-session22` | setup `54ce410d...68b8`, zip `b7089335...cc26`; without the library work |
+
+**Open:** the 3 repeats of the first run are not explained. They did not come back with or without the window capture, nor with the picture on or off.
+
+**Not run:** a real drag with a mouse (the drop is tested by handing the widget the events), `m6-dock-return.txt`, the installer itself, OBS 33.1.0, other themes, display scaling.
+
+---
+
+## Session 23 · 22 December 2026 (user present) · The library dock: groups and folder tags
+
+**Intended outcome:** revision 3 of the library design, with its "Folder tags" panel (D43). Another session worked on the controller dock in the same checkout at the same time (its D42), so the builds below hold both. Pins unchanged.
+
+**Built**
+- **Core:** `LibraryModel::group` (folder, author, tag, rating), folder tags with an off-list, `splitPresetName`, `nearestFolders`, and `LibraryView`, a versioned file.
+- **Store:** each preset keeps its two nearest folders counted from the drive; the view is read and written on the loader thread; a file of a newer version is left alone.
+- **Dock:** new header, tree with painted rows, Live and Next badges, folder panel and footer, in the controller's look. Strings that nothing uses any more are gone.
+- **Under cursor works now.** Nothing ever told the library which row that was, so with more than one source it always said "Select a row". It is the row the mouse was over last.
+
+**Changed files:** `core` LibraryModel; `obs/src/dock` LibraryDock.*, new LibraryDock.List and LibraryDock.Folders, DockWidgets (glyphs, a plain look, disabled primary); `obs/CMakeLists.txt`; locale; tests; `m6-library-groups.txt` and `-reopen.txt` (new); `docs/01, 06`. Expectations changed on purpose: `allTags()` has folder names too, and a root's own name can be found when it is one of the two nearest folders.
+
+| Check | Result |
+|---|---|
+| Release and Debug builds in `build-ws/library-s22-*`, full ctest | 484/484 and 447/447 |
+| `library_dock_timing`, 9,795 made-up presets and the real Cream of the Crop (9,796) | worst keystroke, filter, group or scroll 19 ms (limit 100) |
+| `m6-library-groups.txt` and `-reopen.txt`, portable OBS 33.0.3, source on `Particles/Blobby` | every step done, both folder names there, view kept, clean exits, 0 repeats |
+| `m6-library.txt` on the full pack | every step done, clean exit, 0 repeats |
+| `m6-library-edit`, `m6-favourites` and their reopen scripts | the numbers of rows the scripts name, clean exits; 1 leak each, as before |
+
+**Package:** the user installed `package-session22` and saw the old library with raw text keys. That package has a DLL built without the library work, while `New-Package.ps1` takes the locale from the source tree it is in, which by then had the new strings. Built again from the shared checkout with both sessions' work (`build.ps1`, ctest 484/484 and 447/447) into `build-night-release/package-session23`: setup `fae2f893...f77e`, zip `7c35dce2...60c2`; the packaged DLL is the tested one, no source is newer, and both `m6-library-groups` scripts ran clean on the packaged files.
+
+**Packaging check** (asked for by the user after that): `Assert-BuildMatchesTree` in `tools/package/PackageLib.ps1`, called by `New-Package.ps1` before it removes or writes anything. `Test-Package.ps1` has nine new cases; ctest `package_scripts` passes in Release and Debug. Tried on real builds: `build-night-release` is packaged, also through the `milkdobs_package` target; `build-ws/rack-s22/build-night-release`, the build of `package-session22`, is refused as another tree; `build-obs` is refused as out of date. Changed: `docs/09`. Not run: `release.yml` on GitHub.
+
+**Not run:** a mouse or keyboard by hand, a real drag onto a row, "Under cursor" with two sources in OBS, other themes, display scaling, the 136,000-preset MegaPack, the installer itself.
+
+**Next:** the user tries it with their own sources.
+
+---
+
+## Session 24 · 22 December 2026 (user present) · A faded strip is transparent
+
+**Intended outcome:** fix the user's report: two full-canvas sources, #1 on A and #2 on B with #2 on top, and the fader only ever showed #2. Pins unchanged.
+
+**Cause:** Fade and the crossfader scaled the picture's colour and left its alpha at 1, so a faded-out strip was a black picture over the one below. In the user's OBS log the top strip had `cross_gain=0.0000 picture_level=0.0000` while its scene item was visible. T34 only checked gains and single sources.
+
+**Built (D44):** `core::pictureOpacity`; the compose effect takes colour and alpha separately; setting `fade_mode` (`alpha`, `black`) with a list in the properties; `picture_opacity=` in the stats line; test step `screenshot program`.
+
+**Changed files:** `core` ControlBus, SettingsSchema and their tests; `obs/src` VisualizerSource, Compositor.h, TestHook, logic/AdapterLogic; `milkdobs_compose.effect`; locale; `AdapterLogicTests`; `m6-stacked.txt` and `presets/stacked` (new); `docs/01, 05, 06, 11`.
+
+| Check | Result |
+|---|---|
+| `records/overnight/2026-12-21/build.ps1`, Release and Debug | ctest 486/486 and 448/448 |
+| `m6-stacked.txt`, portable OBS 33.0.3 (`hosts/obs-33.0.3-s22`), program screenshots, red below and green on top | (red, green) 204 0, 128 175, 0 204, 204 0, 150 150, 0 150, 204 0: as calculated, within 1; clean exit, 1 leak as before |
+| `m6-crossfade.txt`, one source over nothing | 204, 175, 0, 204, 185, 158, 185: the script's expected values, 0 repeats |
+| `New-Package.ps1` to `build-night-release/package-session24` | setup `a899401b...aa0b`, zip `8eb89a36...a826`; the DLL is the tested one |
+
+**Not run:** `m6-stacked.txt` against the old build, look effects or a take during a crossfade of stacked strips, zero-copy, the installer itself, the user's OBS 33.1.0.
+
+**Next:** the user installs it and tries the two sources.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.

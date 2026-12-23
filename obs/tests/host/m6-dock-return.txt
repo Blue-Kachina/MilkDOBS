@@ -21,7 +21,7 @@ wait 1500
 dock press strip1.more
 wait 700
 stats
-dock press master.quantize.now
+dock set master.quantize 0
 cmdat 1 cue_next
 wait 5000
 stats

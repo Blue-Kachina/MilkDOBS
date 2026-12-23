@@ -1,0 +1,30 @@
+# Run with -SecondWav, with OBS's docks locked (user.ini, [BasicWindow] DocksLocked=true) and without the marker
+# plugin_config/milkdobs/controller-floated, so that the dock is shown for the first time. About 15 s.
+# Every "dock" line of the log ends with where the dock is: it must be floating, docked, floating, docked at the end of
+# each group. After the first show it is 420 px wide and all of it is on the screen. A locked dock has no float button of OBS's own.
+wait_live 90000
+dock show
+wait 1500
+dock press strip1.select
+wait 1500
+dock press strip2.more
+wait 1500
+obsstats one:float-first
+wait 1500
+dock press menu.floating
+wait 500
+dock press select.2
+wait 1500
+obsstats one:docked
+wait 1500
+dock press menu.floating
+wait 1500
+dock press size.1300x520
+wait 1500
+obsstats one:float-wide
+wait 1500
+dock press menu.floating
+wait 500
+dock press select.1
+stats
+quit

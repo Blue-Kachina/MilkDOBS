@@ -1,6 +1,7 @@
 # After m6-cue-preview.txt, with -KeepCollection: strip 2's cue preview is still off. About 15 s.
 # cue_previews= must be 0 (strip 2 open), 1 (strip 1 open), 0 (all closed), 1 (open, then the collection changes and OBS
 # quits with it open).
+# The cues of the run before wait for their takes, so both rows have a cue to show.
 wait_live 90000
 dock show
 wait 1500

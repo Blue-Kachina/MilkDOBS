@@ -332,6 +332,15 @@ TEST_CASE("parseScript reads every command and reports bad lines without stoppin
   CHECK(parsed.errors[0].rfind("line 11:", 0) == 0);
 }
 
+TEST_CASE("parseScript reads a screenshot of the sources or of the program", "[obs][script]") {
+  const auto parsed = obs::parseScript("screenshot\nscreenshot program\nscreenshot all");
+  REQUIRE(parsed.steps.size() == 2);
+  CHECK(parsed.steps[0].text.empty());
+  CHECK(parsed.steps[1].kind == obs::ScriptStep::Kind::Screenshot);
+  CHECK(parsed.steps[1].text == "program");
+  CHECK(parsed.errors.size() == 1);
+}
+
 TEST_CASE("parseScript reads the dock steps", "[obs][script]") {
   const auto parsed = obs::parseScript("dock show\n"
                                        "dock press strip1.next\n"
