@@ -2,24 +2,22 @@
 
 [Start](../README.md) / [Dock](06-vj-dock.md) / [Timing](08-audio-timing.md)
 
-This guide describes what has passed its tests so far, on **Windows 11 x64 with OBS 33.0.3** (a portable OBS on one NVIDIA machine). Keep it in step with the actual behaviour: add a feature here only when its test passes.
-
-**Not covered yet:**
-- the controller dock (an early version is in the module, but its tests are not finished) and the library dock (not built);
-- ratings, tags and favourites;
-- Linux and macOS (not built);
-- zero-copy rendering (frames are read back and uploaded).
+This guide is for **Windows 11 x64 with OBS 33**. What has been measured, what has not, and the known issues are in the [support matrix](14-support-matrix.md). No MilkDOBS release has been published yet. Keep this guide in step with the actual behaviour.
 
 ## Install
 
-**The installer and the zip have been built but never installed on a real system** (test T70 is pending). Close OBS first.
+Close OBS first. The installer and zip are built by `tools/package/New-Package.ps1` ([09](09-render-build.md)).
 
 - **Installer:** run `MilkDOBS-<version>-windows-x64-setup.exe`. It is not code-signed, so Windows may warn.
 - **Zip:** unzip into `%ProgramData%\obs-studio\plugins\`, so that you get `plugins\milkdobs\bin\64bit\milkdobs.dll`.
 
+The installer has been tested on a clean CI machine without a GPU: install, install again over the first copy, uninstall, and OBS 33.0.3 loading the module. That test does not show that anything is drawn, and it used the package CI built, not one built on another PC.
+
 The packages contain **no presets**. Get a MilkDrop preset pack (for example projectM's "Cream of the Crop") and point **Library folder** at it. A `Textures` folder inside the library folder, or up to three levels above it, is used for preset textures.
 
 **Check it loaded:** Help → Log Files → View Current Log, then search for `[milkdobs]`. There is a `module loaded` line. After you add the first source, the log also names the projectM version and the OpenGL renderer.
+
+**Linux and macOS** builds exist only as CI outputs and are barely tested; see the [support matrix](14-support-matrix.md). The Linux tarball unpacks to `~/.config/obs-studio/plugins/milkdobs/` and needs an Ubuntu 24.04 level system. macOS has never been loaded in OBS.
 
 ## First visual
 
@@ -43,6 +41,21 @@ Each source has its own input, presets and settings.
 
 To layer a visual, use what OBS offers for any source: scene order, Blending Mode and filters.
 
+## Fade
+
+Each source has a **Fade** level, and **Fade to** says what fading does:
+
+- **Transparent** (default): sources below show through.
+- **Black:** the picture darkens and still covers what is below.
+
+## Preset textures from OBS
+
+**Preset texture source** shows one of your video sources (a camera, a video) inside presets that read `sampler_camera` or `sampler_video`. Other presets ignore it, and it then costs nothing.
+
+## Frame delivery
+
+**Readback** is the default. **Zero-copy (experimental)**, Windows only, hands frames to OBS on the graphics card. It needs OBS and OpenGL on the same adapter and a driver with `WGL_NV_DX_interop2`; otherwise it falls back to readback and the status says why. It has only been tried on NVIDIA and **does not meet its performance target yet**, so leave it off for a show.
+
 ## Changing presets by hand
 
 The source's properties have **Prev**, **Next**, **Random** and **Back**.
@@ -50,6 +63,37 @@ The source's properties have **Prev**, **Next**, **Random** and **Back**.
 - **Take style** Blend or Cut decides how the next preset arrives.
 - **Quantize takes to** delays a change to the next beat, bar, 2, 4 or 8 bars, or drop. With no detectable beat, a change happens at once.
 - A preset is prepared in the background before it is shown, so a slow one arrives later instead of freezing the picture.
+
+## The controller dock
+
+Open **Docks → MilkDOBS Controller**. The first time it opens as a floating window; **⋯ → Floating window** docks and floats it, also while OBS's docks are locked.
+
+There is one row per MilkDOBS source, showing the live preset, what is up next, the audio level and whether the source is on **PGM**, **PVW** or **Off**. Each row has Previous, Next, Shuffle, Hold, Blackout and **More**. More opens the row:
+
+- **Drop a preset** there to cue it, or click to open the library. While your cue waits you get a preview picture, **Take**, **Cut** (no blend, no waiting for the beat) and **Cancel**, along with Back and Random.
+- **Fade**, the heart (favourite), the crossfader side **A** or **B**, and the macros.
+- **Settings:** rating, audio input, auto mode, Ignore master, Link and Follow.
+
+The bar at the bottom acts on all sources: Previous, Next, Random, Take all, Shuffle, Hold, Blackout, **PANIC**, the quantize setting, the **A/B crossfader** and the tempo. Click the tempo to choose the clock leader, tap a tempo, or halve or double it. **All** or **On air** at the top sets whether the bar reaches every source or only those on Program.
+
+**Links.** Choose Link 1 to 4 on the rows that should act as one.
+
+**Follow.** A source can copy another's preset choices, 0 or more bars later, with its own audio. Set the follower to **Manual**, or its own auto mode keeps picking. A follow can occasionally land a beat early (see [known issues](14-support-matrix.md)).
+
+**Crossfader.** Give sources side A or B; the crossfader multiplies their Fade without changing it. With two full-size sources on top of each other, the ends show only one side; in between, the top one hides part of the lower one.
+
+**Keyboard**, while the dock has focus: the keys are listed in [06](06-vj-dock.md#keyboard-only-while-the-dock-has-focus).
+
+## The library dock
+
+Open **Docks → MilkDOBS Library**. It lists the presets in your sources' library folders.
+
+- **Search**, or narrow the list to **Favourites**, **Rated**, **Recent** or a tag. **Group by** folder, author, tag or rating.
+- To cue, **drag** a preset onto a controller row, or double-click it or press **Cue** to send it to the rows named at the top (**Selected** or **Under cursor**).
+- For the chosen preset: the heart marks a **favourite**, the stars **rate** it (click the same star again to clear), and the tag box holds your own tags, separated by commas.
+- Each preset also gets the names of its two nearest folders as tags. The folder button switches off names that say nothing. Your files are not changed.
+
+Ratings, favourites and tags are kept in `preset-metadata.txt` in the plugin's config folder. They belong to the file name, so two presets with the same file name share them. **Selection: By rating** makes a source pick by rating, and each source has **rate up** and **rate down** hotkeys.
 
 ## Hotkeys and remote control
 
@@ -62,7 +106,7 @@ The source's properties have **Prev**, **Next**, **Random** and **Back**.
 
 **Linked visuals act as one.** A hotkey, button or remote command for one of them reaches all of them. To change one alone, unlink it first.
 
-**Ignore master** (in the dock, under More) makes the master controls skip a visual, for example a sponsor overlay. Its own buttons and Panic still work.
+**Ignore master** (in the dock, under More → Settings) makes the master controls skip a visual, for example a sponsor overlay. Its own buttons and Panic still work.
 
 **obs-websocket** (Stream Deck and similar): send a `CallVendorRequest` with vendor name `milkdobs`. The requests and events are listed in [07](07-control-api.md).
 
