@@ -16,7 +16,9 @@ cmd take
 wait 4000
 stats
 screenshot
+wait 1500
 screenshot program
+wait 1500
 resources end
 wait 2000
 quit

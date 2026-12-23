@@ -28,6 +28,7 @@ cleanup:
 modules:
   - name: glm
     buildsystem: cmake-ninja
+    builddir: true
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_LIBDIR=lib
@@ -36,7 +37,7 @@ modules:
       - -DGLM_BUILD_TESTS=OFF
       - -DGLM_BUILD_INSTALL=ON
     post-install:
-      - install -Dm644 copying.txt ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/glm-copyright.txt
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/copying.txt ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/glm-copyright.txt
     sources:
       - type: git
         url: https://github.com/g-truc/glm.git
@@ -45,6 +46,7 @@ modules:
 
   - name: projectm-eval
     buildsystem: cmake-ninja
+    builddir: true
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_LIBDIR=lib
@@ -54,7 +56,7 @@ modules:
       - -DCMAKE_DISABLE_FIND_PACKAGE_BISON=ON
       - -DCMAKE_DISABLE_FIND_PACKAGE_FLEX=ON
     post-install:
-      - install -Dm644 LICENSE.md ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/projectm-eval-copyright.txt
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/LICENSE.md ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/projectm-eval-copyright.txt
     sources:
       - type: git
         url: https://github.com/projectM-visualizer/projectm-eval.git
@@ -63,6 +65,7 @@ modules:
 
   - name: projectm # LGPL-2.1, patched: a library of its own that the user can replace
     buildsystem: cmake-ninja
+    builddir: true
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_LIBDIR=lib
@@ -78,7 +81,7 @@ modules:
       # In the folder that OBS scans for plugins it would be loaded as one.
       - install -Dm755 $(readlink -f ${FLATPAK_DEST}/lib/libprojectM-4.so) ${FLATPAK_DEST}/lib/obs-plugins/milkdobs/libprojectM-4.so
       - rm ${FLATPAK_DEST}/lib/libprojectM-4.so*
-      - install -Dm644 LICENSE.txt ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/projectm-copyright.txt
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/LICENSE.txt ${FLATPAK_DEST}/share/obs/obs-plugins/milkdobs/licenses/projectm-copyright.txt
     sources:
       - type: git
         url: https://github.com/projectM-visualizer/projectm.git

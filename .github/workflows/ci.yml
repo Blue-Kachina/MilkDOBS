@@ -152,12 +152,12 @@ jobs:
           path: dist/MilkDOBS-*
           if-no-files-found: error
 
-      # The newest OBS, from the project's own Ubuntu repository: the module was built for an older one.
+      # The OBS that the project's own Ubuntu repository has for this Ubuntu: newer than the one the module was built for.
       - name: Install OBS
         if: runner.os == 'Linux'
         run: |
           sudo add-apt-repository -y ppa:obsproject/obs-studio
-          sudo apt-get install -qy obs-studio xvfb
+          sudo apt-get install -qy obs-studio xvfb python3-pil
       - name: Smoke test in OBS (Xvfb, llvmpipe)
         if: runner.os == 'Linux'
         run: bash packaging/linux/smoke-test.sh dist/MilkDOBS-*.tar.gz smoke
