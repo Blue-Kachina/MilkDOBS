@@ -1096,7 +1096,7 @@ Pictures: `hosts/night-runs/design/after/`; the comparison: `hosts/night-runs/de
 
 **Not run:** `m6-stacked.txt` against the old build, look effects or a take during a crossfade of stacked strips, zero-copy, the installer itself, the user's OBS 33.1.0.
 
-**Next:** the user installs it and tries the two sources.
+**User report, 22 December 2026:** tried in their own OBS 33.1.0-beta1 and working. Reported, not measured.
 
 ---
 
