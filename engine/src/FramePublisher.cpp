@@ -182,12 +182,15 @@ int FramePublisher::poll(std::uint64_t waitNs, bool holdNewest) {
     std::array<Slot*, kSlots> pending{};
     std::size_t count = 0;
     for (auto& slot : slots_) {
-      if (slot.sync != nullptr && slot.order > publishedOrder_) {
-        pending[count++] = &slot;
+      if (slot.sync == nullptr || slot.order <= publishedOrder_) {
+        continue;
       }
+      std::size_t at = count++; // kept in submit order; GCC 13 calls std::sort on so few an array-bounds error
+      for (; at > 0 && pending[at - 1]->order > slot.order; --at) {
+        pending[at] = pending[at - 1];
+      }
+      pending[at] = &slot;
     }
-    std::sort(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(count),
-              [](const Slot* a, const Slot* b) { return a->order < b->order; });
     std::size_t ready = 0;
     while (ready < count && signalled(*pending[ready], waitNs)) {
       ++ready;
