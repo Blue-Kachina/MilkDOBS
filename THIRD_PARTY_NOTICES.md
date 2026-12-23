@@ -25,7 +25,21 @@ says so in its header.
 
 ## Presets and textures
 
-The packages built today contain **no presets and no textures**. If a later package adds projectM's
-"Cream of the Crop" presets or the MilkDrop texture pack, copy their notices here word for word from
-MilkDAWp2's `THIRD_PARTY_NOTICES.md` ("Bundled presets and textures"), and ship the packs' own
-`LICENSE.md` and `README.md` with them.
+The Windows installer offers "Cream of the CrOBS", and the release has it as a zip of its own. It is projectM's
+["Cream of the Crop"](https://github.com/projectM-visualizer/presets-cream-of-the-crop) preset pack (9,795 MilkDrop
+presets, curated and sorted by Jason Fletcher / ISOSCELES), at commit `0180df21f5e0bd39b9060cc5de420ed2f1f9e509`. The
+pack's `LICENSE.md` says the presets were, in almost all cases, released without a specific licence: each author keeps
+the copyright, and after two decades of free redistribution they are treated as public domain.
+
+Each preset ships as a `.milkdobs`: the original's text byte for byte, plus lines that give it Macros (taking those
+lines out gives the original back). The 67 that projectM cannot load are left out. The pack's own `LICENSE.md` and
+`README.md` ship with it, unchanged.
+
+The plugin has the [MilkDrop texture pack](https://github.com/projectM-visualizer/presets-milkdrop-texture-pack) that
+those presets use (`data/textures/`), unchanged, at commit `6368812f27bc747b517218fbf89d21d59afce4d9`. Its README, which
+ships too, states no licence; it holds the textures originally released with MilkDrop plus others common in presets.
+
+If an author asks for a preset or a texture to be removed, we remove it, and we follow any removal upstream makes.
+
+The folder "MilkDOBS Originals" in the pack holds 13 presets by the author of MilkDOBS, under GPL-3.0-or-later like the
+rest of it.

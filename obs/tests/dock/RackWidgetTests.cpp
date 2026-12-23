@@ -11,6 +11,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDir>
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QElapsedTimer>
@@ -18,6 +19,8 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
+#include <QLocale>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMimeData>
@@ -67,6 +70,7 @@ class FakeHost final : public obs::DockHost {
 public:
   struct Strip {
     core::StripSnapshot snapshot;
+    std::string path = "D:/Shows/Pack/Fractal/Mirror/Nova + Kit - Fractal Sea.milk"; // of what it shows
     bool failed = false;
     std::string statusText;
   };
@@ -105,6 +109,11 @@ public:
     core::copySnapshotText(strip.snapshot.livePreset, "Fractal Sea");
     strip.snapshot.tally = program ? core::StripSnapshot::Tally::Program : core::StripSnapshot::Tally::Preview;
     strip.snapshot.audioLevel = 0.2F;
+    const char* macros[] = {"Wave", "Drift X", "Drift Y", "Motion Vectors", "Outer Border", "q4", "Echo", "Centre X"};
+    for (std::size_t i = 0; i < 8; ++i) {
+      core::copySnapshotText(strip.snapshot.macroNames[i], macros[i]);
+      strip.snapshot.macros[i] = strip.snapshot.macroDefaults[i] = 0.5F;
+    }
     strips_[id] = strip;
     return id;
   }
@@ -131,6 +140,19 @@ public:
     sent.clear();
     return out;
   }
+
+  [[nodiscard]] std::string livePresetOf(const core::StripId& id) override {
+    const auto it = strips_.find(id);
+    return it == strips_.end() ? std::string() : it->second.path;
+  }
+  [[nodiscard]] obs::PresetFacts presetFacts(const std::string& preset) override {
+    obs::PresetFacts out = facts[preset];
+    out.id = preset;
+    return out;
+  }
+  void copyText(const QString& text) override { copied = text; }
+  std::map<std::string, obs::PresetFacts> facts;
+  QString copied;
 
   [[nodiscard]] QString text(const char* key) const override {
     const auto it = locale.find(QString::fromUtf8(key));
@@ -164,7 +186,9 @@ public:
   [[nodiscard]] std::vector<AudioChoice> audioInputs() override {
     return {{"none", "None"}, {"mix:1", "Mix track 1"}, {"mic", "Music [ASIO]"}};
   }
-  [[nodiscard]] RowSettings settingsOf(const core::StripId&) override { return {"mic", 8, 30.0}; }
+  [[nodiscard]] RowSettings settingsOf(const core::StripId&) override {
+    return {"mic", 8, 30.0, {"ambient", "calm", "techno"}};
+  }
   void nameAudioInput(const core::StripId& id, const std::string& name) override { named = id + "=" + name; }
   [[nodiscard]] QWidget* createDisplay(QWidget* parent, const std::string&, int fps) override {
     if (!pictures) {
@@ -656,7 +680,7 @@ TEST_CASE("The open row has a drop zone until somebody cues a preset, then what 
       INFO(name);
       CHECK(button(rack, name)->isVisibleTo(&rack) == cue);
     }
-    for (const char* name : {"strip1.favourite", "strip1.setup"}) { // no part of a cue
+    for (const char* name : {"strip1.info", "strip1.setup"}) { // no part of a cue
       CHECK(button(rack, name)->isVisibleTo(&rack));
     }
   };
@@ -714,7 +738,7 @@ TEST_CASE("A preset dragged over a row lights its drop zone, and dropping it cue
   settle(rack);
   auto* row = button(rack, "strip2.next")->parentWidget();
   auto* zone = button(rack, "strip2.dropzone");
-  const QString resting = zone->styleSheet();
+  const QImage resting = zone->grab().toImage();
   QMimeData preset;
   preset.setData(QString::fromLatin1(obs::kPresetMimeType), "a/Grid Pulse.milk");
   QMimeData other;
@@ -726,19 +750,62 @@ TEST_CASE("A preset dragged over a row lights its drop zone, and dropping it cue
     return event.isAccepted();
   };
   CHECK_FALSE(enter(other));
-  CHECK(zone->styleSheet() == resting);
+  CHECK(zone->grab().toImage() == resting);
   CHECK(enter(preset));
-  CHECK(zone->styleSheet() != resting);
+  CHECK(zone->grab().toImage() != resting);
   QDragLeaveEvent leave;
   QApplication::sendEvent(row, &leave);
-  CHECK(zone->styleSheet() == resting);
+  CHECK(zone->grab().toImage() == resting);
 
   host.took();
   CHECK(enter(preset));
   QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &preset, Qt::LeftButton, Qt::NoModifier);
   QApplication::sendEvent(row, &drop);
-  CHECK(zone->styleSheet() == resting);
+  CHECK(zone->grab().toImage() == resting);
   CHECK(host.took() == std::vector<std::string>{"2:cue"});
+}
+
+TEST_CASE("A row says nothing about automatic changes, and does not jump when it has something to say", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2, false);
+  RackWidget rack(host);
+  open(rack);
+  auto* row = button(rack, "strip1.next")->parentWidget();
+  const int height = row->height();
+  auto& s = host.strip(first).snapshot;
+  core::copySnapshotText(s.cuePreset, "Grid Pulse");
+  const auto shows = [&](bool byHand, core::CueStateKind state, bool armed) {
+    s.cueByHand = byHand;
+    s.cueState = state;
+    s.armed = armed;
+    s.armedBoundaryNs = host.now + 1'200'000'000;
+    settle(rack);
+    CHECK(row->height() == height);
+    return allText(rack).contains(QStringLiteral("Grid Pulse"));
+  };
+  using enum core::CueStateKind;
+  CHECK_FALSE(shows(true, Empty, false));
+  for (const auto state : {Preparing, Ready}) {
+    for (const bool armed : {false, true}) {
+      CHECK_FALSE(shows(false, state, armed));
+      CHECK(shows(true, state, armed));
+    }
+  }
+  CHECK(shows(false, Failed, false)); // trouble is always said
+
+  // The tally is a dot: red on Program, green in the preview, nothing when off. Its words are for the mouse.
+  const auto dot = [&](const char* name) {
+    auto* found = dynamic_cast<obs::TallyDot*>(rack.findChild<QWidget*>(QString::fromUtf8(name)));
+    REQUIRE(found != nullptr);
+    return found;
+  };
+  CHECK(dot("strip1.tally")->state() == obs::TallyDot::State::Program);
+  CHECK(dot("strip2.tally")->state() == obs::TallyDot::State::Preview);
+  CHECK(dot("strip1.tally")->toolTip() == host.text("MilkDOBS.Dock.Program.Help"));
+  CHECK_FALSE(allText(rack).contains(QStringLiteral("PGM")));
+  CHECK(shot(rack, "rack-quiet"));
 }
 
 TEST_CASE("Whatever is used in a row selects it", "[dock]") {
@@ -977,24 +1044,6 @@ TEST_CASE("The open row's controls send their settings", "[dock]") {
   CHECK(host.named == first + "=Music [ASIO]");
   REQUIRE(rack.set("strip1.audio", 1));
   CHECK(host.named == first + "="); // a mix track has no source name
-
-  REQUIRE(rack.press("strip1.rate4"));
-  CHECK(last(first).verb == core::Verb::Rate);
-  CHECK(last(first).args.number == 4.0);
-  host.strip(first).snapshot.liveRating = 4;
-  settle(rack);
-  REQUIRE(rack.press("strip1.rate4")); // the same star again clears it
-  CHECK(last(first).args.number == 0.0);
-
-  REQUIRE(rack.press("strip1.favourite"));
-  CHECK(last(first).verb == core::Verb::Favourite);
-  CHECK(last(first).args.toggle == core::Toggle::On);
-  CHECK_FALSE(button(rack, "strip1.favourite")->isChecked()); // not until it is stored
-  host.strip(first).snapshot.liveFavourite = true;
-  settle(rack);
-  CHECK(button(rack, "strip1.favourite")->isChecked());
-  REQUIRE(rack.press("strip1.favourite"));
-  CHECK(last(first).args.toggle == core::Toggle::Off);
 
   // Follow: choose whom, then how many bars later.
   CHECK_FALSE(rack.set("strip1.followbars", 2)); // nobody followed yet
@@ -1431,16 +1480,17 @@ TEST_CASE("Rows say what the source says", "[dock]") {
   const auto first = host.add("Background", 1);
   const auto second = host.add("A source with a very long name that must not widen the dock at all", 2, false);
   host.strip(first).snapshot.cueState = core::CueStateKind::Preparing;
+  host.strip(first).snapshot.cueByHand = true;
   core::copySnapshotText(host.strip(first).snapshot.cuePreset, "Grid Pulse");
   host.strip(second).failed = true;
   host.strip(second).statusText = "projectM-4.dll was not found";
   RackWidget rack(host);
   open(rack, 400, 640);
-  CHECK(allText(rack).contains(QStringLiteral("Preparing Grid Pulse (0.0 s)")));
+  CHECK(allText(rack).contains(QStringLiteral("Next: Grid Pulse \u00B7 preparing, 0.0 s")));
   CHECK(allText(rack).contains(QStringLiteral("projectM-4.dll was not found")));
   host.now += 1'500'000'000;
   settle(rack);
-  CHECK(allText(rack).contains(QStringLiteral("Preparing Grid Pulse (1.5 s)")));
+  CHECK(allText(rack).contains(QStringLiteral("Next: Grid Pulse \u00B7 preparing, 1.5 s")));
   CHECK(rack.width() == 400);
   CHECK(button(rack, "strip2.select")->width() <= 400);
 
@@ -1448,7 +1498,8 @@ TEST_CASE("Rows say what the source says", "[dock]") {
   host.strip(first).snapshot.armed = true;
   host.strip(first).snapshot.armedBoundaryNs = host.now + 1'200'000'000;
   settle(rack);
-  CHECK(allText(rack).contains(QStringLiteral("ARMED \u00B7 Bar: Grid Pulse in 1.2 s")));
+  CHECK(allText(rack).contains(QStringLiteral("Next: Grid Pulse \u00B7 1.2 s")));
+  CHECK_FALSE(allText(rack).contains(QStringLiteral("ARMED")));
   CHECK(shot(rack, "rack-states"));
 
   // The same in a dark theme: everything but the tally and the failed frame follows the palette.
@@ -1523,13 +1574,13 @@ TEST_CASE("T36: a row says its tally and state in words", "[dock][t36]") {
   const auto described = [&](const char* header) {
     return QAccessible::queryAccessibleInterface(button(o.rack, header))->text(QAccessible::Description);
   };
-  CHECK(described("strip1.select").startsWith(o.host.text("MilkDOBS.Dock.Program")));
+  CHECK(described("strip1.select").startsWith(o.host.text("MilkDOBS.Dock.Program.Help")));
   o.host.strip(o.second).snapshot.tally = core::StripSnapshot::Tally::Preview;
   settle(o.rack);
-  CHECK(described("strip2.select") == o.host.text("MilkDOBS.Dock.Preview"));
+  CHECK(described("strip2.select") == o.host.text("MilkDOBS.Dock.Preview.Help"));
   o.host.strip(o.second).snapshot.tally = core::StripSnapshot::Tally::None;
   settle(o.rack);
-  CHECK(described("strip2.select") == o.host.text("MilkDOBS.Dock.Off"));
+  CHECK(described("strip2.select") == o.host.text("MilkDOBS.Dock.Off.Help"));
 
   // Blackout and "ignores master" are badges on a row: the header says them too.
   REQUIRE(o.rack.press("strip1.blackout"));
@@ -1684,18 +1735,175 @@ std::vector<const char*> keyboardRoute(core::RackAction action) {
     case A::Leader: return {"master.leader"};
     case A::Link: return {"strip1.link"};
     case A::Follow: return {"strip1.follow", "strip1.followbars"};
-    case A::Rate: return {"strip1.rate1", "strip1.rate5"};
+    case A::Rate: return {"info.rate1", "info.rate5"};
     case A::AutoMode: return {"strip1.auto"};
     case A::AudioInput: return {"strip1.audio"};
     case A::IgnoreMaster: return {"strip1.ignoremaster"};
-    case A::Favourite: return {"strip1.favourite"};
+    case A::Favourite: return {"info.favourite"};
   }
   return {};
 }
 
+QString infoLine(RackWidget& rack, const char* name) {
+  auto* label = rack.findChild<QLabel*>(QString::fromLatin1(name));
+  REQUIRE(label != nullptr);
+  return label->text();
+}
+
+TEST_CASE("About a preset: everything known about the one on screen, from any row", "[dock][info]") {
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  const std::string path = host.strip(first).path;
+  auto& facts = host.facts[path];
+  facts.info.rating = 3;
+  facts.info.favourite = true;
+  facts.info.tags = {"calm", "opener"};
+  facts.folderTags = {"fractal", "mirror"};
+  facts.lastPrepareMs = 41.6;
+  core::copySnapshotText(host.strip(first).snapshot.macroNames[7], "");
+  RackWidget rack(host);
+  open(rack);
+  CHECK_FALSE(rack.press("info.favourite")); // closed: nothing in it can be pressed
+  REQUIRE(rack.press("strip1.info")); // the row is closed
+  settle(rack);
+  CHECK(rack.findChild<QLabel*>(QStringLiteral("info.title"))->text() == QStringLiteral("Fractal Sea"));
+  CHECK(infoLine(rack, "info.author") == QStringLiteral("Nova + Kit"));
+  CHECK(infoLine(rack, "info.folder").contains(QStringLiteral("Mirror")));
+  CHECK(infoLine(rack, "info.foldertags") == QStringLiteral("fractal, mirror"));
+  CHECK(infoLine(rack, "info.type").contains(QStringLiteral(".milk")));
+  CHECK(infoLine(rack, "info.macros") == QStringLiteral("Wave, Drift X, Drift Y, Motion Vectors, Outer Border, q4, Echo"));
+  CHECK(infoLine(rack, "info.prepared").contains(QStringLiteral("42")));
+  CHECK(QDir::fromNativeSeparators(infoLine(rack, "info.path")).toStdString() == path);
+  CHECK(rack.findChild<QLineEdit*>(QStringLiteral("info.tags"))->text() == QStringLiteral("calm, opener"));
+  CHECK(button(rack, "info.favourite")->isChecked());
+  CHECK(button(rack, "info.rate3")->isChecked());
+  CHECK_FALSE(button(rack, "info.rate4")->isChecked());
+  auto* box = rack.findChild<QWidget*>(QStringLiteral("info.popover"));
+  box->adjustSize();
+  CHECK(box->grab().save(QStringLiteral(MILKDOBS_SHOT_DIR "/rack-info.png")));
+
+  REQUIRE(rack.press("info.copy"));
+  CHECK(QDir::fromNativeSeparators(host.copied).toStdString() == path);
+
+  // A preset about which nothing is known, and a strip that shows none.
+  host.strip(first).path = "/p/lonely.milkdobs";
+  REQUIRE(rack.press("strip1.info"));
+  CHECK(rack.findChild<QLabel*>(QStringLiteral("info.title"))->text() == QStringLiteral("lonely"));
+  CHECK(infoLine(rack, "info.author") == host.text("MilkDOBS.Dock.Info.noauthor"));
+  CHECK(infoLine(rack, "info.foldertags") == host.text("MilkDOBS.Dock.Info.none"));
+  CHECK(infoLine(rack, "info.type").contains(QStringLiteral(".milkdobs")));
+  CHECK(infoLine(rack, "info.prepared") == host.text("MilkDOBS.Dock.Info.notyet"));
+  core::copySnapshotText(host.strip(first).snapshot.livePreset, "");
+  settle(rack);
+  CHECK_FALSE(button(rack, "strip1.info")->isEnabled());
+}
+
+TEST_CASE("About a preset: edits name the preset it was opened for, also after a take", "[dock][info]") {
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  const std::string path = host.strip(first).path;
+  host.facts[path].info.tags = {"calm"};
+  RackWidget rack(host);
+  open(rack);
+  REQUIRE(rack.press("strip1.info"));
+  auto& edits = host.submitted;
+  edits.clear();
+
+  auto* gone = rack.findChild<QLabel*>(QStringLiteral("info.gone"));
+  settle(rack);
+  CHECK(gone->isHidden());
+  host.strip(first).path = "D:/Shows/Pack/Other.milk"; // the picture changes under it
+  core::copySnapshotText(host.strip(first).snapshot.livePreset, "Other");
+  settle(rack);
+  CHECK_FALSE(gone->isHidden());
+  CHECK(rack.findChild<QLabel*>(QStringLiteral("info.title"))->text() == QStringLiteral("Fractal Sea"));
+
+  REQUIRE(rack.press("info.rate4"));
+  REQUIRE(edits.size() == 1);
+  CHECK(edits.back().verb == core::Verb::Rate);
+  CHECK(edits.back().args.text == path);
+  CHECK(edits.back().args.number == 4.0);
+  CHECK_FALSE(button(rack, "info.rate4")->isChecked()); // not until it is stored
+  host.facts[path].info.rating = 4;
+  settle(rack);
+  CHECK(button(rack, "info.rate4")->isChecked());
+  REQUIRE(rack.press("info.rate4")); // the same star again clears it
+  CHECK(edits.back().args.number == 0.0);
+
+  REQUIRE(rack.press("info.favourite"));
+  CHECK(edits.back().verb == core::Verb::Favourite);
+  CHECK(edits.back().args.text == path);
+  CHECK(edits.back().args.toggle == core::Toggle::On);
+  host.facts[path].info.favourite = true;
+  settle(rack);
+  CHECK(button(rack, "info.favourite")->isChecked());
+  REQUIRE(rack.press("info.favourite"));
+  CHECK(edits.back().args.toggle == core::Toggle::Off);
+
+  // Tags: what is being typed is left alone, and Enter sends the difference only.
+  auto* tags = rack.findChild<QLineEdit*>(QStringLiteral("info.tags"));
+  edits.clear();
+  tags->setText(QStringLiteral("opener"));
+  tags->setModified(true);
+  host.facts[path].info.tags = {"calm", "late"};
+  settle(rack);
+  CHECK(tags->text() == QStringLiteral("opener"));
+  type(tags, Qt::Key_Return);
+  REQUIRE(edits.size() == 2); // "calm" out, "opener" in; "late" is somebody else's
+  for (const auto& command : edits) {
+    CHECK(command.verb == core::Verb::Tag);
+    CHECK(command.args.value == path);
+    CHECK(command.args.text != "late");
+  }
+
+  // Opening it for another preset keeps what was typed for the first.
+  edits.clear();
+  tags->setText(QStringLiteral("late, encore"));
+  tags->setModified(true);
+  REQUIRE(rack.press("strip1.info"));
+  REQUIRE_FALSE(edits.empty());
+  for (const auto& command : edits) {
+    CHECK(command.args.value == path);
+  }
+  CHECK(rack.findChild<QLabel*>(QStringLiteral("info.title"))->text() == QStringLiteral("Other"));
+  CHECK(tags->text().isEmpty());
+
+  // The source goes: so does the popover, without an edit to anything.
+  edits.clear();
+  rack.reset();
+  CHECK_FALSE(rack.press("info.favourite"));
+  CHECK(edits.empty());
+}
+
+TEST_CASE("About a preset: usable without a mouse and with a screen reader", "[dock][info][t36]") {
+  Opened o;
+  REQUIRE(o.rack.press("strip1.info"));
+  auto* box = o.rack.findChild<QWidget*>(QStringLiteral("info.popover"));
+  int stops = 0;
+  for (auto* w : box->findChildren<QWidget*>()) {
+    if ((w->focusPolicy() & Qt::TabFocus) != 0) {
+      INFO(w->objectName().toStdString());
+      CHECK_FALSE(w->accessibleName().isEmpty());
+      CHECK(w->height() >= 24);
+      ++stops;
+    }
+  }
+  CHECK(stops == 8); // heart, five stars, tags, copy
+  CHECK(button(o.rack, "strip1.info")->accessibleDescription() == QStringLiteral("Fractal Sea"));
+
+  // Enter in the tags is no TAKE, and Esc first undoes the typing.
+  o.host.took();
+  auto* tags = o.rack.findChild<QLineEdit*>(QStringLiteral("info.tags"));
+  type(tags, Qt::Key_Return);
+  type(tags, Qt::Key_Space, QStringLiteral(" "));
+  CHECK(o.host.took().empty());
+}
+
 TEST_CASE("T36: every action of the rack can be had from the keyboard", "[dock][t36]") {
   Opened o;
-  auto* popover = o.rack.findChild<QWidget*>(QStringLiteral("master.tempo.popover"));
+  auto* tempo = o.rack.findChild<QWidget*>(QStringLiteral("master.tempo.popover"));
+  auto* info = o.rack.findChild<QWidget*>(QStringLiteral("info.popover"));
+  REQUIRE(info != nullptr);
   for (int i = 0; i <= static_cast<int>(core::RackAction::Favourite); ++i) {
     const auto route = keyboardRoute(static_cast<core::RackAction>(i));
     REQUIRE_FALSE(route.empty());
@@ -1704,11 +1912,12 @@ TEST_CASE("T36: every action of the rack can be had from the keyboard", "[dock][
       INFO("action " << i << ": " << name);
       REQUIRE(w != nullptr);
       CHECK((w->focusPolicy() & Qt::TabFocus) != 0);
-      // In the popover: Tab goes round inside it once its button has opened it.
-      CHECK((popover->isAncestorOf(w) || w->isVisibleTo(&o.rack)));
+      // In a popover: Tab goes round inside it once its button has opened it.
+      CHECK((tempo->isAncestorOf(w) || info->isAncestorOf(w) || w->isVisibleTo(&o.rack)));
     }
   }
-  // The popover and the menu open from a Tab stop.
+  // The popovers and the menu open from a Tab stop.
+  CHECK((button(o.rack, "strip1.info")->focusPolicy() & Qt::TabFocus) != 0);
   CHECK((button(o.rack, "master.tempo")->focusPolicy() & Qt::TabFocus) != 0);
   CHECK(button(o.rack, "master.more")->menu() != nullptr);
   CHECK((button(o.rack, "master.more")->focusPolicy() & Qt::TabFocus) != 0);
@@ -1736,6 +1945,125 @@ TEST_CASE("T36: a macro dial goes back to its default from the keyboard too", "[
   dial->setValue(fallback + 100);
   type(dial, Qt::Key_Delete);
   CHECK(dial->value() == fallback);
+}
+
+TEST_CASE("A knob is named after what it does in the preset on screen, and one that does nothing is off", "[dock][macros]") {
+  Opened o;
+  auto& s = o.host.strip(o.first).snapshot;
+  auto* first = o.rack.findChild<QAbstractSlider*>(QStringLiteral("strip1.macro1"));
+  auto* eighth = o.rack.findChild<QAbstractSlider*>(QStringLiteral("strip1.macro8"));
+  REQUIRE(first != nullptr);
+  REQUIRE(eighth != nullptr);
+  CHECK(first->accessibleName() == QStringLiteral("Macro 1: Wave"));
+  CHECK(allText(o.rack).contains(QStringLiteral("Wave")));
+
+  // A take: another preset, with its own names, defaults and fewer controls.
+  core::copySnapshotText(s.macroNames[0], "Swirl");
+  s.macroNames[7][0] = '\0';
+  s.macros[0] = s.macroDefaults[0] = 0.25F;
+  settle(o.rack);
+  CHECK(first->accessibleName() == QStringLiteral("Macro 1: Swirl"));
+  CHECK(first->toolTip().contains(QStringLiteral("Swirl")));
+  CHECK_FALSE(eighth->isEnabled());
+  CHECK(eighth->toolTip().contains(o.host.text("MilkDOBS.Dock.Macro.Unused")));
+  const int made = first->value();
+  first->setValue(first->maximum());
+  type(first, Qt::Key_Delete);
+  CHECK(first->value() == made); // the new preset's default, not the old one's
+  CHECK(shot(o.rack, "rack-macros"));
+}
+
+TEST_CASE("The filters of a row: what they send, what they say, and the mark on a closed row", "[dock][filter]") {
+  Opened o;
+  auto& s = o.host.strip(o.first).snapshot;
+  s.presets = s.matches = 9795;
+  s.filterPending = false;
+  settle(o.rack);
+  auto* text = o.rack.findChild<QLineEdit*>(QStringLiteral("strip1.filter.text"));
+  auto* which = o.rack.findChild<QComboBox*>(QStringLiteral("strip1.filter.show"));
+  auto* tag = o.rack.findChild<QComboBox*>(QStringLiteral("strip1.filter.tag"));
+  auto* clear = o.rack.findChild<QPushButton*>(QStringLiteral("strip1.filter.clear"));
+  auto* count = o.rack.findChild<QLabel*>(QStringLiteral("strip1.filter.count"));
+  auto* mark = o.rack.findChild<QWidget*>(QStringLiteral("strip1.filtered"));
+  REQUIRE((text != nullptr && which != nullptr && tag != nullptr && clear != nullptr && count != nullptr && mark != nullptr));
+  CHECK_FALSE(clear->isEnabled());
+  CHECK_FALSE(mark->isVisibleTo(&o.rack));
+  CHECK(count->text() == o.host.text("MilkDOBS.Dock.Filter.all").arg(QLocale().toString(9795)));
+  const auto sets = [&] {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto& sent : std::exchange(o.host.sent, {})) {
+      CHECK(sent.command.verb == core::Verb::Set);
+      out.emplace_back(sent.command.args.text, sent.command.args.value);
+    }
+    return out;
+  };
+  using Sets = std::vector<std::pair<std::string, std::string>>;
+  o.host.sent.clear();
+
+  // Typing is sent after a pause or on Enter, once; Enter is not TAKE here, and a digit selects no row.
+  for (const int key : {Qt::Key_G, Qt::Key_1}) {
+    type(text, key, QString(QChar(key)).toLower());
+  }
+  settle(o.rack);
+  CHECK(text->text() == QStringLiteral("g1")); // the older text the source still reports does not come back
+  CHECK(sets().empty());
+  type(text, Qt::Key_Return);
+  CHECK(sets() == Sets{{"filter_text", "g1"}});
+  core::copySnapshotText(s.filterText, "g1");
+  s.filterOn = true;
+  s.matches = 312;
+  settle(o.rack);
+  CHECK(sets().empty());
+  CHECK(count->text() == o.host.text("MilkDOBS.Dock.Filter.count").arg(QLocale().toString(312), QLocale().toString(9795)));
+  CHECK(clear->isEnabled());
+  CHECK(mark->isVisibleTo(&o.rack));
+  CHECK(mark->toolTip().contains(QStringLiteral("312")));
+  CHECK(shot(o.rack, "rack-filter"));
+
+  CHECK(which->count() == 5);
+  CHECK(o.rack.set("strip1.filter.show", 2));
+  CHECK(sets() == Sets{{"filter_show", "rated"}});
+  CHECK(tag->count() == 4); // any, and the source's three
+  CHECK(o.rack.set("strip1.filter.tag", 2));
+  CHECK(sets() == Sets{{"tag_filter", "calm"}});
+
+  // From elsewhere: a tag that no preset has any more is still shown.
+  core::copySnapshotText(s.filterTag, "gone");
+  core::copySnapshotText(s.filterText, "lotus");
+  s.filterShow = static_cast<std::uint8_t>(core::LibraryTab::Favourites);
+  settle(o.rack);
+  CHECK(tag->currentText() == QStringLiteral("gone"));
+  CHECK(text->text() == QStringLiteral("lotus"));
+  CHECK(which->currentIndex() == 1);
+
+  // Nothing matches: it says so, in the open row and on the closed one.
+  s.matches = 0;
+  settle(o.rack);
+  CHECK(count->text() == o.host.text("MilkDOBS.Dock.Filter.none"));
+  CHECK(mark->toolTip() == o.host.text("MilkDOBS.Dock.Filter.none"));
+  CHECK(shot(o.rack, "rack-filter-none"));
+  CHECK(o.rack.press("strip1.more"));
+  settle(o.rack);
+  CHECK(mark->isVisibleTo(&o.rack));
+  CHECK(o.rack.findChild<QPushButton*>(QStringLiteral("strip1.select"))
+            ->accessibleDescription()
+            .contains(o.host.text("MilkDOBS.Dock.Filter.none")));
+  CHECK(shot(o.rack, "rack-filter-closed"));
+  CHECK(o.rack.press("strip1.more"));
+  settle(o.rack);
+  o.host.sent.clear();
+
+  CHECK(o.rack.press("strip1.filter.clear"));
+  CHECK(sets() == Sets{{"filter_text", ""}, {"filter_show", "all"}, {"tag_filter", ""}});
+  CHECK(text->text().isEmpty());
+
+  // Esc empties the box instead of cancelling a cue.
+  text->setText(QStringLiteral("abc"));
+  type(text, Qt::Key_Escape);
+  CHECK(text->text().isEmpty());
+  CHECK(sets().empty());
+  type(text, Qt::Key_Return);
+  CHECK(sets() == Sets{{"filter_text", ""}});
 }
 
 TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-scripts]") {

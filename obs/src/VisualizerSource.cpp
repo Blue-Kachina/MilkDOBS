@@ -26,6 +26,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -52,8 +53,9 @@
 #include "milkdobs/core/ControlBus.h"
 #include "milkdobs/core/FrameMailbox.h"
 #include "milkdobs/core/HotkeyMap.h"
-#include "milkdobs/core/MilkdawpPreset.h"
+#include "milkdobs/core/MacroLock.h"
 #include "milkdobs/core/Playlist.h"
+#include "milkdobs/core/PresetFile.h"
 #include "milkdobs/core/RackModel.h"
 #include "milkdobs/core/SeqlockSnapshot.h"
 #include "milkdobs/core/SettingsSchema.h"
@@ -121,6 +123,7 @@ constexpr const char* kSourceId = "milkdobs_visualizer";
 constexpr std::size_t kRingFrames = 65536; // docs/08 "The ring"
 // The Director decides two frames ahead: the worker may wake up to a whole frame late and a take still starts on time.
 constexpr std::int64_t kLookaheadFrames = 2;
+constexpr std::chrono::milliseconds kChoiceWait{500};
 // The incoming deck starts rendering this many frames before its boundary: the burn handshake (2-3 frames) and the
 // first three fresh frames through the readback pipeline (4-5) have to fit.
 constexpr std::int64_t kPrerollFrames = 14;
@@ -148,8 +151,11 @@ struct Holder {
 /// What the decks read for each frame besides the beat. Not nested in the class: GCC and Clang only count a nested struct's
 /// default values once the outer class is complete, and SeqlockSnapshot needs them inside it.
 struct Knobs {
-  std::array<double, 8> macros{};
   float speed = 1.0F;
+};
+/// Macro 1-8 of one deck. Each deck has its own: during a blend the outgoing picture keeps the values it was seen with.
+struct MacroValues {
+  std::array<float, core::kMacroCount> value{};
 };
 
 class VisualizerSource final : public StripEndpoint, public CuePicture {
@@ -192,12 +198,23 @@ public:
     const std::lock_guard lock(infoMutex_);
     return statusDetail_;
   }
+  [[nodiscard]] std::string livePath() const override {
+    const std::lock_guard lock(infoMutex_);
+    return livePath_;
+  }
+  [[nodiscard]] std::shared_ptr<const std::vector<std::string>> presetTags() const override {
+    const std::lock_guard lock(infoMutex_);
+    return presetTags_;
+  }
 
 private:
   struct Slot {
     std::string preset; // absolute path of what the deck holds (or is loading)
     std::uint64_t token = 0;
     bool loading = false;
+    bool plain = false; // without its controls: with them it did not compile
+    core::PresetMacros macros;
+    MacroValues values; // what deckMacros_ holds: the worker's copy
   };
   /// A take the Director has fired (or a Back), until the compositor has been told.
   struct PendingTake {
@@ -225,20 +242,33 @@ private:
                                                                         std::size_t count, std::string& reason);
   void freeSharedTextures(std::size_t slot);
   void updateDelivery();
+  /// The deck whose preset has the name shown: from the first frame of a blend, the incoming one.
+  [[nodiscard]] int incomingOrLive() const noexcept { return settleV_ != 0 ? 1 - live_ : live_; }
   void setPlaying(); ///< Ok, or InteropFallback with its reason.
   void destroyDecks();
   void rescan(const std::string& folder);
   void applySelection();
+  void useFilter(core::PresetFilter filter, bool newList);
+  void takeChoice();
+  /// `command` picks by a filter or a tag whose presets are still being looked up. That takes milliseconds, so it waits
+  /// for them, but never longer than kChoiceWait.
+  [[nodiscard]] bool waitsForChoice(const core::AppliedCommand& command) const;
+  [[nodiscard]] std::optional<std::size_t> playlistIndex(const std::string& preset) const;
   void syncBus();
   void publishSnapshot(std::int64_t v);
   void startInitial();
   void restoreCue(std::int64_t v);
   void noteCue();
-  bool requestLoad(int slot, const std::string& path);
+  bool requestLoad(int slot, const std::string& path, bool plain = false);
+  bool retryPlain(int slot);
+  void publishMacros(int slot);
+  [[nodiscard]] MacroValues macrosOf(const core::Settings& settings) const;
+  void applyMacros();
+  void saveMacros();
   bool waitForToken(int slot, std::uint64_t token);
   void handleCommand(const core::AppliedCommand& command);
   void configureDirector();
-  [[nodiscard]] std::optional<std::string> pick(core::PickKind kind);
+  [[nodiscard]] std::optional<std::string> pick(core::PickKind kind, const std::string& tag);
   void onAction(const core::DirectorAction& action);
   void onEvent(core::EventPayload payload, core::Origin origin);
   void stepDirector(std::int64_t v, std::int64_t interval);
@@ -314,6 +344,13 @@ private:
   int deckAttempts_ = 0;
   std::string folder_;
   std::unique_ptr<core::Playlist> playlist_;
+  std::shared_ptr<ChoiceWatch> choiceWatch_ = std::make_shared<ChoiceWatch>(); // the loader answers in it
+  core::PresetFilter filter_;
+  std::uint64_t choiceAsk_ = 0;  // the newest question
+  std::uint64_t choiceList_ = 0; // the first question about the present playlist: older answers are about another
+  std::shared_ptr<const StripChoice> choice_;
+  Clock::time_point choiceAskedAt_{};
+  std::deque<core::AppliedCommand> commands_; // taken from queue_, in order
   std::vector<std::string> textureDirs_;
   std::mt19937 rng_{testSeed()}; // MILKDOBS_TEST_SEED makes T20's random presets repeatable; otherwise random
   std::uint64_t nextToken_ = 1;
@@ -324,6 +361,7 @@ private:
   bool configuredShowing_ = false;
   std::int64_t lastStepV_ = 0;
   std::string wantCue_;      // the preset the Director wants on CUE ("": none)
+  bool macrosResent_ = false; // saveMacros was asked again for settings that name another preset
   bool cueReported_ = true;  // the Director knows how that load ended
   PendingTake pending_;      // fired, waiting for the incoming deck's fresh frames
   PendingTake running_;      // on screen now, until settleV_
@@ -364,6 +402,8 @@ private:
   core::SavedCue::Kind cueKind_ = core::SavedCue::Kind::None;
   bool cueKnown_ = false; // false: the loaded settings still say it
   std::string statusDetail_;
+  std::shared_ptr<const std::vector<std::string>> presetTags_;
+  std::string livePath_; // of the preset whose name the snapshot carries
 
   // worker -> graphics
   std::array<std::atomic<engine::Deck*>, 2> deckPtrs_{};
@@ -373,6 +413,7 @@ private:
   std::uint32_t composeGeneration_ = 0;
   core::SeqlockSnapshot<core::MusicView> music_; // also read by both decks and the ControlBus
   core::SeqlockSnapshot<Knobs> knobs_;
+  std::array<core::SeqlockSnapshot<MacroValues>, 2> deckMacros_;
   core::SeqlockSnapshot<core::VisualControls> lookTarget_;
   core::StripSnapshotCell snapshot_;
   std::atomic<float> crossGain_{1.0F}; ///< The crossfader's part (D27). The strip's own Fade never changes.
@@ -1023,12 +1064,13 @@ engine::Deck::Config VisualizerSource::deckConfig(int index) {
   c.threadPriority = index == live_ ? 1 : -1; // docs/02 "Thread priorities"
   c.traceCapacity = deckTraceCapacity(isTestRun());
   c.textureSearchPaths = textureDirs_;
-  c.inputs = [this](std::int64_t v) {
+  c.inputs = [this, index](std::int64_t v) {
     const core::MusicView music = music_.read();
     const Knobs knobs = knobs_.read();
     engine::FrameInputs inputs;
     inputs.music = core::musicVariablesAt(music.clock, music.onset, v);
-    inputs.macros = knobs.macros;
+    const MacroValues macros = deckMacros_[static_cast<std::size_t>(index)].read();
+    std::copy(macros.value.begin(), macros.value.end(), inputs.macros.begin());
     inputs.speed = knobs.speed;
     return inputs;
   };
@@ -1384,10 +1426,17 @@ void VisualizerSource::rescan(const std::string& folder) {
   }
   playlist_ = std::make_unique<core::Playlist>(std::move(entries));
   applySelection();
+  std::vector<std::string> paths;
+  paths.reserve(playlist_->size());
+  for (std::size_t i = 0; i < playlist_->size(); ++i) {
+    paths.push_back(playlist_->at(i).absolutePath);
+  }
+  LibraryStore::instance().setChoices(choiceWatch_, folder, std::move(paths));
+  useFilter(filter_, true);
   blog(LOG_INFO, "[milkdobs] %s: %zu presets in '%s'", name_.c_str(), playlist_->size(), folder.c_str());
   if (playlist_->empty()) {
     setStatus(SourceStatus::NoPresets,
-              folder.empty() ? "No preset folder is set" : "No .milk or .milkdawp presets in " + folder);
+              folder.empty() ? "No preset folder is set" : "No .milkdobs, .milkdawp or .milk presets in " + folder);
   } else if (shownStatus_ == SourceStatus::NoPresets) {
     if (liveStarted_) {
       setPlaying();
@@ -1408,6 +1457,68 @@ void VisualizerSource::applySelection() {
   reportShuffle_ = true;
 }
 
+/// The loader works out what the filter lets through; until it has, what it let through before stays.
+void VisualizerSource::useFilter(core::PresetFilter filter, bool newList) {
+  if (!newList && filter == filter_) {
+    return;
+  }
+  filter_ = std::move(filter);
+  ++choiceAsk_;
+  choiceAskedAt_ = Clock::now();
+  if (newList) {
+    choiceList_ = choiceAsk_;
+    choice_ = nullptr;
+  }
+  LibraryStore::instance().choose(choiceWatch_, choiceAsk_, filter_);
+}
+
+void VisualizerSource::takeChoice() {
+  auto answer = choiceWatch_->take();
+  if (!answer || answer->ask < choiceList_ || !playlist_ || answer->choice.matches.size() != playlist_->size()) {
+    return;
+  }
+  choice_ = std::move(answer);
+  const core::PresetChoice& choice = choice_->choice;
+  for (std::size_t i = 0; i < playlist_->size(); ++i) {
+    playlist_->setSelectionInfo(i, choice.weights[i], playlist_->at(i).autoSelect); // one that failed stays out
+  }
+  {
+    const std::lock_guard lock(infoMutex_);
+    presetTags_ = choice_->tags;
+  }
+  if (choice_->ask < choiceAsk_) {
+    return; // for a filter that has been replaced: the newest answer is on its way
+  }
+  const bool active = filter_.active();
+  playlist_->setFilter(active ? choice.matches : std::vector<char>{});
+  if (director_) {
+    director_->filterChanged([&](const std::string& preset) {
+      const auto index = playlistIndex(preset);
+      return !active || (index && choice.matches[*index] != 0);
+    });
+  }
+}
+
+bool VisualizerSource::waitsForChoice(const core::AppliedCommand& command) const {
+  if (command.verb != core::Verb::CueNext && command.verb != core::Verb::CueRandom) {
+    return false;
+  }
+  const bool asked = filter_.active() || !command.args.text.empty();
+  const bool pending = !choice_ || choice_->ask < choiceAsk_;
+  return asked && pending && playlist_ && !playlist_->empty() && Clock::now() - choiceAskedAt_ < kChoiceWait;
+}
+
+std::optional<std::size_t> VisualizerSource::playlistIndex(const std::string& preset) const {
+  const auto same = [](char a, char b) { return a == b || ((a == '/' || a == '\\') && (b == '/' || b == '\\')); };
+  for (std::size_t i = 0; i < playlist_->size(); ++i) {
+    const std::string& path = playlist_->at(i).absolutePath;
+    if (std::equal(path.begin(), path.end(), preset.begin(), preset.end(), same)) {
+      return i;
+    }
+  }
+  return std::nullopt;
+}
+
 /// Tells the bus what it cannot know from commands alone (docs/07: it resolves toggles and the master's reach).
 /// Commands applied so far go with it: if a newer one is queued the bus refuses, and the next pass reports again.
 void VisualizerSource::publishSnapshot(std::int64_t v) {
@@ -1425,15 +1536,27 @@ void VisualizerSource::publishSnapshot(std::int64_t v) {
     s.liveRating = static_cast<std::uint8_t>(info.rating);
     s.liveFavourite = info.favourite;
     liveFavourite_ = info.favourite;
+    if (const std::string& path = slots_[static_cast<std::size_t>(incomingOrLive())].preset; livePath_ != path) {
+      livePath_ = path;
+    }
   }
   core::copySnapshotText(s.cuePreset, director_ ? core::presetTitle(director_->cuePreset()) : std::string{});
   s.status = static_cast<std::uint8_t>(shownStatus_);
   s.audioLevel = static_cast<float>(music.level);
   s.fade = fade_.load(std::memory_order_relaxed);
-  const Knobs knobs = knobs_.read();
+  const Slot& shown = slots_[static_cast<std::size_t>(incomingOrLive())];
+  s.macros = shown.values.value;
   for (std::size_t i = 0; i < s.macros.size(); ++i) {
-    s.macros[i] = static_cast<float>(knobs.macros[i]);
+    s.macroDefaults[i] = shown.macros.defaults[i].value_or(0.0F);
+    core::copySnapshotText(s.macroNames[i], shown.macros.names[i]);
   }
+  core::copySnapshotText(s.filterText, filter_.text);
+  core::copySnapshotText(s.filterTag, filter_.tag);
+  s.filterShow = static_cast<std::uint8_t>(filter_.show);
+  s.filterOn = filter_.active();
+  s.filterPending = !choice_ || choice_->ask < choiceAsk_;
+  s.presets = playlist_ ? static_cast<std::uint32_t>(playlist_->size()) : 0;
+  s.matches = !s.filterOn ? s.presets : choice_ ? static_cast<std::uint32_t>(choice_->choice.count) : 0;
   s.repeats = repeats_.load(std::memory_order_relaxed);
   snapshot_.publish(s);
 }
@@ -1480,10 +1603,8 @@ void VisualizerSource::applySettings(const core::Settings& s) {
   if (directorChanged) {
     configureDirector(); // only then: it restarts the auto schedule, and a macro may move every frame
   }
+  applyMacros();
   Knobs knobs;
-  for (std::size_t i = 0; i < knobs.macros.size(); ++i) {
-    knobs.macros[i] = s.number("macro_" + std::to_string(i + 1));
-  }
   const core::VisualControls look = visualControlsFrom(s);
   knobs.speed = look.speed;
   knobs_.publish(knobs);
@@ -1496,9 +1617,11 @@ void VisualizerSource::applySettings(const core::Settings& s) {
                                    s.text("preset_cue")};
   }
   if (folderChanged) {
+    filter_ = filterFrom(s);
     rescan(s.text("preset_folder"));
   } else if (playlist_) {
     applySelection();
+    useFilter(filterFrom(s), false);
   }
   if (newDecks && decksReady_) {
     // M3: the decks are rebuilt with the new size or delivery slack (resize-beside-old is later work, docs/04). The LIVE preset
@@ -1518,7 +1641,88 @@ void VisualizerSource::applySettings(const core::Settings& s) {
   }
 }
 
-bool VisualizerSource::requestLoad(int slot, const std::string& path) {
+MacroValues VisualizerSource::macrosOf(const core::Settings& settings) const {
+  MacroValues values;
+  for (std::size_t i = 0; i < values.value.size(); ++i) {
+    values.value[i] = static_cast<float>(settings.number("macro_" + std::to_string(i + 1)));
+  }
+  return values;
+}
+
+void VisualizerSource::publishMacros(int slot) {
+  deckMacros_[static_cast<std::size_t>(slot)].publish(slots_[static_cast<std::size_t>(slot)].values);
+}
+
+/// The settings' macros belong to one preset (`macro_preset`). They reach the deck that shows it and no other: an update
+/// that was under way when a take fired must not move the new picture.
+void VisualizerSource::applyMacros() {
+  if (!liveStarted_) {
+    return; // the first load reads them
+  }
+  std::string live;
+  {
+    const std::lock_guard lock(infoMutex_);
+    live = liveId_;
+  }
+  if (settings_.text("macro_preset") == live) {
+    macrosResent_ = false;
+    slots_[static_cast<std::size_t>(incomingOrLive())].values = macrosOf(settings_);
+    publishMacros(incomingOrLive());
+  } else if (!macrosResent_) {
+    macrosResent_ = true; // once: a name the settings cannot hold must not send them round for ever
+    saveMacros();
+  }
+}
+
+/// Puts the macros of the preset on screen into the source's settings, where they are saved and every front end reads them.
+void VisualizerSource::saveMacros() {
+  struct Task {
+    obs_weak_source_t* source;
+    std::string preset;
+    MacroValues macros;
+  };
+  std::string live;
+  {
+    const std::lock_guard lock(infoMutex_);
+    live = liveId_;
+  }
+  const MacroValues& values = slots_[static_cast<std::size_t>(incomingOrLive())].values;
+  if (settings_.text("macro_preset") == live && macrosOf(settings_).value == values.value) {
+    return;
+  }
+  auto* task = new Task{obs_source_get_weak_source(source_), live, values};
+  obs_queue_task(
+      OBS_TASK_UI,
+      [](void* param) {
+        const std::unique_ptr<Task> t(static_cast<Task*>(param));
+        obs_source_t* source = obs_weak_source_get_source(t->source);
+        obs_weak_source_release(t->source);
+        if (source == nullptr) {
+          return; // destroyed in the meantime
+        }
+        obs_data_t* data = obs_data_create();
+        obs_data_set_string(data, "macro_preset", t->preset.c_str());
+        for (std::size_t i = 0; i < t->macros.value.size(); ++i) {
+          obs_data_set_double(data, ("macro_" + std::to_string(i + 1)).c_str(), static_cast<double>(t->macros.value[i]));
+        }
+        obs_source_update(source, data);
+        obs_data_release(data);
+        obs_source_release(source);
+      },
+      task, false);
+}
+
+/// A preset that does not compile with its controls is tried once as its author wrote it.
+bool VisualizerSource::retryPlain(int slot) {
+  const Slot failed = slots_[static_cast<std::size_t>(slot)];
+  if (failed.plain || failed.preset.empty()) {
+    return false;
+  }
+  blog(LOG_INFO, "[milkdobs] %s: %s does not compile with macros; trying it without", name_.c_str(), failed.preset.c_str());
+  return requestLoad(slot, failed.preset, true);
+}
+
+bool VisualizerSource::requestLoad(int slot, const std::string& path, bool plain) {
   std::ifstream in(utf8Path(path), std::ios::binary);
   std::ostringstream text;
   if (in) {
@@ -1528,16 +1732,24 @@ bool VisualizerSource::requestLoad(int slot, const std::string& path) {
     blog(LOG_WARNING, "[milkdobs] %s: could not read preset %s", name_.c_str(), path.c_str());
     return false;
   }
-  std::string body = text.str();
-  if (core::hasMilkdawpExtension(path)) {
-    body = core::compileForProjectM(core::parseMilkdawp(body).preset);
-  }
+  core::LoadablePreset preset = plain ? core::plainPreset(text.str()) : core::loadablePreset(text.str());
   const std::uint64_t token = nextToken_++;
   auto& s = slots_[static_cast<std::size_t>(slot)];
   s.preset = path;
   s.token = token;
   s.loading = true;
-  decks_[static_cast<std::size_t>(slot)]->requestLoad(std::make_shared<const std::string>(std::move(body)), token, true);
+  s.plain = plain;
+  s.macros = std::move(preset.macros);
+  if (!liveStarted_ && settings_.text("macro_preset") == presetId(path)) {
+    s.values = macrosOf(settings_); // the picture the collection was saved with
+  } else {
+    const auto start = core::macrosAfterPresetChange(false, s.macros.defaults);
+    for (std::size_t i = 0; i < start.size(); ++i) {
+      s.values.value[i] = start[i].value_or(0.0F);
+    }
+  }
+  publishMacros(slot); // before the deck's warm-up frames read them
+  decks_[static_cast<std::size_t>(slot)]->requestLoad(std::make_shared<const std::string>(std::move(preset.text)), token, true);
   return true;
 }
 
@@ -1558,10 +1770,15 @@ void VisualizerSource::startInitial() {
   std::string path = resolvePresetId(initialPreset_);
   std::error_code ec;
   if (path.empty() || !fs::is_regular_file(utf8Path(path), ec)) {
+    playlist_->setCurrentIndex(playlist_->openingIndex());
     path = playlist_->at(playlist_->currentIndex()).absolutePath;
   }
   for (int attempt = 0; attempt < 10 && !stopping(); ++attempt) {
-    if (requestLoad(live_, path) && waitForToken(live_, slots_[static_cast<std::size_t>(live_)].token)) {
+    bool loaded = requestLoad(live_, path);
+    if (loaded && !waitForToken(live_, slots_[static_cast<std::size_t>(live_)].token)) {
+      loaded = !stopping() && retryPlain(live_) && waitForToken(live_, slots_[static_cast<std::size_t>(live_)].token);
+    }
+    if (loaded) {
       auto& deck = *decks_[static_cast<std::size_t>(live_)];
       slots_[static_cast<std::size_t>(live_)].loading = false;
       deck.mailbox().requestReserve();
@@ -1581,6 +1798,7 @@ void VisualizerSource::startInitial() {
         const std::lock_guard lock(infoMutex_);
         liveId_ = id;
       }
+      saveMacros();
       blog(LOG_INFO, "[milkdobs] %s: LIVE preset %s", name_.c_str(), id.c_str());
       Runtime::instance().bus().report(core::PresetChanged{uuid_, id});
       LibraryStore::instance().notePlayed(path);
@@ -1651,7 +1869,7 @@ void VisualizerSource::configureDirector() {
     director_ = std::make_unique<core::StripDirector>(
         uuid_, config, [this](const core::DirectorAction& action) { onAction(action); },
         [this](core::EventPayload payload, core::Origin origin) { onEvent(std::move(payload), origin); },
-        [this](core::PickKind kind, const std::string&) { return pick(kind); }); // tags arrive with the library (M6)
+        [this](core::PickKind kind, const std::string& tag) { return pick(kind, tag); });
   } else {
     director_->setConfig(config);
   }
@@ -1659,11 +1877,39 @@ void VisualizerSource::configureDirector() {
   Runtime::instance().setStripTiming(uuid_, config.quantize, followLeader_);
 }
 
-std::optional<std::string> VisualizerSource::pick(core::PickKind kind) {
+/// Next and Random (auto's too) pick from what the filter lets through; `tag`, when a command names one, takes the
+/// filter's place for this pick. Previous goes back to what was there.
+std::optional<std::string> VisualizerSource::pick(core::PickKind kind, const std::string& tag) {
   if (!playlist_ || playlist_->empty()) {
     return std::nullopt;
   }
+  const bool active = filter_.active();
   std::size_t index = 0;
+  if (kind != core::PickKind::Previous && (active || !tag.empty())) {
+    if (!choice_ || (tag.empty() && choice_->ask < choiceAsk_)) {
+      return std::nullopt; // not looked up yet: rather nothing than a preset that was filtered out
+    }
+    if (!tag.empty()) {
+      std::vector<char> tagged(playlist_->size(), 0);
+      for (const auto& one : core::PresetMetadata::parseTags(tag)) {
+        if (const auto at = choice_->choice.tagged.find(one); at != choice_->choice.tagged.end()) {
+          for (const std::size_t i : at->second) {
+            tagged[i] = 1;
+          }
+        }
+      }
+      playlist_->setFilter(std::move(tagged));
+    }
+  }
+  const auto restore = [&] {
+    if (!tag.empty() && choice_) {
+      playlist_->setFilter(active ? choice_->choice.matches : std::vector<char>{});
+    }
+  };
+  if (kind != core::PickKind::Previous && !playlist_->canAdvance()) {
+    restore();
+    return std::nullopt;
+  }
   switch (kind) {
   case core::PickKind::Next:
     index = playlist_->advanceNext(rng_);
@@ -1679,6 +1925,7 @@ std::optional<std::string> VisualizerSource::pick(core::PickKind kind) {
     break;
   }
   }
+  restore();
   return playlist_->at(index).absolutePath;
 }
 
@@ -1745,6 +1992,18 @@ void VisualizerSource::onAction(const core::DirectorAction& action) {
     }
     break;
   case Kind::ApplySetting:
+    // The filter counts at once: a Next right behind it must obey it, and the setting comes back by way of OBS.
+    if (action.text == "filter_text" || action.text == "filter_show" || action.text == "tag_filter") {
+      core::PresetFilter filter = filter_;
+      if (action.text == "filter_text") {
+        filter.text = action.value;
+      } else if (action.text == "tag_filter") {
+        filter.tag = action.value;
+      } else {
+        filter.show = core::parseLibraryTab(action.value).value_or(filter.show);
+      }
+      useFilter(std::move(filter), false);
+    }
     queueSetting(action.text, action);
     break;
   case Kind::RateLive:
@@ -1900,6 +2159,9 @@ void VisualizerSource::stepDecks(std::int64_t v, std::int64_t interval) {
     }
     slot.loading = false;
     if (incoming.state() != engine::DeckState::Ready) {
+      if (retryPlain(cue)) {
+        return;
+      }
       const std::string message = incoming.lastLoad().message;
       cueFailed(message.empty() ? "preset failed to compile" : message);
       return;
@@ -1954,11 +2216,8 @@ void VisualizerSource::cueFailed(const std::string& reason) {
   }
   wantCue_.clear();
   cueReported_ = true;
-  for (std::size_t i = 0; i < playlist_->size(); ++i) {
-    if (playlist_->at(i).absolutePath == preset) {
-      playlist_->setSelectionInfo(i, playlist_->at(i).weight, false); // auto does not pick it again
-      break;
-    }
+  if (const auto index = playlistIndex(preset)) {
+    playlist_->setSelectionInfo(*index, playlist_->at(*index).weight, false); // auto does not pick it again
   }
   director_->onCueFailed(reason);
 }
@@ -2050,8 +2309,11 @@ void VisualizerSource::commitTake(std::int64_t v, std::int64_t interval) {
   preroll_ = Preroll::None; // the incoming deck keeps rendering: it is LIVE now
   // LIVE has its new name from the first frame of the blend: a rating or a save meanwhile means the preset coming in.
   const std::string incoming = presetId(slots_[static_cast<std::size_t>(1 - live_)].preset);
-  const std::lock_guard lock(infoMutex_);
-  liveId_ = incoming;
+  {
+    const std::lock_guard lock(infoMutex_);
+    liveId_ = incoming;
+  }
+  saveMacros();
 }
 
 void VisualizerSource::finishTake(std::int64_t interval) {
@@ -2160,12 +2422,15 @@ void VisualizerSource::workerMain() {
       setStatus(SourceStatus::Starting, "Preparing the first preset");
       startInitial();
     }
-    std::deque<core::AppliedCommand> commands;
     {
       const std::lock_guard lock(queueMutex_);
-      commands.swap(queue_);
+      std::move(queue_.begin(), queue_.end(), std::back_inserter(commands_));
+      queue_.clear();
     }
-    for (const auto& command : commands) {
+    takeChoice();
+    while (!commands_.empty() && !waitsForChoice(commands_.front())) {
+      const core::AppliedCommand command = std::move(commands_.front());
+      commands_.pop_front();
       handleCommand(command);
     }
     syncBus();
@@ -2459,6 +2724,7 @@ VisualizerSource& self(void* data) { return *static_cast<Holder*>(data)->self; }
 const char* getName(void*) { return obs_module_text("MilkDOBS.Visualizer"); }
 
 void* create(obs_data_t* settings, obs_source_t* source) {
+  keepPresetFolder(settings);
   auto* holder = new Holder{std::make_shared<VisualizerSource>(settings, source)};
   holder->self->start(holder);
   return holder;

@@ -3,7 +3,7 @@
 # Start without favourites on those five. The number of rows in the "test: library" lines of the Favourites tab:
 #  1 before:                                                0
 #  2 row 2 marked in the library:                           1
-#  3 the live preset marked in the controller's open row:   2
+#  3 the live preset marked in the controller's "About this preset":   2
 #  4 the live preset unmarked with a toggle on the bus:     1
 #  5 a preset by name (no source needed), then row 0 off:   2, then 1
 wait_live 90000
@@ -19,7 +19,8 @@ dock shot library.fav-1-all
 dock set library.tab 1
 wait 300
 dock press strip1.more
-dock press strip1.favourite
+dock press strip1.info
+dock press info.favourite
 wait 1000
 dock set library.tab 1
 dock shot library.fav-2-tab

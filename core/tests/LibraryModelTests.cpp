@@ -296,3 +296,66 @@ TEST_CASE("the library view survives a round trip and refuses a newer file", "[l
   CHECK_FALSE(LibraryView::parse("milkdobs-library-view 2\ngroup\ttag\n"));
   CHECK_FALSE(LibraryView::parse("something else"));
 }
+
+TEST_CASE("a source's filter: words, which presets and a tag, all three at once", "[library][filter]") {
+  LibraryModel library = sample();
+  const auto chosen = [&](const PresetFilter& filter) {
+    const PresetChoice choice = library.choose(filter);
+    Names out;
+    REQUIRE(choice.matches.size() == library.size());
+    for (std::size_t i = 0; i < choice.matches.size(); ++i) {
+      if (choice.matches[i] != 0) {
+        out.push_back(library.nameAt(i)); // in the order the presets were given
+      }
+    }
+    CHECK(choice.count == out.size());
+    return out;
+  };
+  CHECK_FALSE(PresetFilter{}.active());
+  CHECK_FALSE(PresetFilter{"  ", LibraryTab::All, " , "}.active());
+  CHECK(chosen({}).size() == 4);
+  CHECK(chosen({"geiss"}) == Names{"Geiss - Shockwaves"});
+  CHECK(chosen({"whirl LOTUS"}) == Names{"ember lotus"});
+  CHECK(chosen({"", LibraryTab::Rated}) == Names{"ember lotus", "Fractal Sea", "Grid Pulse"});
+  CHECK(chosen({"", LibraryTab::Favourites}) == Names{"Fractal Sea"});
+  CHECK(chosen({"", LibraryTab::Originals}) == Names{"Fractal Sea"});
+  CHECK(chosen({"", LibraryTab::Recent}).empty());
+  library.notePlayed("C:\\mine\\Grid Pulse.milk");
+  CHECK(chosen({"", LibraryTab::Recent}) == Names{"Grid Pulse"});
+  CHECK(chosen({"", LibraryTab::All, "dancer, Techno"}) == Names{"ember lotus", "Grid Pulse"}); // a folder tag and an own one
+  CHECK(chosen({"sea", LibraryTab::Rated, "techno"}).empty());
+  CHECK(PresetFilter{"", LibraryTab::Recent}.active());
+  CHECK(PresetFilter{"", LibraryTab::All, "x"}.active());
+
+  const PresetChoice all = library.choose({});
+  CHECK(all.weights == std::vector<float>{PresetMetadata::weightFor({}), PresetMetadata::weightFor({5}),
+                                          PresetMetadata::weightFor({4}), PresetMetadata::weightFor({3})});
+  CHECK(all.tagged.at("techno") == std::vector<std::size_t>{3});
+  CHECK(all.tagged.at("dancer") == std::vector<std::size_t>{1});
+}
+
+TEST_CASE("which presets: the names in the settings", "[library][filter]") {
+  for (const auto tab :
+       {LibraryTab::All, LibraryTab::Favourites, LibraryTab::Rated, LibraryTab::Recent, LibraryTab::Originals}) {
+    CHECK(parseLibraryTab(libraryTabName(tab)) == tab);
+  }
+  CHECK(libraryTabName(LibraryTab::Favourites) == "favourites"); // persisted
+  CHECK_FALSE(parseLibraryTab("starred"));
+}
+
+TEST_CASE("the originals are known by their folder", "[library][filter]") {
+  CHECK(inOriginalsFolder("D:/Presets/MilkDOBS Originals/Fractal Sea.milkdobs"));
+  CHECK(inOriginalsFolder("C:\\x\\milkdobs originals\\sub\\a.milk"));
+  CHECK_FALSE(inOriginalsFolder("D:/Presets/MilkDOBS Originals.milk"));
+  CHECK_FALSE(inOriginalsFolder("D:/My MilkDOBS Originals/a.milk"));
+  CHECK_FALSE(inOriginalsFolder(""));
+}
+
+TEST_CASE("A preset's folders become its tags, outer one first, without those turned off", "[library]") {
+  CHECK(folderPathOf("D:\\Shows\\Fractal\\a.milk") == "D:/Shows/Fractal");
+  CHECK(folderPathOf("a.milk").empty());
+  CHECK(folderTagsIn("Fractal/Mirror", {}) == std::vector<std::string>{"fractal", "mirror"});
+  CHECK(folderTagsIn("Fractal/fractal", {}) == std::vector<std::string>{"fractal"});
+  CHECK(folderTagsIn("Fractal/Mirror", {"fractal"}) == std::vector<std::string>{"mirror"});
+  CHECK(folderTagsIn("", {}).empty());
+}

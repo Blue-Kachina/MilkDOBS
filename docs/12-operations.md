@@ -9,11 +9,12 @@ This guide is for **Windows 11 x64 with OBS 33**. What has been measured, what h
 Close OBS first. The installer and zip are built by `tools/package/New-Package.ps1` ([09](09-render-build.md)).
 
 - **Installer:** run `MilkDOBS-<version>-windows-x64-setup.exe`. It is not code-signed, so Windows may warn.
-- **Zip:** unzip into `%ProgramData%\obs-studio\plugins\`, so that you get `plugins\milkdobs\bin\64bit\milkdobs.dll`.
+   - **Cream of the CrOBS** is ticked: 9,741 presets to start with. The next page asks for their folder (`%ProgramData%\MilkDOBS\Presets` unless you change it). Its path can have 61 characters at most.
+- **Zip:** unzip into `%ProgramData%\obs-studio\plugins\`, so that you get `plugins\milkdobs\milkdobs.dll`. The presets have a zip of their own, `MilkDOBS-<version>-presets.zip`: unzip it into `%ProgramData%\MilkDOBS\Presets`, or anywhere, and choose that folder in the source.
 
-The installer has been tested on a clean CI machine without a GPU: install, install again over the first copy, uninstall, and OBS 33.0.3 loading the module. That test does not show that anything is drawn, and it used the package CI built, not one built on another PC.
+The installer has been tested on a clean CI machine without a GPU: install, install again over the first copy, uninstall, and OBS 33.0.3 loading the module. That test does not show that anything is drawn, and it used the package CI built, not one built on another PC. It has not yet run with the presets.
 
-The packages contain **no presets**. Get a MilkDrop preset pack (for example projectM's "Cream of the Crop") and point **Library folder** at it. A `Textures` folder inside the library folder, or up to three levels above it, is used for preset textures.
+**Your own presets** can go into the same folder, or into any other: point **Presets Folder** at it. MilkDOBS plays `.milk`, `.milkdobs` and MilkDAWp's `.milkdawp`, and never changes your files. The textures most presets need are part of the plugin; a `Textures` folder inside the library folder, or up to three levels above it, is used for preset textures.
 
 **Check it loaded:** Help → Log Files → View Current Log, then search for `[milkdobs]`. There is a `module loaded` line. After you add the first source, the log also names the projectM version and the OpenGL renderer.
 
@@ -22,7 +23,7 @@ The packages contain **no presets**. Get a MilkDrop preset pack (for example pro
 ## First visual
 
 1. **Sources → + → MilkDOBS Visualizer.** Name it after its role, for example "BG Visual".
-2. **Library folder:** the folder with your `.milk` or `.milkdawp` presets.
+2. **Presets Folder** is filled in already if you installed the presets. Otherwise choose the folder with your presets.
 3. **Audio input:** pick the source that carries the music, or **Mix track** to hear everything the stream hears. **None** leaves the visual without audio.
    - **Ignore mute** (on) keeps the visual reacting while the input is muted in OBS.
    - **Input gain** boosts or cuts what the visual hears, not what the stream hears.
@@ -68,11 +69,13 @@ The source's properties have **Prev**, **Next**, **Random** and **Back**.
 
 Open **Docks → MilkDOBS Controller**. The first time it opens as a floating window; **⋯ → Floating window** docks and floats it, also while OBS's docks are locked.
 
-There is one row per MilkDOBS source, showing the live preset, what is up next, the audio level and whether the source is on **PGM**, **PVW** or **Off**. Each row has Previous, Next, Shuffle, Hold, Blackout and **More**. More opens the row:
+There is one row per MilkDOBS source, showing the live preset, the preset you cued, the audio level and a dot: red when viewers can see the source, green when it is only in the preview. The **ⓘ** beside the name tells you more about the preset (author, folders, file) and is where you **rate** it, make it a **favourite** and give it **tags**. Each row has Previous, Next, Shuffle, Hold, Blackout and **More**. More opens the row:
 
 - **Drop a preset** there to cue it, or click to open the library. While your cue waits you get a preview picture, **Take**, **Cut** (no blend, no waiting for the beat) and **Cancel**, along with Back and Random.
-- **Fade**, the heart (favourite), the crossfader side **A** or **B**, and the macros.
-- **Settings:** rating, audio input, auto mode, Ignore master, Link and Follow.
+- **Fade** and the crossfader side **A** or **B**.
+- **Macros:** eight knobs that change the look of this preset. Every preset has its own, with its own names; a knob it does not use is grey. Double-click one to put it back.
+- **Filters:** words, a list (for example Favourites) and a tag. Next, Random and automatic changes then pick only from the presets that match. What you pick yourself always works. A funnel on the closed row reminds you that a filter is on.
+- **Settings:** audio input, auto mode, Ignore master, Link and Follow.
 
 The bar at the bottom acts on all sources: Previous, Next, Random, Take all, Shuffle, Hold, Blackout, **PANIC**, the quantize setting, the **A/B crossfader** and the tempo. Click the tempo to choose the clock leader, tap a tempo, or halve or double it. **All** or **On air** at the top sets whether the bar reaches every source or only those on Program.
 
@@ -86,7 +89,7 @@ The bar at the bottom acts on all sources: Previous, Next, Random, Take all, Shu
 
 ## The library dock
 
-Open **Docks → MilkDOBS Library**. It lists the presets in your sources' library folders.
+Open **Docks → MilkDOBS Library**. It lists the presets in your sources' presets folders.
 
 - **Search**, or narrow the list to **Favourites**, **Rated**, **Recent** or a tag. **Group by** folder, author, tag or rating.
 - To cue, **drag** a preset onto a controller row, or double-click it or press **Cue** to send it to the rows named at the top (**Selected** or **Under cursor**).
@@ -146,16 +149,17 @@ A source that has a problem draws a card that says so (unless **Status overlay**
 |---|---|
 | **NoProjectM** | Reinstall: `projectM-4.dll` must sit beside `milkdobs.dll`. A projectM from another program can't replace it, because ours carries a patch. |
 | **GLUnavailable** | The graphics driver could not give an OpenGL 3.3 context: update the driver. A remote desktop session or a virtual machine may not have one. It retries by itself. |
-| **NoPresets** | **Library folder** is empty or has no `.milk` or `.milkdawp` files. |
+| **NoPresets** | **Presets Folder** is empty, is not there, or has no `.milkdobs`, `.milkdawp` or `.milk` files. |
 | **AudioSourceMissing** | The chosen input was deleted. Pick another, or re-create it. |
-| **PresetFailed** | Ten presets in a row failed to load. Check the library folder; the log names the errors. |
+| **PresetFailed** | Ten presets in a row failed to load. Check the presets folder; the log names the errors. |
 | Visual doesn't react | The input is silent, or muted while **Ignore mute** is off. |
 | Stutter | OBS Stats → "Frames missed due to rendering lag". Then **overlays and recorders** (NVIDIA Instant Replay, Game Bar, Discord overlay). **Delivery slack** of 1 or 2 frames hides late frames at the cost of delay (default 1). |
+| Next or auto changes nothing | A filter is on and nothing matches it: the funnel on the row is amber. Open **More** and press **Clear**. |
 | A preset change comes later than expected | The preset was slow to prepare, or the quantize setting is waiting for its boundary. |
 
 ## Uninstall
 
-- **Installer:** Settings → Apps → MilkDOBS → Uninstall.
+- **Installer:** Settings → Apps → MilkDOBS → Uninstall. This also removes the presets it installed, but not those you added.
 - **Zip:** delete `%ProgramData%\obs-studio\plugins\milkdobs`.
 - Your plugin settings in `%APPDATA%\obs-studio\plugin_config\milkdobs\` stay. Delete that folder to reset them.
 

@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -15,6 +16,7 @@
 #include <thread>
 
 #include "TestEnv.h"
+#include "milkdobs/core/PresetFile.h"
 #include "milkdobs/engine/Deck.h"
 #include "milkdobs/engine/GlContext.h"
 #include "milkdobs/engine/ProjectM.h"
@@ -134,6 +136,67 @@ TEST_CASE("Texture input: which presets sample it", "[engine][texture-input]") {
   CHECK_FALSE(samplesInputTexture("comp_1=`tex2D(sampler_video2, uv);"));
   CHECK_FALSE(samplesInputTexture("comp_1=`tex2D(mysampler_video, uv);"));
   CHECK_FALSE(samplesInputTexture("comp_1=`ret = 0; // tex2D(sampler_video, uv)"));
+}
+
+TEST_CASE("Macros: a plain .milk obeys them, and looks like the original at its defaults", "[engine][gpu][deck][macros]") {
+  const std::string dll = envValue("MILKDOBS_TEST_PROJECTM_DLL");
+  if (dll.empty()) {
+    SKIP("MILKDOBS_TEST_PROJECTM_DLL is not set");
+  }
+  std::string error;
+  const auto root = GlContext::createRoot(error);
+  if (!root) {
+    SKIP("no GL 3.3 context: " + error);
+  }
+  auto loaded = ProjectMLibrary::load(dll);
+  INFO(loaded.unavailableReason);
+  REQUIRE(loaded.library);
+  const std::shared_ptr<const ProjectMLibrary> library = std::move(loaded.library);
+  // Black with a white border, which its own code writes each frame. A final shader of its own: without one MilkDrop tints
+  // the corners, from a random start at each load, and no two loads are equally bright.
+  const std::string border = "MILKDROP_PRESET_VERSION=201\nPSVERSION=2\nPSVERSION_WARP=2\nPSVERSION_COMP=2\n[preset00]\n"
+                             "comp_1=`shader_body\ncomp_2=`{\ncomp_3=`ret = tex2D(sampler_main, uv).xyz;\ncomp_4=`}\n"
+                             "fDecay=0.0\nfWaveAlpha=0.0\nzoom=1.0\nrot=0.0\nwarp=0.0\nfGammaAdj=1.0\n"
+                             "fVideoEchoAlpha=0.0\nbDarkenCenter=0\nob_size=0.2\nob_r=1.0\nob_g=1.0\nob_b=1.0\nob_a=0.5\n"
+                             "per_frame_1=ob_a=0.5;\n";
+  const core::LoadablePreset preset = core::loadablePreset(border);
+  const auto at = std::find(preset.macros.names.begin(), preset.macros.names.end(), "Outer Border") - preset.macros.names.begin();
+  REQUIRE(at < 8);
+
+  std::array<std::atomic<double>, 8> macros{};
+  Deck::Config config;
+  config.width = 320;
+  config.height = 180;
+  config.inputs = [&](std::int64_t) {
+    FrameInputs inputs;
+    for (std::size_t i = 0; i < macros.size(); ++i) {
+      inputs.macros[i] = macros[i].load();
+    }
+    return inputs;
+  };
+  Deck deck(library, *root, config);
+  REQUIRE(deck.start(error));
+  std::int64_t v = 1'000'000'000;
+  REQUIRE(load(deck, border.c_str(), 1));
+  deck.setRendering(true);
+  REQUIRE(run(deck, v, 8));
+  const double original = brightness(deck);
+  CHECK(original > 10.0);
+
+  for (std::size_t i = 0; i < macros.size(); ++i) {
+    macros[i] = static_cast<double>(preset.macros.defaults[i].value_or(0.0F));
+  }
+  REQUIRE(load(deck, preset.text.c_str(), 2));
+  REQUIRE(run(deck, v, 8));
+  CHECK(std::abs(brightness(deck) - original) < 0.5);
+
+  macros[static_cast<std::size_t>(at)] = 0.0;
+  REQUIRE(run(deck, v, 8));
+  CHECK(brightness(deck) < 1.0);
+  macros[static_cast<std::size_t>(at)] = 1.0;
+  REQUIRE(run(deck, v, 8));
+  CHECK(brightness(deck) > original * 1.5);
+  deck.stop();
 }
 
 TEST_CASE("Texture input: a picture reaches a preset the right way up, and only one that samples it",

@@ -76,6 +76,24 @@ TEST_CASE("Playlist::scanFolder finds .milkdawp presets; the .milk one was made 
   CHECK(names == std::vector<std::string>{"C.MILKDAWP", "a.milkdawp", "b.milk", "d.milkdawp", "pack/a.milk"});
 }
 
+TEST_CASE("Playlist::scanFolder lists .milkdobs before .milkdawp before .milk of the same name", "[core][Playlist]") {
+  const auto root = std::filesystem::temp_directory_path() /
+                    std::filesystem::path("milkdobs_playlist_" + std::to_string(std::random_device{}()));
+  std::filesystem::create_directories(root / "pack");
+  for (const char* name : {"a.milk", "a.milkdawp", "A.MilkDOBS", "b.milk", "b.milkdobs", "c.milkdawp", "pack/a.milk", "d.milk2",
+                           ".milk"}) {
+    std::ofstream(root / name) << "zoom=1";
+  }
+  const auto entries = Playlist::scanFolder(root.string());
+  std::filesystem::remove_all(root);
+
+  std::vector<std::string> names;
+  for (const auto& entry : entries) {
+    names.push_back(std::filesystem::path(entry.relativePath).generic_string());
+  }
+  CHECK(names == std::vector<std::string>{"A.MilkDOBS", "b.milkdobs", "c.milkdawp", "pack/a.milk"});
+}
+
 namespace {
 // The bytes of a u8 literal, however the compiler reads this file.
 std::string utf8(const char8_t* text) { return reinterpret_cast<const char*>(text); }
@@ -314,4 +332,63 @@ TEST_CASE("Only one auto-selectable preset: shuffle stays on it", "[core][Playli
   playlist.setCurrentIndex(2);
   std::mt19937 rng(3);
   CHECK(playlist.advanceNext(rng) == 2);
+}
+
+TEST_CASE("a filter holds for every way forward, and never for Previous", "[core][Playlist][filter]") {
+  std::mt19937 rng(7);
+  for (const auto policy : {PlaylistPolicy::Sequential, PlaylistPolicy::ShuffleNoRepeat, PlaylistPolicy::Weighted}) {
+    Playlist playlist(makeEntries(20));
+    playlist.setPolicy(policy);
+    std::vector<char> only(20, 0);
+    only[3] = only[7] = only[12] = 1;
+    playlist.setFilter(only);
+    playlist.setCurrentIndex(5); // chosen by hand: outside the filter, and it plays
+    CHECK(playlist.currentIndex() == 5);
+    CHECK(playlist.canAdvance());
+    for (int i = 0; i < 50; ++i) {
+      const auto at = playlist.advanceNext(rng);
+      CHECK((at == 3 || at == 7 || at == 12));
+    }
+  }
+  Playlist back(makeEntries(20));
+  back.setCurrentIndex(5);
+  std::vector<char> only(20, 0);
+  only[7] = 1;
+  back.setFilter(only);
+  CHECK(back.advanceNext(rng) == 7);
+  CHECK(back.advancePrevious() == 5);
+}
+
+TEST_CASE("a filter that leaves nothing changes nothing, also when all it leaves has failed", "[core][Playlist][filter]") {
+  std::mt19937 rng(7);
+  Playlist playlist(makeEntries(4));
+  playlist.setCurrentIndex(2);
+  playlist.setFilter(std::vector<char>(4, 0));
+  CHECK_FALSE(playlist.canAdvance());
+  CHECK(playlist.advanceNext(rng) == 2);
+
+  playlist.setFilter({0, 1, 0, 0});
+  CHECK(playlist.canAdvance());
+  playlist.setSelectionInfo(1, 1.0F, false); // it would not compile
+  CHECK_FALSE(playlist.canAdvance());
+  CHECK(playlist.advanceNext(rng) == 2);
+
+  playlist.setFilter({}); // no filter: the others again
+  CHECK(playlist.canAdvance());
+  CHECK(playlist.advanceNext(rng) == 3);
+}
+
+TEST_CASE("A new source opens on the pack's preset that shows something, whatever folder holds the pack", "[playlist]") {
+  const auto opening = [](std::vector<std::string> paths) {
+    std::vector<PlaylistEntry> entries;
+    for (auto& path : paths) {
+      entries.push_back({"C:/p/" + path, path});
+    }
+    return Playlist(std::move(entries)).openingIndex();
+  };
+  CHECK(opening({"! Transition/black.milk", "Geometric/Wire Circles/Geiss - Many Colors 1.milk"}) == 1);
+  CHECK(opening({"a.milk", "Cream of the CrOBS\\Geometric\\Wire Circles\\Geiss - Many Colors 1.milkdobs"}) == 1);
+  CHECK(opening({"a.milk", "Geometric/Wire Circles/Geiss - Many Colors 10.milk", "XGeometric/Wire Circles/Geiss - Many Colors 1.milk"}) == 0);
+  CHECK(opening({"b.milk", "c.milk"}) == 0);
+  CHECK(opening({}) == 0);
 }

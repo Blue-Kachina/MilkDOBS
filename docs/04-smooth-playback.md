@@ -39,7 +39,7 @@ Each source owns **LIVE** and **CUE**. Each is a whole projectM instance on its 
 | Step | Thread | Budget |
 |---|---|---|
 | Choose the next preset (auto) or receive one (VJ cue) | Director, or the ControlBus | — |
-| Read the file and parse `.milkdawp` | Director | — |
+| Read the file and parse it; a `.milk` is converted in memory, for its macros (0.5 ms on average, 4.5 ms at worst over the pack) | Director | — |
 | Decode referenced textures into the Runtime texture cache (shared GL textures) | Loader | — |
 | `projectm_load_preset_data(text, hardCut)` | CUE deck | Unbounded; LIVE is unaffected |
 | Warm up: render 3 frames off-screen while fed live PCM | CUE deck | — |

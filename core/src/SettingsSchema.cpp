@@ -74,6 +74,9 @@ const std::vector<Spec>& specs() {
     s.push_back(text("preset_folder"));
     s.push_back(text("preset_current"));
     s.push_back(choice("selection", {"sequential", "shuffle", "weighted"}, "sequential"));
+    // Which of the folder's presets Next, Random and auto pick from (docs/06 "Filters").
+    s.push_back(text("filter_text", 120));
+    s.push_back(choice("filter_show", {"all", "favourites", "rated", "recent", "originals"}, "all"));
     s.push_back(text("tag_filter", 512));
 
     // Transitions
@@ -94,6 +97,8 @@ const std::vector<Spec>& specs() {
          {"macro_1", "macro_2", "macro_3", "macro_4", "macro_5", "macro_6", "macro_7", "macro_8"}) {
       s.push_back(real(macro, 0.0, 0.0, 1.0));
     }
+    // The preset macro_1 to macro_8 were set for, as preset_live names it. Any other preset starts at its own defaults.
+    s.push_back(text("macro_preset", 1024));
     s.push_back(real("look_hue", 0.0, -180.0, 180.0));
     s.push_back(real("look_sat", 1.0, 0.0, 2.0));
     s.push_back(real("look_bright", 1.0, 0.0, 2.0));

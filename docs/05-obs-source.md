@@ -65,16 +65,17 @@ The dialog is for setup. Live control belongs in the dock ([06](06-vj-dock.md)),
 | | Status overlay | `show_status` | bool, default true (draws the reason text instead of black) |
 | | Delivery slack | `delivery_slack_frames` | int 0–2, default **1** (0 is off). Finished frames kept in reserve, so a late one does not repeat; each adds one frame of latency (D16). Changing it rebuilds the decks, like a new size. |
 | | Frame delivery | `delivery_path` | `readback` (default) or `zero_copy` (Windows, [09](09-render-build.md) Path W). Readback stays the default until T21 passes with zero-copy. Changing it rebuilds the decks. |
-| Presets | Library folder | `preset_folder` | path, default: the bundled "Cream of the CrAWp" |
+| Presets | Presets Folder | `preset_folder` | path. Default on Windows: the folder chosen in the installer (`data/presets-folder.txt`), else `%ProgramData%\MilkDOBS\Presets`; elsewhere empty. A new source saves the installer's folder, so a later install into another one does not move it. |
 | | Current preset | `preset_current` | read-only text, plus Prev / Next / Random / Back buttons (`obs_properties_add_button2`) |
-| | Selection | `selection` | `sequential` / `shuffle` / `weighted`, plus a `tag_filter` text field |
+| | Selection | `selection` | `sequential` / `shuffle` / `weighted` (by rating) |
+| | Filters | `filter_text`, `filter_show`, `tag_filter` | What Next, Random and auto may pick ([06](06-vj-dock.md) "Filters"). Text up to 120 characters; `all` / `favourites` / `rated` / `recent` / `originals`; one tag. Set in the dock or with `set`. |
 | Transitions | Mode | `auto_mode` | `manual` / `timed` / `beat` / `hybrid` / `energy`, as in MilkDAWp2. Default `hybrid`. |
 | | Interval | `interval_bars` or `interval_seconds`, `jitter_pct` | defaults 8 bars, 20 % |
 | | Quantize takes to | `quantize` | `now` / `beat` / `bar` / `2bars` / `4bars` / `8bars` / `drop`, default `bar` |
 | | Style and blend | `take_style` (`blend` or `cut`), `blend_beats` or `blend_seconds`, `blend_curve` | defaults blend, 2 beats, crossfade |
 | | Continuity | `burn_continuity` | bool, default true |
 | | Follow clock leader | `follow_leader` | bool, default false ([08](08-audio-timing.md)) |
-| Look | Macros 1–8 | `macro_1`…`macro_8` | float 0–1 |
+| Look | Macros 1–8 | `macro_1`…`macro_8`, `macro_preset` | float 0–1, and the preset they were set for. For any other preset, and in collections from before 23 Dec 2026 (no `macro_preset`), the preset's own defaults count. |
 | | Visual controls | `look_hue` (−180…180), `look_sat`, `look_bright` (0…2), `look_speed` (0…4), `look_zoom`, `look_rotation` (−1…1), `look_trails`, `look_pixelate`, `look_glow`, `look_blur`, `look_rgbsplit` (0…1), `look_mirror` (`off`/`left_right`/`top_bottom`/`quad`), `look_kaleido` (0, or 3…12) | as in MilkDAWp2's `VisualControls`, minus `warp` and `waveSize` (they do nothing yet) and `mediaMix` (dropped). Decision D11. |
 | State | Where it was | `preset_live`, `preset_cue` | bundle-relative IDs written by `save`, read by `load`. Decision D11. Until LIVE is up again, `save` leaves the loaded values alone. |
 | | What `preset_cue` is | `preset_cue_kind` | `cue`: the operator's; it is prepared again on the CUE deck and auto waits for it. `auto`: auto's own choice; prepared again, and auto takes it when due. `parked`: no cue, the preset Back returns to; loaded only when Back is used. `unset` (default; older collections): `cue` in manual mode, otherwise `auto`, so auto never stalls. A saved cue whose file is gone is logged and dropped. |

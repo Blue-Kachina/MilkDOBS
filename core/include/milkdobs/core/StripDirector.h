@@ -115,8 +115,9 @@ class StripDirector {
 public:
   using ActionFn = std::function<void(const DirectorAction&)>;
   using EventFn = std::function<void(EventPayload, Origin)>; ///< ControlBus::report fits.
-  /// The preset library's choice, or nullopt when nothing matches (`tagFilter` may be empty).
-  using PickFn = std::function<std::optional<std::string>(PickKind, const std::string& tagFilter)>;
+  /// The strip's choice, or nullopt when nothing matches. `tag`: the tag a command asked for, instead of the strip's
+  /// filter (usually empty). The filter itself is the host's: it knows the presets.
+  using PickFn = std::function<std::optional<std::string>(PickKind, const std::string& tag)>;
 
   StripDirector(StripId id, DirectorConfig config, ActionFn action, EventFn event, PickFn pick);
 
@@ -125,6 +126,9 @@ public:
 
   /// The `selection` setting changed. Unlike setConfig this leaves the auto schedule alone.
   void setShuffling(bool on) noexcept { config_.shuffling = on; }
+  /// The strip's filter, or what it lets through, changed: auto's own choice that no longer `matches` is dropped, and auto
+  /// picks again. What somebody cued stays, and so does a cue that somebody has asked to take.
+  void filterChanged(const std::function<bool(const std::string& preset)>& matches);
   [[nodiscard]] bool blackoutOn() const noexcept { return blackoutTo_ > 0.5f; }
 
   /// The preset the source started with. It was never cued or taken, but Back after the first take returns to it.
@@ -226,7 +230,6 @@ private:
   Cue cue_;
   Arm armed_;
   bool hold_ = false;
-  std::string tagFilter_;
   PresetCompileTimeCache compileTimes_;
   OnsetView onset_;
 
@@ -244,6 +247,7 @@ private:
   std::int64_t autoTargetNs_ = 0;
   std::string autoCandidate_;
   std::int64_t autoPickRetryNs_ = 0; ///< No pick attempt before this time (nothing matched last time).
+  bool autoStarved_ = false;         ///< That nothing matches has been said.
   std::uint64_t missedDrops_ = 0;
 
   // Blackout.

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "dock/PresetFacts.h"
 #include "milkdobs/core/RackModel.h"
 
 class QWidget;
@@ -29,6 +30,7 @@ struct RowSettings {
   std::string audioId;
   int intervalBars = 8;          ///< Beat and Energy.
   double intervalSeconds = 30.0; ///< Timed and Hybrid.
+  std::vector<std::string> tags; ///< Every tag in use among the source's presets.
 };
 
 class DockHost {
@@ -50,6 +52,12 @@ public:
   [[nodiscard]] virtual RowSettings settingsOf(const core::StripId& id) = 0;
   /// Keeps `audio_source_name` with `audio_source_uuid`, which `set` alone would leave naming the old input.
   virtual void nameAudioInput(const core::StripId& id, const std::string& name) = 0;
+
+  /// The absolute path of what the strip shows, "" when it shows nothing.
+  [[nodiscard]] virtual std::string livePresetOf(const core::StripId& id) = 0;
+  [[nodiscard]] virtual PresetFacts presetFacts(const std::string& preset) = 0;
+  /// To the clipboard.
+  virtual void copyText(const QString& text) = 0;
 
   /// A live picture of the source (SourceDisplay.h), or nullptr when there is none to be had.
   [[nodiscard]] virtual QWidget* createDisplay(QWidget* parent, const std::string& uuid, int maxFps) = 0;

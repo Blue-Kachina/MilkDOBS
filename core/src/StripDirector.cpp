@@ -12,6 +12,7 @@
 #include <limits>
 #include <utility>
 
+#include "milkdobs/core/LibraryModel.h"
 #include "milkdobs/core/MusicVariables.h"
 
 namespace milkdobs::core {
@@ -110,6 +111,20 @@ StripDirector::StripDirector(StripId id, DirectorConfig config, ActionFn action,
 void StripDirector::setConfig(const DirectorConfig& config) {
   config_ = config;
   autoTargetSet_ = false;
+}
+
+void StripDirector::filterChanged(const std::function<bool(const std::string&)>& matches) {
+  if (!autoCandidate_.empty() && !matches(autoCandidate_)) {
+    autoCandidate_.clear();
+  }
+  autoPickRetryNs_ = 0;
+  autoStarved_ = false;
+  if (cue_.state == Cue::State::Empty || !cue_.fromAuto || matches(cue_.preset) ||
+      (armed_.active && armed_.origin != Origin::Auto)) {
+    return;
+  }
+  disarm();
+  clearCue(Origin::Auto, true);
 }
 
 // --- output helpers ---------------------------------------------------------
@@ -264,7 +279,7 @@ void StripDirector::apply(const AppliedCommand& applied) {
     const PickKind kind = applied.verb == Verb::CueNext   ? PickKind::Next
                           : applied.verb == Verb::CuePrev ? PickKind::Previous
                                                           : PickKind::Random;
-    const auto picked = pickFn_ ? pickFn_(kind, args.text.empty() ? tagFilter_ : args.text) : std::nullopt;
+    const auto picked = pickFn_ ? pickFn_(kind, args.text) : std::nullopt;
     if (!picked) {
       status("no_preset", "nothing matches", origin);
     } else {
@@ -483,8 +498,8 @@ void StripDirector::applySet(const AppliedCommand& applied) {
     }
   } else if (key == "burn_continuity") {
     config_.burnContinuity = parseBool(args.value, config_.burnContinuity);
-  } else if (key == "tag_filter") {
-    tagFilter_ = args.value;
+  } else if (key == "filter_show") {
+    ok = parseLibraryTab(args.value).has_value();
   }
   // Every other key (macros, look_*, audio, ...) belongs to the host's settings.
   if (!ok) {
@@ -765,7 +780,7 @@ void StripDirector::stepAuto(const DirectorFrame& frame) {
   }
   // Energy keeps a cue READY so a drop, which cannot be predicted, can cut at once.
   if (config_.mode == AutoMode::Energy && cue_.state == Cue::State::Empty && frame.nextFrameNs >= autoPickRetryNs_) {
-    if (const auto picked = pickFn_ ? pickFn_(PickKind::Next, tagFilter_) : std::nullopt) {
+    if (const auto picked = pickFn_ ? pickFn_(PickKind::Next, {}) : std::nullopt) {
       startCue(*picked, Origin::Auto, true);
     } else {
       autoPickRetryNs_ = frame.nextFrameNs + kAutoRetryNs;
@@ -784,12 +799,15 @@ void StripDirector::stepAuto(const DirectorFrame& frame) {
     if (frame.nextFrameNs < autoPickRetryNs_) {
       return;
     }
-    const auto picked = pickFn_ ? pickFn_(PickKind::Next, tagFilter_) : std::nullopt;
+    const auto picked = pickFn_ ? pickFn_(PickKind::Next, {}) : std::nullopt;
     if (!picked) {
-      status("no_preset", "auto found nothing to pick");
+      if (!std::exchange(autoStarved_, true)) {
+        status("no_preset", "auto found nothing to pick"); // once: a filter can leave nothing for a whole show
+      }
       autoPickRetryNs_ = frame.nextFrameNs + kAutoRetryNs;
       return;
     }
+    autoStarved_ = false;
     autoCandidate_ = *picked;
     candidate = autoCandidate_;
   }

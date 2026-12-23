@@ -28,6 +28,7 @@ if(MILKDOBS_BUILD_ENGINE)
 endif()
 
 add_subdirectory(tools/mdo-probe)
+add_subdirectory(tools/mdo-convert)
 
 # The OBS adapter (M3). Off by default for now; obs/CMakeLists.txt explains MILKDOBS_OBS_SDK_DIR.
 option(MILKDOBS_BUILD_OBS "Build the OBS adapter in obs/ (its logic tests, and the module when the SDK is given)" OFF)

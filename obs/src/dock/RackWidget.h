@@ -32,6 +32,7 @@ class QVBoxLayout;
 
 namespace milkdobs::obs {
 
+class PresetInfoPopover;
 class RackRowWidget;
 
 /// How the user looks at the rack, kept per scene collection. Nothing about the sources.
@@ -119,6 +120,10 @@ public:
   core::Result
   send(core::RackAction action, const core::Target& target, const core::RackValue& value, const QString& label);
   void say(const QString& message);
+  /// About the preset that the strip shows now.
+  void openInfo(const core::StripId& id, const QWidget& beside);
+  /// A change to a preset that `command` names.
+  void edit(const core::Command& command, const QString& label);
   /// The strips of the last tick, for the follow menu.
   [[nodiscard]] const std::vector<core::RackStrip>& strips() const noexcept { return strips_; }
 
@@ -178,6 +183,8 @@ private:
   bool setupOpen_ = false;
   QPushButton* tempo_ = nullptr; // the readout; it opens the popover
   Card* tempoBox_ = nullptr;
+  PresetInfoPopover* info_ = nullptr;
+  bool pressedByHook_ = false; ///< Popovers stay off the desktop.
   QLabel* position_ = nullptr;
   std::array<BeatLamp*, 4> beats_{};
   QComboBox* leader_ = nullptr;

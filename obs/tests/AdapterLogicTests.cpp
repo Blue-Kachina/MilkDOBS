@@ -585,6 +585,14 @@ TEST_CASE("parseScript reads the T30, T31 and T35 steps: scenes, Studio mode and
   CHECK(bad.errors.size() == 11);
 }
 
+TEST_CASE("The installer's note about the presets folder: one line, whoever wrote it", "[obs][settings]") {
+  CHECK(obs::presetsFolderFrom("\xEF\xBB\xBF" "C:\\ProgramData\\MilkDOBS\\Presets\r\n") == "C:/ProgramData/MilkDOBS/Presets");
+  CHECK(obs::presetsFolderFrom("D:\\Shows \xC3\xA9\\Mine  \nmore") == "D:/Shows \xC3\xA9/Mine");
+  CHECK(obs::presetsFolderFrom("/srv/presets") == "/srv/presets");
+  CHECK(obs::presetsFolderFrom("").empty());
+  CHECK(obs::presetsFolderFrom("\r\n").empty());
+}
+
 TEST_CASE("parseSlowCue reads MILKDOBS_TEST_SLOW_CUE", "[obs][script]") {
   CHECK(obs::parseSlowCue("grey:2500").preset == "grey");
   CHECK(obs::parseSlowCue("grey:2500").ms == 2500);

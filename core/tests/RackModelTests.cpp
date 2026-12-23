@@ -70,6 +70,7 @@ TEST_CASE("rack buttons send the commands of docs/06", "[rack]") {
 TEST_CASE("presetTitle drops the folder and only a preset extension", "[rack]") {
   CHECK(presetTitle("Dancer/Whirl/Geiss - v1.5 mix.milk") == "Geiss - v1.5 mix");
   CHECK(presetTitle("C:\\a\\b.milk2") == "b");
+  CHECK(presetTitle("a/Geiss - v1.5 mix.milkdobs") == "Geiss - v1.5 mix");
   CHECK(presetTitle("Mr. X") == "Mr. X");
   CHECK(presetTitle(".milk") == ".milk");
   CHECK(presetTitle("").empty());
@@ -186,6 +187,10 @@ TEST_CASE("every control of docs/06 sends a command the bus takes", "[rack][bus]
       {RackAction::AudioInput, {0.0, "audio-uuid", 0}, {Verb::Set}},
       {RackAction::IgnoreMaster, {}, {Verb::IgnoreMaster}},
       {RackAction::Favourite, {1.0, "", 0}, {Verb::Favourite}},
+      {RackAction::FilterText, {0.0, "geiss", 0}, {Verb::Set}},
+      {RackAction::FilterShow, {0.0, "rated", 0}, {Verb::Set}},
+      {RackAction::FilterTag, {0.0, "calm", 0}, {Verb::Set}},
+      {RackAction::FilterClear, {}, {Verb::Set, Verb::Set, Verb::Set}},
   };
   REQUIRE(controls.size() ==
           static_cast<std::size_t>(kLastRackAction) + 1); // a new action needs a row here
@@ -223,6 +228,10 @@ TEST_CASE("rack controls with a value carry it", "[rack]") {
   CHECK(first(RackAction::Quantize, {0.0, "beat", 0}).args.value == "beat");
   CHECK(first(RackAction::AutoMode, {0.0, "timed", 0}).args.text == "auto_mode");
   CHECK(first(RackAction::Follow).args.text == "none");
+  CHECK(first(RackAction::FilterText, {0.0, "geiss", 0}).args.text == "filter_text");
+  CHECK(first(RackAction::FilterShow, {0.0, "rated", 0}).args.value == "rated");
+  CHECK(first(RackAction::FilterTag, {0.0, "calm", 0}).args.text == "tag_filter");
+  CHECK(rackCommands(RackAction::FilterClear, one).at(1).args.value == "all");
 }
 
 TEST_CASE(

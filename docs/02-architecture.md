@@ -7,7 +7,7 @@
 ```text
 milkdobs_core      C++20 only. No OBS, Qt, GL or projectM.        (mostly ported from milkdawp_core)
   audio ring, FFT, onset/tempo/beat clock, Director logic, playlist/selection,
-  preset library + metadata, .milkdawp parse, macros, ControlBus types, state codec
+  preset library + metadata, preset files (.milkdobs, .milkdawp, .milk) and macros, ControlBus types, state codec
 milkdobs_engine    + GL + projectM (dynamic load). No OBS, Qt.       (adapted from milkdawp_engine)
   GlContext (WGL/EGL/CGL), ProjectMLibrary, Deck, DeckThread, FramePublisher (readback / interop)
 milkdobs_obs       + libobs (+ Qt and the frontend API for docks). The only target that knows OBS.
@@ -24,7 +24,7 @@ tools/             mdo-bench (offline switch-storm benchmark), mdo-probe (GL/int
 | `Runtime` | 1 per OBS process | Module (created in `obs_module_load`, destroyed in `obs_module_unload`) | The projectM library handle, the root GL share context, the preset library, the metadata store, the ControlBus registry, the clock leader, and global configuration. |
 | `VisualizerSource` | 1 per OBS source | libobs (`create`/`destroy`) | Settings, AudioTap, Director, two Decks, OBS textures and effects, hotkeys, its state snapshot, and its command queue. |
 | `AudioTap` | 1 per source | VisualizerSource | Attaches a capture callback to the chosen source (or a raw mix callback). Copies audio into a lock-free `AudioRing` tagged with OBS timestamps. Reattaches on rename, delete or recreate. |
-| `Director` | 1 per source, on its own thread | VisualizerSource | Beat and tempo analysis, auto-mode selection, quantize scheduling, preset file reads and `.milkdawp` parsing, sending preset text to the CUE deck. |
+| `Director` | 1 per source, on its own thread | VisualizerSource | Beat and tempo analysis, auto-mode selection, quantize scheduling, preset file reads and `.milkdobs`/`.milkdawp` parsing, `.milk` conversion, sending preset text to the CUE deck. |
 | `Deck` | 2 per source (role: LIVE or CUE; the roles swap) | VisualizerSource | One projectM instance and its thread and GL context. Prepares, warms, renders and publishes frames. |
 | `FramePublisher` | 1 per deck | Deck | Readback (double PBO plus fences) or zero-copy interop. Has a mailbox of the newest complete frame for OBS's graphics thread. |
 | `ControlBus` | 1 | Runtime | Command routing by source UUID, event fan-out, and snapshot access for the dock, hotkeys, websocket and OSC. |
@@ -59,7 +59,7 @@ tools/             mdo-bench (offline switch-storm benchmark), mdo-probe (GL/int
 | OBS UI (Qt) | Properties, `update`, docks, frontend events | Wait on a deck or the Director; touch GL |
 | OBS graphics | `video_tick`, `video_render`: pick the newest frame from each visible deck's mailbox, upload or open it, draw the compositor effect | Wait for a deck to finish a frame; parse; allocate per frame; log |
 | OBS audio / source capture threads | The AudioTap callback: copy planar float into the ring with its timestamp | Lock, allocate, resample in place, call into the Director |
-| Director (one per source) | Hop-based analysis (512-frame hops), scheduling, reading preset files, parsing `.milkdawp`, sending to the deck | Touch GL; block the UI |
+| Director (one per source) | Hop-based analysis (512-frame hops), scheduling, reading preset files, parsing presets and converting `.milk`, sending to the deck | Touch GL; block the UI |
 | Deck (two per source) | All projectM calls for that instance, GL rendering, readback or interop publish | Share projectM objects with another thread; wait on OBS's graphics thread |
 | Runtime loader (one, low priority) | Texture decode cache, preset library scan, metadata persistence | Run on a deck or OBS thread |
 

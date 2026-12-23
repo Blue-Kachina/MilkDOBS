@@ -16,7 +16,7 @@ State on 23 December 2026. Only recorded results are listed; the source is the [
 | **macOS arm64** (macos-15 CI) | Builds; unit tests pass (one skipped) | **Never loaded in OBS.** No Intel build, no notarization |
 | **AMD and Intel GPUs** | Nothing | Everything |
 
-Linux and macOS use readback only. The module is built against the OBS 31.1.1 SDK, so it needs that OBS or newer; no older OBS than 32.2.0 has been tried.
+Linux and macOS use readback only. The module is built against the OBS 31.1.1 SDK, so it needs that OBS or newer; no older OBS than 32.2.0 has been tried. **The Windows installer and zip need OBS 33:** they use its plugin layout (`milkdobs\milkdobs.dll`), which older versions do not look in.
 
 **User reports, not measurements.** The author reported "Worked well in real OBS 33.1.0" (22 December 2026), and later that the transparent fader works in their OBS 33.1.0-beta1. No logs or figures were collected.
 
@@ -36,7 +36,7 @@ Linux and macOS use readback only. The module is built against the OBS 31.1.1 SD
 | T21, zero-copy, three sources | **Fails** (see below) |
 | T80, two-hour soak | **Fails** (see below) |
 
-The package built after these runs has not been loaded by OBS on the reference PC: portable OBS did not pick it up, so that check is open. The other results predate the downbeat fix, a change to the beat clock only; T33 was run on it.
+**These results are from before the changes of session 28** (macros for every preset, filters, the info popover, the preset pack), except T33, which is from session 26. Since then only short runs were made, in portable OBS 33.0.3 and 33.1.0-beta1: the packaged files load, a new source plays from the installed presets, and filtered picks match. A full T20 is due before a release, and T70 has not yet run with the presets.
 
 ## Known issues
 

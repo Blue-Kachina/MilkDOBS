@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "milkdobs/core/ControlBus.h"
+#include "milkdobs/core/LibraryModel.h"
 
 namespace milkdobs::core {
 
@@ -55,8 +56,12 @@ enum class RackAction : std::uint8_t {
   AudioInput, ///< value.text: the audio source's uuid.
   IgnoreMaster,
   Favourite, ///< The LIVE preset. value.number: 1 for a favourite, 0 for none.
+  FilterText, ///< value.text: words to look for.
+  FilterShow, ///< value.text: "all", "favourites", "rated", "recent" or "originals".
+  FilterTag,  ///< value.text: a tag, or "" for any.
+  FilterClear, ///< All three.
 };
-inline constexpr RackAction kLastRackAction = RackAction::Favourite;
+inline constexpr RackAction kLastRackAction = RackAction::FilterClear;
 
 /// What a control with a value sends along.
 struct RackValue {
@@ -148,9 +153,9 @@ enum class CueLabel : std::uint8_t {
   SourceProblem, ///< Show `statusText`.
   Empty,
   Preparing,
-  ArmedWaiting, ///< "ARMED - waiting for ready".
+  ArmedWaiting, ///< It is taken as soon as it is ready.
   Ready,
-  Armed, ///< "ARMED - <quantize>".
+  Armed, ///< It is taken on the next boundary.
   Failed,
 };
 enum class ModeLabel : std::uint8_t { Hold, Manual, Timed, Beat, Hybrid, Energy };
@@ -171,6 +176,7 @@ struct RackRow {
   bool favourite = false;
   CueLabel cueLabel = CueLabel::Empty;
   std::string cuePreset;
+  bool cueByHand = false; ///< Somebody asked for the cue. The row says nothing about an automatic one.
   Quantize quantize = Quantize::Bar;
   std::int64_t armedBoundaryNs = 0;
   ModeLabel mode = ModeLabel::Hybrid;
@@ -184,6 +190,15 @@ struct RackRow {
   float audioLevel = 0.0F;
   float fade = 1.0F;
   std::array<float, 8> macros{};
+  std::array<float, 8> macroDefaults{};
+  std::array<std::string, 8> macroNames; ///< Empty: the LIVE preset does nothing with it.
+  std::string filterText;
+  std::string filterTag;
+  LibraryTab filterShow = LibraryTab::All;
+  bool filterOn = false;
+  bool filterPending = false;
+  std::uint32_t presets = 0; ///< In the strip's folder.
+  std::uint32_t matches = 0; ///< That Next, Random and auto pick from.
   bool selected = false;
   bool open = false;
   bool thumbnail = false;  ///< The LIVE picture is drawn.

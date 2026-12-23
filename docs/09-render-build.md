@@ -98,7 +98,7 @@ Selected with `delivery_path = zero_copy`; readback is the default until T21 pas
 `tools/mdo-probe` holds the checked list: 26 functions. **Measured (M1 session):** `projectm_texture_load_data` is a struct, not an export, so it is not in the list. The MilkDAWp2 `build-release-win` DLL (4 Oct) predates the patch and lacks `projectm_set_preset_variable`; the vcpkg package `C:\vcpkg\packages\projectm_x64-windows-dynamic` (5 Oct) has all 26.
 
 **Staging (Windows).**
-- Put `projectM-4.dll` and its own dependencies (for example `projectM-eval`, if it is built dynamic) in the module's `bin/64bit/` folder, next to `milkdobs.dll`.
+- Put `projectM-4.dll` and its own dependencies (for example `projectM-eval`, if it is built dynamic) next to `milkdobs.dll`.
 - Load with `LoadLibraryExW(fullPath, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`.
 - **Never link projectM at build time.** MilkDAWp2's REAPER/Cubase failure was a build-time projectM link pulling in another plugin's zlib/libpng [P1].
 - `dumpbin /dependents` on every staged DLL must show only system DLLs and each other (T71).
@@ -143,16 +143,21 @@ docs/  records/                                         # this kit
 
 | OS | Format | Install location |
 |---|---|---|
-| Windows | Inno Setup installer plus a zip. Signed when signing is set up (copy the SignPath knowledge from MilkDAWp2). | `%ProgramData%\obs-studio\plugins\milkdobs\{bin\64bit,data}`, the per-machine plugin path in current OBS. Check it at M0 against the OBS version in use, and fall back to the documented folder for that version. |
+| Windows | Inno Setup installer plus a zip. Signed when signing is set up (copy the SignPath knowledge from MilkDAWp2). | `%ProgramData%\obs-studio\plugins\milkdobs\{milkdobs.dll,projectM-4.dll,data}`, the per-machine plugin path in current OBS. Check it at M0 against the OBS version in use, and fall back to the documented folder for that version. |
 | Linux | Flatpak extension `com.obsproject.Studio.Plugin.MilkDOBS`, plus a tarball for `~/.config/obs-studio/plugins/milkdobs/{bin/64bit,data}` (needs glibc 2.38 and GLIBCXX 3.4.32, as Ubuntu 24.04) | — |
 | macOS | `.plugin` bundle in a signed and notarized `.pkg`. **So far:** an ad-hoc signed zip, arm64 only, with projectM in `Contents/Frameworks`; never loaded in OBS. | `~/Library/Application Support/obs-studio/plugins/` |
 
 **Bundled data:**
 - `effects/milkdobs_compose.effect`, `effects/milkdobs_status.effect`;
 - `locale/`;
-- `presets/Cream of the CrAWp/` (with its licence and README);
-- `presets/MilkDOBS Originals/`;
 - `textures/` (the MilkDrop texture pack).
+
+**The presets (Windows, D50).** "Cream of the CrOBS" is not in the plugin's folder. The installer offers it, ticked, and asks for a folder; the release has it as a zip too.
+- `New-PresetPack.ps1` fetches the original pack and the textures at pinned commits, checks their SHA-256 and converts the presets with `mdo-convert`. 67 that projectM cannot load are left out. It adds the pack's licence and README, and `presets/MilkDOBS Originals/`. 9,741 presets; they add about 5 MB to the installer.
+- The default folder is `%ProgramData%\MilkDOBS\Presets`. A folder of more than 61 characters is refused, because the longest path inside the pack is 197 and Windows programs stop at 259.
+- The installer writes the folder to `data\presets-folder.txt`; new sources start with it.
+- Uninstalling removes only the files it installed. An upgrade without the presets leaves the earlier ones and the note.
+- Silent installs: `/MERGETASKS="!presets"`, or `/PresetsDir="<folder>"`.
 
 ## Licensing (decide at M0, D10)
 

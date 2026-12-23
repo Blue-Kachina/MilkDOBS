@@ -10,16 +10,20 @@
 #include <QDial>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QProgressBar>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStyle>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -39,7 +43,6 @@ constexpr int kCueFps = 15; // docs/04: the CUE deck renders no faster for a pre
 constexpr int kPictureLingerMs = 500; // a picture scrolled out of view is kept this long
 constexpr int kPictureRetryMs = 1000;
 constexpr std::int64_t kSettingsReadNs = 500'000'000;
-constexpr std::int64_t kSpinnerNs = 125'000'000;
 
 QLabel* caption(const QString& text, QWidget* parent) {
   auto* label = new QLabel(text, parent);
@@ -70,6 +73,31 @@ core::SelectMode selectModeOf(Qt::KeyboardModifiers keys) {
 }
 
 constexpr int kDrawerWidth = 520; // a wide dock does not pull the open row's controls apart
+constexpr int kTypingPauseMs = 400;
+
+/// Every key stays in the box: Enter must not reach the rack, where it is TAKE. Esc empties it.
+class FilterBox final : public QLineEdit {
+public:
+  using QLineEdit::QLineEdit;
+
+protected:
+  bool event(QEvent* event) override {
+    if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+      event->accept(); // before OBS or the rack takes it
+      return true;
+    }
+    return QLineEdit::event(event);
+  }
+  void keyPressEvent(QKeyEvent* event) override {
+    if (event->key() == Qt::Key_Escape) {
+      clear();
+      emit textEdited(QString());
+    } else {
+      QLineEdit::keyPressEvent(event);
+    }
+    event->accept();
+  }
+};
 
 } // namespace
 
@@ -127,12 +155,15 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
   ignores_->setToolTip(rack_.t("IgnoreMaster.Help"));
   link_ = new QLabel(this);
   follows_ = new QLabel(this);
-  tally_ = new QLabel(this);
-  tally_->setAlignment(Qt::AlignCenter);
-  tally_->setMinimumWidth(40);
-  for (auto* badge : {blacked_, ignores_, side_, link_, follows_, tally_}) {
+  tally_ = new TallyDot(this);
+  tally_->setObjectName(prefix_ + QStringLiteral("tally"));
+  funnel_ = new GlyphLabel(this, Glyph::Funnel);
+  funnel_->setObjectName(prefix_ + QStringLiteral("filtered"));
+  head->addWidget(funnel_);
+  for (auto* badge : {blacked_, ignores_, side_, link_, follows_}) {
     head->addWidget(badge);
   }
+  head->addWidget(tally_);
 
   buildSlot(live_, this, kPictureWidth, kPictureHeight, rack_.t("Live"));
   level_ = new QProgressBar(this);
@@ -151,8 +182,19 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
   cue_ = new ElidedLabel(this);
   status_ = new ElidedLabel(this);
   status_->hide();
-  words->addWidget(preset_);
-  words->addWidget(cue_);
+  info_ = makeButton(this, prefix_ + QStringLiteral("info"), {}, rack_.t("Info"));
+  setGlyph(info_, Glyph::Info);
+  setLook(info_, {.height = kMinTarget, .width = kMinTarget, .flat = true});
+  connect(info_, &QPushButton::clicked, this, [this] { rack_.openInfo(id_, *info_); });
+  auto* names = new QGridLayout; // the button is two lines high
+  names->setContentsMargins(0, 0, 0, 0);
+  names->setHorizontalSpacing(4);
+  names->setVerticalSpacing(1);
+  names->setColumnStretch(0, 1);
+  names->addWidget(preset_, 0, 0);
+  names->addWidget(cue_, 1, 0);
+  names->addWidget(info_, 0, 1, 2, 1, Qt::AlignTop);
+  words->addLayout(names);
   words->addWidget(status_);
   words->addStretch(1);
   body->addLayout(words, 1);
@@ -224,32 +266,17 @@ void RackRowWidget::buildSlot(PictureSlot& slot, QWidget* parent, int width, int
   box->addWidget(slot.text);
 }
 
-namespace {
-QString dropZoneLook(bool under) {
-  return QStringLiteral("QPushButton { margin: 0px; padding: 0px 8px; height: %1px; min-height: %1px; "
-                        "max-height: %1px; "
-                        "background: transparent; border: 1px dashed palette(%2); border-radius: 4px; "
-                        "color: palette(window-text); }"
-                        " QPushButton:hover, QPushButton:focus { border-color: palette(link); }")
-      .arg(kStageHeight - 2)
-      .arg(under ? QLatin1String("link") : QLatin1String("button-text"));
-}
-} // namespace
-
 void RackRowWidget::buildDrawer() {
   drawer_ = new QWidget(this);
   auto* drawer = new QVBoxLayout(drawer_);
   drawer->setContentsMargins(0, 4, 0, 0);
   drawer->setSpacing(4);
 
-  dropZone_ = new ElidedButton(drawer_);
+  dropZone_ = new DropZone(drawer_);
   dropZone_->setObjectName(prefix_ + QStringLiteral("dropzone"));
   dropZone_->setText(rack_.t("DropZone"));
   dropZone_->setAccessibleName(rack_.t("DropZone"));
   dropZone_->setToolTip(rack_.t("DropZone.Help"));
-  dropZone_->setAutoDefault(false);
-  dropZone_->setFocusPolicy(Qt::TabFocus);
-  dropZone_->setStyleSheet(dropZoneLook(false));
   connect(dropZone_, &QPushButton::clicked, this, [this] { rack_.host().focusLibrary(); }); // this row is selected
   drawer->addWidget(dropZone_);
   buildCuePanel(drawer);
@@ -277,44 +304,33 @@ void RackRowWidget::buildDrawer() {
                rack_.t("Side"));
   });
   fadeLine->addWidget(sideCombo_);
-  heart_ = makeButton(
-      drawer_, prefix_ + QStringLiteral("favourite"), QStringLiteral("\u2661"), rack_.t("Favourite"), true);
-  heart_->setToolTip(rack_.t("Favourite.Help"));
-  connect(heart_, &QPushButton::clicked, this, [this] {
-    heart_->setChecked(!heart_->isChecked()); // the lamp shows what is stored
-    rack_.send(core::RackAction::Favourite,
-               core::TargetStrip{id_},
-               {.number = favourite_ ? 0.0 : 1.0},
-               rack_.t("Favourite"));
-  });
-  setLook(heart_, {.height = kMinTarget + 2, .width = 34});
-  heart_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-  fadeLine->addWidget(heart_);
 
   auto* macros = line(drawer, 2);
-  const core::Settings defaults = core::defaultSettings();
   for (std::size_t i = 0; i < macros_.size(); ++i) {
     const int number = static_cast<int>(i) + 1;
     auto* cell = new QVBoxLayout;
-    auto* dial = new ResetDial(drawer_, defaults.number("macro_" + std::to_string(number)));
+    auto* dial = new ResetDial(drawer_, 0.0);
     nameControl(dial,
                 prefix_ + QStringLiteral("macro%1").arg(number),
                 QStringLiteral("%1 %2").arg(rack_.host().text("MilkDOBS.Macro")).arg(number));
     dial->setFixedSize(34, 34);
     dial->setAccessibleDescription(rack_.t("Macro.Help"));
-    dial->setToolTip(dial->accessibleName() + QLatin1Char('\n') + rack_.t("Macro.Help"));
     macros_[i].bind(dial, [this, number](double v) {
       rack_.send(core::RackAction::Macro,
                  core::TargetStrip{id_},
                  {.number = v, .index = static_cast<std::uint32_t>(number)},
                  {});
     });
-    auto* name = new QLabel(QStringLiteral("M%1").arg(number), drawer_);
-    name->setAlignment(Qt::AlignCenter);
+    auto* name = new ElidedLabel(drawer_);
+    name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    name->setCentred(true);
+    macroNames_[i] = name;
     cell->addWidget(dial, 0, Qt::AlignCenter);
     cell->addWidget(name);
-    macros->addLayout(cell);
+    macros->addLayout(cell, 1);
   }
+
+  buildFilters(drawer);
 
   auto* more = line(drawer);
   summary_ = new ElidedLabel(drawer_);
@@ -329,28 +345,6 @@ void RackRowWidget::buildDrawer() {
   auto* setup = new QVBoxLayout(setupBox_);
   setup->setContentsMargins(0, 0, 0, 0);
   setup->setSpacing(4);
-  auto* rating = line(setup, 2);
-  rating->addWidget(caption(rack_.t("Rating"), setupBox_));
-  for (std::size_t i = 0; i < stars_.size(); ++i) {
-    const int number = static_cast<int>(i) + 1;
-    auto* star = makeButton(setupBox_,
-                            prefix_ + QStringLiteral("rate%1").arg(number),
-                            QStringLiteral("\u2606"),
-                            rack_.t("Rate").arg(number),
-                            true);
-    star->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    connect(star, &QPushButton::clicked, this, [this, star, number] {
-      star->setChecked(!star->isChecked());
-      rack_.send(core::RackAction::Rate,
-                 core::TargetStrip{id_},
-                 {.number = static_cast<double>(number == rating_ ? 0 : number)},
-                 rack_.t("Rating"));
-    });
-    stars_[i] = star;
-    rating->addWidget(star);
-  }
-  rating->addStretch(1);
-
   auto* audio = line(setup);
   audio->addWidget(caption(rack_.t("Audio"), setupBox_));
   audio_ = new QComboBox(setupBox_);
@@ -449,6 +443,113 @@ void RackRowWidget::buildDrawer() {
   place->addStretch(1);
 }
 
+/// What Next, Random and auto pick from (docs/06 "Filters"). The library has the same three.
+void RackRowWidget::buildFilters(QVBoxLayout* into) {
+  auto* title = line(into);
+  auto* name = caption(rack_.t("Filter"), drawer_);
+  name->setToolTip(rack_.t("Filter.Help"));
+  title->addWidget(name);
+  filterCount_ = new ElidedLabel(drawer_);
+  filterCount_->setObjectName(prefix_ + QStringLiteral("filter.count"));
+  title->addWidget(filterCount_, 1);
+  filterClear_ = makeButton(
+      drawer_, prefix_ + QStringLiteral("filter.clear"), rack_.t("Filter.clear"), rack_.t("Filter.clear.Help"));
+  setLook(filterClear_, {.height = kMinTarget});
+  filterClear_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  title->addWidget(filterClear_);
+
+  auto* boxes = line(into);
+  filterText_ = new FilterBox(drawer_);
+  nameControl(filterText_, prefix_ + QStringLiteral("filter.text"), rack_.t("Filter.text"));
+  filterText_->setToolTip(rack_.t("Filter.text.Help"));
+  filterText_->setPlaceholderText(rack_.t("Filter.text"));
+  filterText_->setFocusPolicy(Qt::StrongFocus);
+  filterText_->setMaxLength(120);
+  filterTyped_ = new QTimer(this);
+  filterTyped_->setSingleShot(true);
+  filterTyped_->setInterval(kTypingPauseMs);
+  connect(filterText_, &QLineEdit::textEdited, this, [this] { filterTyped_->start(); });
+  connect(filterText_, &QLineEdit::editingFinished, this, [this] {
+    if (filterTyped_->isActive()) {
+      sendFilterText();
+    }
+  });
+  connect(filterTyped_, &QTimer::timeout, this, [this] { sendFilterText(); });
+  boxes->addWidget(filterText_, 3);
+
+  const auto combo = [&](const char* id, const char* key) {
+    auto* box = new QComboBox(drawer_);
+    nameControl(box, prefix_ + QString::fromLatin1(id), rack_.t(key));
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    box->setMinimumContentsLength(6);
+    box->setMaxVisibleItems(20);
+    boxes->addWidget(box, 2);
+    return box;
+  };
+  filterShow_ = combo("filter.show", "Filter.show");
+  for (const auto tab : {core::LibraryTab::All, core::LibraryTab::Favourites, core::LibraryTab::Rated,
+                         core::LibraryTab::Recent, core::LibraryTab::Originals}) {
+    const std::string id(core::libraryTabName(tab));
+    filterShow_->addItem(rack_.host().text(("MilkDOBS.Library.Tab." + id).c_str()), qs(id));
+  }
+  connect(filterShow_, &QComboBox::activated, this, [this] {
+    rack_.send(core::RackAction::FilterShow,
+               core::TargetStrip{id_},
+               {.text = filterShow_->currentData().toString().toStdString()},
+               rack_.t("Filter"));
+  });
+  filterTag_ = combo("filter.tag", "Filter.tag");
+  filterTag_->addItem(rack_.t("Filter.tag.any"), QString());
+  connect(filterTag_, &QComboBox::activated, this, [this] {
+    rack_.send(core::RackAction::FilterTag,
+               core::TargetStrip{id_},
+               {.text = filterTag_->currentData().toString().toStdString()},
+               rack_.t("Filter"));
+  });
+  connect(filterClear_, &QPushButton::clicked, this, [this] {
+    filterTyped_->stop();
+    const QSignalBlocker quiet(filterText_);
+    filterText_->clear();
+    rack_.send(core::RackAction::FilterClear, core::TargetStrip{id_}, {}, rack_.t("Filter.clear.Help"));
+  });
+}
+
+void RackRowWidget::sendFilterText() {
+  filterTyped_->stop();
+  rack_.send(core::RackAction::FilterText,
+             core::TargetStrip{id_},
+             {.text = filterText_->text().trimmed().toStdString()},
+             rack_.t("Filter"));
+}
+
+void RackRowWidget::showFilters(const core::RackRow& row) {
+  // Only a change is shown, and never under somebody's typing.
+  if (row.filterText != filterTextShown_ && !filterTyped_->isActive()) {
+    filterTextShown_ = row.filterText;
+    if (filterText_->text().trimmed() != qs(row.filterText)) {
+      const QSignalBlocker quiet(filterText_);
+      filterText_->setText(qs(row.filterText));
+    }
+  }
+  if (!filterShow_->view()->isVisible()) {
+    filterShow_->setCurrentIndex(static_cast<int>(row.filterShow));
+  }
+  if (!filterTag_->view()->isVisible()) {
+    if (filterTag_->findData(qs(row.filterTag)) < 0) { // one that no preset has, or not read yet
+      filterTag_->addItem(qs(row.filterTag), qs(row.filterTag));
+    }
+    filterTag_->setCurrentIndex(filterTag_->findData(qs(row.filterTag)));
+  }
+  filterClear_->setEnabled(row.filterOn);
+  const QLocale locale;
+  const QString all = locale.toString(row.presets);
+  const bool none = row.filterOn && !row.filterPending && row.matches == 0;
+  filterCount_->setLine(!row.filterOn ? rack_.t("Filter.all").arg(all)
+                        : none        ? rack_.t("Filter.none")
+                                      : rack_.t("Filter.count").arg(locale.toString(row.matches), all));
+  filterCount_->setTone(none ? ElidedLabel::Tone::Plain : ElidedLabel::Tone::Muted);
+}
+
 /// What a cue that waits is for: see it, then take it, cut to it or drop it.
 void RackRowWidget::buildCuePanel(QVBoxLayout* into) {
   cuePanel_ = new QWidget(drawer_);
@@ -501,6 +602,7 @@ void RackRowWidget::buildCuePanel(QVBoxLayout* into) {
   choices->addStretch(1);
 }
 
+/// Only what somebody asked for, or what went wrong: an automatic change says nothing beforehand.
 void RackRowWidget::showCue(const core::RackRow& row, std::int64_t nowNs) {
   const QString cue = qs(row.cuePreset);
   const bool preparing = row.cueLabel == core::CueLabel::Preparing || row.cueLabel == core::CueLabel::ArmedWaiting;
@@ -508,8 +610,6 @@ void RackRowWidget::showCue(const core::RackRow& row, std::int64_t nowNs) {
     preparing_ = preparing ? row.cuePreset : std::string();
     preparingSince_ = nowNs;
   }
-  const QString elapsed = QString::number(static_cast<double>(nowNs - preparingSince_) * 1e-9, 'f', 1);
-  const QString spinner(QStringLiteral("\u25D0\u25D3\u25D1\u25D2").at(static_cast<int>((nowNs / kSpinnerNs) % 4)));
   QString text;
   switch (row.cueLabel) {
     case core::CueLabel::Removed:
@@ -518,41 +618,61 @@ void RackRowWidget::showCue(const core::RackRow& row, std::int64_t nowNs) {
     case core::CueLabel::SourceProblem:
       text = QStringLiteral("\u26A0 ") + (row.statusText.empty() ? rack_.t("Cue.problem") : qs(row.statusText));
       break;
-    case core::CueLabel::Empty:
-      text = rack_.t("Cue.none");
-      break;
-    case core::CueLabel::Preparing:
-      text = spinner + QLatin1Char(' ') + rack_.t("Cue.preparing").arg(cue, elapsed);
-      break;
-    case core::CueLabel::ArmedWaiting:
-      text = spinner + QLatin1Char(' ') + rack_.t("Cue.armed_waiting").arg(cue, elapsed);
-      break;
-    case core::CueLabel::Ready:
-      text = QStringLiteral("\u2713 ") + rack_.t("Cue.ready").arg(cue);
-      break;
-    case core::CueLabel::Armed: {
-      const std::string name(core::quantizeName(row.quantize));
-      text = rack_.t("Cue.armed").arg(rack_.host().text(("MilkDOBS.Quantize." + name).c_str()), cue);
-      // A take on the next drop has no time to count down to.
-      const double seconds = static_cast<double>(std::max<std::int64_t>(0, row.armedBoundaryNs - nowNs)) * 1e-9;
-      if (seconds < 600.0) {
-        text += QLatin1Char(' ') + rack_.t("Cue.in").arg(QString::number(seconds, 'f', 1));
-      }
-      break;
-    }
     case core::CueLabel::Failed:
       text = QStringLiteral("\u2717 ") + rack_.t("Cue.failed").arg(cue);
       break;
+    case core::CueLabel::Empty:
+      break;
+    case core::CueLabel::Preparing:
+    case core::CueLabel::ArmedWaiting:
+      text = rack_.t("Cue.preparing").arg(cue, QString::number(static_cast<double>(nowNs - preparingSince_) * 1e-9, 'f', 1));
+      break;
+    case core::CueLabel::Ready:
+      text = rack_.t("Cue.ready").arg(cue);
+      break;
+    case core::CueLabel::Armed: {
+      // A take on the next drop has no time to count down to.
+      const double seconds = static_cast<double>(std::max<std::int64_t>(0, row.armedBoundaryNs - nowNs)) * 1e-9;
+      text = seconds < 600.0 ? rack_.t("Cue.in").arg(cue, QString::number(seconds, 'f', 1))
+                             : rack_.t("Cue.on").arg(cue,
+                                                     rack_.host().text(("MilkDOBS.Quantize." +
+                                                                        std::string(core::quantizeName(row.quantize)))
+                                                                           .c_str()));
+      break;
+    }
+  }
+  const bool trouble = row.cueLabel == core::CueLabel::Removed || row.cueLabel == core::CueLabel::SourceProblem ||
+                       row.cueLabel == core::CueLabel::Failed;
+  if (!trouble && !row.cueByHand) {
+    text.clear();
   }
   cue_->setLine(text);
-  cue_->setTone(row.cueLabel == core::CueLabel::Armed || row.cueLabel == core::CueLabel::ArmedWaiting
-                    ? ElidedLabel::Tone::Armed
-                : row.cueLabel == core::CueLabel::Ready ? ElidedLabel::Tone::Ready
-                                                        : ElidedLabel::Tone::Plain);
+  cue_->setTone(trouble ? ElidedLabel::Tone::Plain : ElidedLabel::Tone::Muted);
   const bool extra = !row.statusText.empty() && row.cueLabel != core::CueLabel::SourceProblem &&
                      row.cueLabel != core::CueLabel::Removed;
   status_->setLine(extra ? QStringLiteral("\u26A0 ") + qs(row.statusText) : QString());
   status_->setVisible(extra);
+}
+
+/// A knob says what it does in the LIVE preset, and cannot be turned when that is nothing.
+void RackRowWidget::nameMacro(std::size_t index, const core::RackRow& row) {
+  auto* dial = static_cast<ResetDial*>(macros_[index].widget);
+  const bool used = !row.macroNames[index].empty();
+  dial->setFallback(static_cast<double>(row.macroDefaults[index]));
+  dial->setEnabled(used);
+  const QString number = QStringLiteral("%1 %2").arg(rack_.host().text("MilkDOBS.Macro")).arg(index + 1);
+  const QString name = used ? number + QStringLiteral(": ") + qs(row.macroNames[index]) : number;
+  const QString help = name + QLatin1Char('\n') + rack_.t(used ? "Macro.Help" : "Macro.Unused");
+  if (dial->toolTip() == help) {
+    return;
+  }
+  dial->setAccessibleName(name);
+  dial->setAccessibleDescription(rack_.t(used ? "Macro.Help" : "Macro.Unused"));
+  dial->setToolTip(help);
+  auto* label = macroNames_[index];
+  label->setLine(used ? qs(row.macroNames[index]) : QStringLiteral("\u2013"));
+  label->setToolTip(help);
+  label->setTone(used ? ElidedLabel::Tone::Plain : ElidedLabel::Tone::Muted);
 }
 
 void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapshot& snapshot) {
@@ -567,6 +687,7 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
   fade_.refresh(static_cast<double>(row.fade));
   fadeValue_->setText(QStringLiteral("%1%").arg(static_cast<int>(std::lround(fade_.widget->value() * 100.0 / kSteps))));
   for (std::size_t i = 0; i < macros_.size(); ++i) {
+    nameMacro(i, row);
     macros_[i].refresh(static_cast<double>(row.macros[i]));
   }
   const bool armed = row.cueLabel == core::CueLabel::Armed; // pressing Take again fires at once
@@ -582,15 +703,7 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
   if (!sideCombo_->view()->isVisible()) {
     sideCombo_->setCurrentIndex(static_cast<int>(row.group));
   }
-  rating_ = row.rating;
-  for (std::size_t i = 0; i < stars_.size(); ++i) {
-    const bool lit = static_cast<int>(i) < rating_;
-    stars_[i]->setChecked(lit);
-    stars_[i]->setText(lit ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
-  }
-  favourite_ = row.favourite;
-  heart_->setChecked(favourite_);
-  heart_->setText(favourite_ ? QStringLiteral("\u2665") : QStringLiteral("\u2661"));
+  showFilters(row);
   beat_->setText(snapshot.bpm > 0.0F && snapshot.beatPhase < 0.2F ? QStringLiteral("\u25CF")
                                                                   : QStringLiteral("\u25CB"));
   if (!auto_->view()->isVisible()) {
@@ -630,6 +743,16 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
     inputs.emplace_back(qs(choice.name), qs(choice.id));
   }
   refreshCombo(audio_, inputs, qs(settings.audioId));
+  std::vector<std::pair<QString, QString>> tags{{rack_.t("Filter.tag.any"), QString()}};
+  bool listed = row.filterTag.empty();
+  for (const auto& tag : settings.tags) {
+    tags.emplace_back(qs(tag), qs(tag));
+    listed = listed || tag == row.filterTag;
+  }
+  if (!listed) {
+    tags.emplace_back(qs(row.filterTag), qs(row.filterTag));
+  }
+  refreshCombo(filterTag_, tags, qs(row.filterTag));
   QString interval;
   switch (row.mode) {
     case core::ModeLabel::Hold:
@@ -662,12 +785,13 @@ QString RackRowWidget::titleText() const {
 }
 
 QString RackRowWidget::tallyText() const {
-  return tally_->text();
+  return rack_.t(tally_->state() == TallyDot::State::Program   ? "Program"
+                 : tally_->state() == TallyDot::State::Preview ? "Preview"
+                                                               : "Off");
 }
 
 void RackRowWidget::present(const core::RackRow& row,
                             const core::StripSnapshot& snapshot,
-                            bool compact,
                             std::int64_t nowNs) {
   const QString title = QStringLiteral("%1  %2").arg(row.position).arg(qs(row.name));
   if (header_->text() != title) {
@@ -683,6 +807,15 @@ void RackRowWidget::present(const core::RackRow& row,
   side_->setVisible(row.group != core::CrossfadeGroup::None);
   blacked_->setVisible(row.blackout);
   ignores_->setVisible(row.ignoreMaster);
+  const bool nothing = row.filterOn && !row.filterPending && row.matches == 0;
+  const QLocale locale;
+  const QString filtered = !row.filterOn ? QString()
+                           : nothing     ? rack_.t("Filter.none")
+                                         : rack_.t("Filter.on").arg(locale.toString(row.matches), locale.toString(row.presets));
+  funnel_->setToolTip(filtered);
+  funnel_->setAccessibleName(filtered);
+  funnel_->setWarning(nothing);
+  funnel_->setVisible(row.filterOn);
   ignoreMaster_->setChecked(row.ignoreMaster);
   const QString linkText = row.link == 0 ? QString() : QStringLiteral("\u26D3%1").arg(row.link);
   if (link_->text() != linkText) {
@@ -695,21 +828,17 @@ void RackRowWidget::present(const core::RackRow& row,
   follows_->setToolTip(row.follows.empty() ? QString()
                                            : rack_.t("Follow.of").arg(row.followsPosition).arg(row.followOffsetBars));
   follows_->setVisible(!row.follows.empty());
-  const int tally = static_cast<int>(row.tally);
-  if (tally != tallyShown_) {
-    tallyShown_ = tally;
-    tally_->setText(rack_.t(row.tally == core::StripSnapshot::Tally::Program   ? "Program"
-                            : row.tally == core::StripSnapshot::Tally::Preview ? "Preview"
-                                                                               : "Off"));
-    // Fixed colours, as docs/06 "Accessibility" allows; the text says the same.
-    tally_->setStyleSheet(row.tally == core::StripSnapshot::Tally::Program
-                              ? QStringLiteral("background: #c62828; color: white; font-weight: bold;")
-                          : row.tally == core::StripSnapshot::Tally::Preview
-                              ? QStringLiteral("background: #2e7d32; color: white; font-weight: bold;")
-                              : QString());
+  tally_->setState(row.tally == core::StripSnapshot::Tally::Program   ? TallyDot::State::Program
+                   : row.tally == core::StripSnapshot::Tally::Preview ? TallyDot::State::Preview
+                                                                      : TallyDot::State::Off);
+  const QString onAir = rack_.t(row.tally == core::StripSnapshot::Tally::Program   ? "Program.Help"
+                                : row.tally == core::StripSnapshot::Tally::Preview ? "Preview.Help"
+                                                                                   : "Off.Help");
+  if (tally_->toolTip() != onAir) {
+    tally_->setToolTip(onAir);
   }
   // The header is the row's first Tab stop: it says in words what the badges and the row's edge show (docs/11 T36).
-  QStringList said{tally_->text()};
+  QStringList said{onAir};
   if (row.hold) {
     said << rack_.t("Hold");
   }
@@ -718,6 +847,9 @@ void RackRowWidget::present(const core::RackRow& row,
   }
   if (row.ignoreMaster) {
     said << rack_.t("IgnoreMaster");
+  }
+  if (row.filterOn) {
+    said << filtered;
   }
   if (row.link != 0) {
     said << rack_.t("Link.n").arg(row.link);
@@ -736,6 +868,10 @@ void RackRowWidget::present(const core::RackRow& row,
     preset_->setToolTip(qs(row.livePreset) + QLatin1Char('\n') +
                         rack_.t("LastPrepare").arg(std::lround(snapshot.lastLoadMs)));
   }
+  info_->setEnabled(!row.livePreset.empty());
+  if (info_->accessibleDescription() != qs(row.livePreset)) {
+    info_->setAccessibleDescription(qs(row.livePreset));
+  }
   showCue(row, nowNs);
 
   const double db = row.audioLevel > 0.0F ? 20.0 * std::log10(static_cast<double>(row.audioLevel)) : -60.0;
@@ -748,7 +884,12 @@ void RackRowWidget::present(const core::RackRow& row,
   // Nine rows or more: number, tally, name and transport, and no picture unless the row is open.
   live_.box->setVisible(row.thumbnail);
   level_->setVisible(row.thumbnail);
-  cue_->setVisible(!compact || row.open || row.cueLabel != core::CueLabel::Empty);
+  QSizePolicy room = cue_->sizePolicy();
+  if (room.retainSizeWhenHidden() != row.thumbnail) { // beside a picture its line costs 3 px: kept, so the row never jumps
+    room.setRetainSizeWhenHidden(row.thumbnail);
+    cue_->setSizePolicy(room);
+  }
+  cue_->setVisible(!cue_->text().isEmpty());
   if (row.open) {
     showDrawer(row, snapshot);
   } else {
@@ -822,7 +963,7 @@ void RackRowWidget::dropPictures() {
 
 void RackRowWidget::setDropping(bool on) {
   dropping_ = on; // the edge follows on the next tick
-  dropZone_->setStyleSheet(dropZoneLook(on));
+  dropZone_->setUnder(on);
 }
 
 void RackRowWidget::dragEnterEvent(QDragEnterEvent* event) {

@@ -26,7 +26,7 @@ Target  = Strip(uuid) | Strips([uuid…]) | Link(n) | All | Master | Leader
 | Verb | Arguments | Effect |
 |---|---|---|
 | `cue` | preset ID (bundle-relative ID or absolute path) | Load into CUE; replaces any earlier cue |
-| `cue_next`, `cue_prev`, `cue_random` | optional tag filter | The Director picks; loads into CUE |
+| `cue_next`, `cue_prev`, `cue_random` | optional tag | The Director picks; loads into CUE. Next and Random pick within the source's filters; a tag given here replaces them for this one pick. |
 | `take` | quantize (optional, defaults to the source setting), style, blend | Arm for the boundary, or fire now if already armed |
 | `cut` | — | Take now with no blend (when READY) |
 | `back` | — | Instant swap with the parked previous preset |
@@ -83,12 +83,13 @@ Contains:
 - status;
 - LIVE preset with its rating and whether it is a favourite;
 - cue preset, its state and the arm;
+- the filters (`filter`: text, show, tag), how many presets match, and how many there are;
 - mode, hold and blackout;
 - selection (for the Shuffle button), crossfader group and `ignore_master` (D37), new;
 - bpm, beat phase and bar;
 - audio level;
 - fade (the strip's own setting, without the crossfader's gain);
-- macros 1–8;
+- macros 1–8 of the LIVE preset: name, value and default;
 - repeats and last load time.
 
 **Master snapshot (one per Runtime, new):** `master_reach`, the crossfader position, the number of strips each reach covers, and the clock leader's BPM, beat and bar.
@@ -136,7 +137,7 @@ Example (obs-websocket v5 `CallVendorRequest`):
 
 ```json
 { "vendorName": "milkdobs", "requestType": "Command",
-  "requestData": { "target": { "position": 2 }, "verb": "cue", "args": { "preset": "bundle:Cream of the CrAWp/Geiss - Fractal Sea.milkdawp" } } }
+  "requestData": { "target": { "position": 2 }, "verb": "cue", "args": { "preset": "Cream of the CrOBS/Geometric/Wire Circles/Geiss - Many Colors 1.milkdobs" } } }
 ```
 
 Typical clients:

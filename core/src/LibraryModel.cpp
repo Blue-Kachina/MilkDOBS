@@ -95,6 +95,20 @@ std::string nearestFolders(std::string_view folder) {
   return out;
 }
 
+std::string folderPathOf(std::string_view id) {
+  return folderOf(id);
+}
+
+std::vector<std::string> folderTagsIn(std::string_view nearest, const std::set<std::string>& off) {
+  std::vector<std::string> tags;
+  for (auto& name : partsOf(lower(nearest))) {
+    if (!off.contains(name) && (tags.empty() || tags.front() != name)) {
+      tags.push_back(std::move(name));
+    }
+  }
+  return tags;
+}
+
 PresetName splitPresetName(std::string_view name) {
   constexpr std::string_view kDash = " - ";
   const auto at = name.find(kDash);
@@ -106,6 +120,41 @@ PresetName splitPresetName(std::string_view name) {
     }
   }
   return {{}, std::string(name)};
+}
+
+bool inOriginalsFolder(std::string_view id) {
+  auto parts = partsOf(lower(id));
+  return parts.size() > 1 && std::find(parts.begin(), parts.end() - 1, "milkdobs originals") != parts.end() - 1;
+}
+
+std::string_view libraryTabName(LibraryTab tab) noexcept {
+  switch (tab) {
+    case LibraryTab::Favourites:
+      return "favourites";
+    case LibraryTab::Rated:
+      return "rated";
+    case LibraryTab::Recent:
+      return "recent";
+    case LibraryTab::Originals:
+      return "originals";
+    case LibraryTab::All:
+      break;
+  }
+  return "all";
+}
+
+std::optional<LibraryTab> parseLibraryTab(std::string_view name) noexcept {
+  for (const auto tab :
+       {LibraryTab::All, LibraryTab::Favourites, LibraryTab::Rated, LibraryTab::Recent, LibraryTab::Originals}) {
+    if (libraryTabName(tab) == name) {
+      return tab;
+    }
+  }
+  return std::nullopt;
+}
+
+bool PresetFilter::active() const {
+  return show != LibraryTab::All || !wordsOf(text).empty() || !PresetMetadata::parseTags(tag).empty();
 }
 
 std::string_view libraryGroupName(LibraryGroup group) noexcept {
@@ -269,12 +318,7 @@ void LibraryModel::setFoldersOff(std::set<std::string> names) {
 }
 
 void LibraryModel::tagFromFolders(Entry& entry) const {
-  entry.folderTags.clear();
-  for (auto& name : partsOf(lower(entry.nearest))) {
-    if (!foldersOff_.contains(name) && (entry.folderTags.empty() || entry.folderTags.front() != name)) {
-      entry.folderTags.push_back(std::move(name));
-    }
-  }
+  entry.folderTags = folderTagsIn(entry.nearest, foldersOff_);
 }
 
 std::vector<std::string> LibraryModel::allTags() const {
@@ -437,6 +481,31 @@ std::vector<std::size_t> LibraryModel::query(const LibraryQuery& query) const {
     }
     return x.nameKey != y.nameKey ? x.nameKey < y.nameKey : x.preset.id < y.preset.id;
   });
+  return out;
+}
+
+PresetChoice LibraryModel::choose(const PresetFilter& filter) const {
+  PresetChoice out;
+  out.matches.assign(presets_.size(), 0);
+  out.weights.reserve(presets_.size());
+  LibraryQuery asked;
+  asked.text = filter.text;
+  asked.tab = filter.show;
+  asked.tags = {filter.tag};
+  const auto shown = query(asked);
+  out.count = shown.size();
+  for (const std::size_t index : shown) {
+    out.matches[index] = 1;
+  }
+  for (std::size_t i = 0; i < presets_.size(); ++i) {
+    const Entry& entry = presets_[i];
+    out.weights.push_back(PresetMetadata::weightFor(entry.info));
+    std::set<std::string> tags(entry.info.tags.begin(), entry.info.tags.end());
+    tags.insert(entry.folderTags.begin(), entry.folderTags.end());
+    for (const auto& tag : tags) {
+      out.tagged[tag].push_back(i);
+    }
+  }
   return out;
 }
 

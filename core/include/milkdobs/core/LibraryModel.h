@@ -35,6 +35,11 @@ struct LibraryPreset {
 /// The last two names of `folder` (either slash), joined with '/'. A drive or a leading slash is not a name.
 [[nodiscard]] std::string nearestFolders(std::string_view folder);
 
+/// The folders of an id or path: all before the last slash of either kind, with "/".
+[[nodiscard]] std::string folderPathOf(std::string_view id);
+/// The names in `nearest` ("Particles/Blobby") that are used as tags: lower case, the outer folder first, without `off`.
+[[nodiscard]] std::vector<std::string> folderTagsIn(std::string_view nearest, const std::set<std::string>& off);
+
 /// A preset's name taken apart at its first " - ", as MilkDrop packs write it. Without one there is no author.
 struct PresetName {
   std::string author;
@@ -42,7 +47,33 @@ struct PresetName {
 };
 [[nodiscard]] PresetName splitPresetName(std::string_view name);
 
+/// True for a preset in a folder called "MilkDOBS Originals", wherever that is.
+[[nodiscard]] bool inOriginalsFolder(std::string_view id);
+
 enum class LibraryTab : std::uint8_t { All, Favourites, Rated, Recent, Originals };
+/// "all", "favourites", "rated", "recent" or "originals": persisted as `filter_show`.
+[[nodiscard]] std::string_view libraryTabName(LibraryTab tab) noexcept;
+[[nodiscard]] std::optional<LibraryTab> parseLibraryTab(std::string_view name) noexcept;
+
+/// Which presets a source picks from by itself: Next, Random and auto (docs/06 "Filters"). What somebody chooses by hand
+/// is never held against it.
+struct PresetFilter {
+  std::string text;                  ///< As LibraryQuery::text.
+  LibraryTab show = LibraryTab::All;
+  std::string tag;                   ///< Any of these, separated by commas; empty: no filter.
+  bool operator==(const PresetFilter&) const = default;
+
+  /// False when it lets everything through.
+  [[nodiscard]] bool active() const;
+};
+
+/// What a filter lets through of the model's presets, by their index.
+struct PresetChoice {
+  std::vector<char> matches;  ///< 1 for a preset that may be picked.
+  std::vector<float> weights; ///< For a weighted pick, from the ratings.
+  std::size_t count = 0;      ///< How many match.
+  std::map<std::string, std::vector<std::size_t>> tagged; ///< Every tag in use, folder tags too, and who has it.
+};
 enum class LibrarySort : std::uint8_t {
   Name,
   Rating,      ///< Most stars first.
@@ -120,6 +151,7 @@ public:
   [[nodiscard]] std::size_t size() const noexcept { return presets_.size(); }
   /// Indices for row(), in display order. Recent keeps its own order whatever `sort` says.
   [[nodiscard]] std::vector<std::size_t> query(const LibraryQuery& query) const;
+  [[nodiscard]] PresetChoice choose(const PresetFilter& filter) const;
   [[nodiscard]] LibraryRow row(std::size_t index) const;
   /// Without the copies that row() makes: for going through all of them.
   [[nodiscard]] const std::string& idAt(std::size_t index) const { return presets_.at(index).preset.id; }

@@ -51,6 +51,8 @@ include/milkdobs/core/Wav.h
   src/MacroLock.cpp
   include/milkdobs/core/MilkdawpPreset.h
   src/MilkdawpPreset.cpp
+  include/milkdobs/core/PresetFile.h
+  src/PresetFile.cpp
   include/milkdobs/core/MilkConvert.h
   src/MilkConvert.cpp
   include/milkdobs/core/Sha256.h

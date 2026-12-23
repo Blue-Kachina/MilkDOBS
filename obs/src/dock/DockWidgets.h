@@ -34,31 +34,36 @@ inline constexpr const char* kAmber = "#f2b544";  ///< On hold; a take that is a
 inline constexpr const char* kWhite = "#f2f3f6";  ///< Blacked out.
 inline constexpr const char* kDanger = "#7d1f27"; ///< PANIC.
 inline constexpr const char* kInk = "#15161b";    ///< Text on amber and white.
-inline constexpr const char* kReady = "#8fd6a6";  ///< "Up next: ..., ready", on a dark theme.
-inline constexpr const char* kReadyOnLight = "#2e7d32";
+inline constexpr const char* kReady = "#8fd6a6";  ///< The library's badge of a cue.
 inline constexpr const char* kMeter = "#5fc98a";
 
 inline constexpr const char* kTally = "#c62828";  ///< On Program, or live.
+inline constexpr const char* kTallyPreview = "#2e7d32"; ///< In Studio Mode's preview.
 
 [[nodiscard]] QString qs(std::string_view text);
 /// `share` of the way from `a` to `b`.
 [[nodiscard]] QColor mix(const QColor& a, const QColor& b, double share);
+/// The theme's text, quieter: for what may be read but asks for nothing. Still 4.5:1 or better on OBS's themes.
+[[nodiscard]] QColor mutedText(const QPalette& palette);
 
 /// One line of text that gives way: a long preset name must not widen the dock. The whole text is its tooltip.
 class ElidedLabel final : public QLabel {
 public:
   explicit ElidedLabel(QWidget* parent);
   void setLine(const QString& text);
-  /// Ready: green. Armed: a tag, dark on amber: something is about to happen here.
-  enum class Tone { Plain, Ready, Armed };
+  enum class Tone { Plain, Muted };
   void setTone(Tone tone);
-  [[nodiscard]] QSize minimumSizeHint() const override { return {0, QLabel::minimumSizeHint().height()}; }
+  void setCentred(bool on);
+  /// One line, whatever it says and when it says nothing: rows must not jump.
+  [[nodiscard]] QSize sizeHint() const override { return {QLabel::sizeHint().width(), fontMetrics().height()}; }
+  [[nodiscard]] QSize minimumSizeHint() const override { return {0, fontMetrics().height()}; }
 
 protected:
   void paintEvent(QPaintEvent* event) override;
 
 private:
   Tone tone_ = Tone::Plain;
+  Qt::Alignment side_ = Qt::AlignLeft; // while the line fits; one that is cut starts at the left
 };
 
 /// A rounded surface in colours mixed from the theme's palette: a row, the open row, or the groove that holds the
@@ -92,8 +97,23 @@ private:
   bool on_ = false;
 };
 
+/// On Program (red), in the preview (green), or nothing. The words are its owner's: its tooltip and the row's name.
+class TallyDot final : public QWidget {
+public:
+  enum class State { Off, Program, Preview };
+  explicit TallyDot(QWidget* parent);
+  void setState(State state);
+  [[nodiscard]] State state() const noexcept { return state_; }
+
+protected:
+  void paintEvent(QPaintEvent* event) override;
+
+private:
+  State state_ = State::Off;
+};
+
 /// A button whose text gives way, for a row's header (a source name can be anything).
-class ElidedButton final : public QPushButton {
+class ElidedButton : public QPushButton {
 public:
   explicit ElidedButton(QWidget* parent);
   [[nodiscard]] QSize sizeHint() const override;
@@ -101,6 +121,22 @@ public:
 
 protected:
   void paintEvent(QPaintEvent* event) override;
+};
+
+/// Where a preset can be dropped: quiet until the mouse, the keyboard or a preset is on it. It draws itself, because a
+/// style sheet cannot set the gap between the dots of a border.
+class DropZone final : public ElidedButton {
+public:
+  explicit DropZone(QWidget* parent);
+  /// A preset is being dragged over the row.
+  void setUnder(bool on);
+  [[nodiscard]] bool isUnder() const noexcept { return under_; }
+
+protected:
+  void paintEvent(QPaintEvent* event) override;
+
+private:
+  bool under_ = false;
 };
 
 /// The rows scroll; keys that a row does not use go on to the rack instead of scrolling.
@@ -116,6 +152,7 @@ protected:
 class ResetDial final : public QDial {
 public:
   ResetDial(QWidget* parent, double fallback);
+  void setFallback(double fallback); ///< Where Delete and a double-click go.
 
 protected:
   bool event(QEvent* event) override;
@@ -149,11 +186,25 @@ void setLook(QPushButton* button, const ButtonLook& look);
 /// Icons are drawn, not files: they take the colour of the button's text.
 enum class Glyph {
   Previous, Next, Shuffle, Dice, Back, Blackout, Pause, TakeAll, Metronome,
-  Heart, Star, Folder, CloseAll, OpenAll, Search, ArrowDown, ArrowRight,
+  Heart, Star, Folder, CloseAll, OpenAll, Search, ArrowDown, ArrowRight, Funnel, Info,
 };
 /// Fills the height of `rect`. `filled`: Heart and Star only.
 void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor& colour, bool filled = false);
 void setGlyph(QPushButton* button, Glyph glyph, int size = 16);
+
+/// A small picture beside a line of text.
+class GlyphLabel final : public QWidget {
+public:
+  GlyphLabel(QWidget* parent, Glyph glyph);
+  void setWarning(bool on); ///< Amber.
+
+protected:
+  void paintEvent(QPaintEvent* event) override;
+
+private:
+  Glyph glyph_;
+  bool warning_ = false;
+};
 /// Name, tooltip, height and focus for a control that is not a button.
 void nameControl(QWidget* control, const QString& objectName, const QString& accessible);
 

@@ -44,21 +44,6 @@ QHBoxLayout* groove(QHBoxLayout* in, QWidget* parent) {
   return layout;
 }
 
-/// A small picture beside a line of text.
-class GlyphLabel final : public QWidget {
-public:
-  GlyphLabel(QWidget* parent, Glyph glyph) : QWidget(parent), glyph_(glyph) { setFixedSize(14, 14); }
-
-protected:
-  void paintEvent(QPaintEvent*) override {
-    QPainter painter(this);
-    drawGlyph(&painter, glyph_, rect(), palette().color(QPalette::WindowText));
-  }
-
-private:
-  Glyph glyph_;
-};
-
 } // namespace
 
 /// The search box, with how many presets it found inside.

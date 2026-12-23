@@ -134,6 +134,20 @@ std::vector<Command> rackCommands(RackAction action, const Target& target, const
     case RackAction::Favourite:
       add(Verb::Favourite, target, value.number != 0.0 ? Toggle::On : Toggle::Off);
       break;
+    case RackAction::FilterText:
+      set("filter_text", value.text);
+      break;
+    case RackAction::FilterShow:
+      set("filter_show", value.text);
+      break;
+    case RackAction::FilterTag:
+      set("tag_filter", value.text);
+      break;
+    case RackAction::FilterClear:
+      set("filter_text", {});
+      set("filter_show", "all");
+      set("tag_filter", {});
+      break;
   }
   return out;
 }
@@ -165,7 +179,7 @@ std::string presetTitle(std::string_view idOrPath) {
   const auto slash = idOrPath.find_last_of("/\\");
   std::string_view name = slash == std::string_view::npos ? idOrPath : idOrPath.substr(slash + 1);
   for (const std::string_view extension :
-       {".milk", ".milk2", ".milkdawp"}) { // names may contain dots of their own
+       {".milk", ".milk2", ".milkdawp", ".milkdobs"}) { // names may contain dots of their own
     if (name.size() > extension.size() &&
         name.substr(name.size() - extension.size()) == extension) {
       name.remove_suffix(extension.size());
@@ -246,6 +260,7 @@ RackRow rowOf(const RackStrip& strip, bool removed) {
   row.rating = s.liveRating;
   row.favourite = s.liveFavourite;
   row.cuePreset = s.cuePreset;
+  row.cueByHand = s.cueByHand;
   row.armedBoundaryNs = s.armedBoundaryNs;
   row.mode = info.hold ? ModeLabel::Hold : static_cast<ModeLabel>(static_cast<int>(s.mode) + 1);
   row.failed = strip.failed;
@@ -253,6 +268,17 @@ RackRow rowOf(const RackStrip& strip, bool removed) {
   row.audioLevel = s.audioLevel;
   row.fade = s.fade;
   row.macros = s.macros;
+  row.macroDefaults = s.macroDefaults;
+  for (std::size_t i = 0; i < row.macroNames.size(); ++i) {
+    row.macroNames[i] = s.macroNames[i];
+  }
+  row.filterText = s.filterText;
+  row.filterTag = s.filterTag;
+  row.filterShow = static_cast<LibraryTab>(s.filterShow);
+  row.filterOn = s.filterOn;
+  row.filterPending = s.filterPending;
+  row.presets = s.presets;
+  row.matches = s.matches;
   if (removed) {
     row.cueLabel = CueLabel::Removed;
   } else if (strip.failed) {

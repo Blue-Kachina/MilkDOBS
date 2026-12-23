@@ -9,6 +9,8 @@
 #include <cmath>
 #include <set>
 
+#include "milkdobs/core/PresetFile.h"
+
 namespace milkdobs::core {
 
 namespace {
@@ -52,11 +54,13 @@ std::vector<std::string_view> split(std::string_view text, char separator) {
 std::string PresetMetadata::keyFor(std::string_view pathOrName) {
   const auto slash = pathOrName.find_last_of("/\\");
   auto key = lowerAscii(slash == std::string_view::npos ? pathOrName : pathOrName.substr(slash + 1));
-  // A .milkdawp shares its .milk original's ratings and tags (8.10): it plays
-  // the same preset, and the two sit side by side (exploration doc §5.1).
-  constexpr std::string_view milkdawp = ".milkdawp";
-  if (key.size() > milkdawp.size() && key.compare(key.size() - milkdawp.size(), milkdawp.size(), milkdawp) == 0) {
-    key.resize(key.size() - 4); // ".milkdawp" -> ".milk"
+  // A .milkdawp or .milkdobs shares its .milk original's ratings and tags (8.10): it plays
+  // the same preset, and they may sit side by side (exploration doc §5.1).
+  const auto kind = presetFileKind(key);
+  const auto stem = withoutPresetExtension(key).size();
+  if (stem > 0 && (kind == PresetFileKind::Milkdawp || kind == PresetFileKind::Milkdobs)) {
+    key.resize(stem);
+    key += ".milk";
   }
   return key;
 }

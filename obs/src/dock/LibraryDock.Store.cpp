@@ -16,6 +16,8 @@
 #include <windows.h>
 #endif
 
+#include "milkdobs/core/PresetFile.h"
+
 namespace milkdobs::obs {
 
 namespace {
@@ -43,6 +45,16 @@ std::string idOf(std::string preset) {
   return preset;
 }
 
+/// The root's own path counts for the nearest folders too: a source often points straight at the innermost folder.
+/// Where the module keeps its originals says nothing about them.
+core::LibraryPreset presetIn(std::string id, bool ofModule, std::string folder) {
+  const auto slash = id.find_last_of('/');
+  std::string nearest = core::nearestFolders(
+      ofModule ? "MilkDOBS Originals/" + folder : id.substr(0, slash == std::string::npos ? 0 : slash));
+  const bool original = ofModule || core::inOriginalsFolder(id);
+  return core::LibraryPreset{std::move(id), original, std::move(folder), std::move(nearest)};
+}
+
 void scanRoot(const std::string& root,
               bool original,
               const std::atomic<bool>* stop,
@@ -56,8 +68,14 @@ void scanRoot(const std::string& root,
   if (ec || !fs::is_directory(base, ec)) {
     return;
   }
-  std::set<std::string> milkdawpStems;
-  std::vector<std::pair<std::string, std::string>> milk; // id, folder
+  struct Found {
+    std::string id;
+    std::string folder;
+    std::string stem;
+    core::PresetFileKind kind;
+  };
+  std::map<std::string, core::PresetFileKind> best; // of the files with one name side by side
+  std::vector<Found> found;
   const std::string baseText = toUtf8(base);
   const auto folderOf = [&](const fs::path& file) {
     std::string parent = toUtf8(file.parent_path());
@@ -72,12 +90,7 @@ void scanRoot(const std::string& root,
   };
   const auto add = [&](const std::string& id, std::string folder) {
     if (seen.insert(id).second) {
-      // The root's own path counts too: a source often points straight at the innermost folder. Where the module keeps
-      // its originals says nothing about them.
-      const auto slash = id.find_last_of('/');
-      std::string nearest = core::nearestFolders(
-          original ? "MilkDOBS Originals/" + folder : id.substr(0, slash == std::string::npos ? 0 : slash));
-      out.push_back(core::LibraryPreset{id, original, std::move(folder), std::move(nearest)});
+      out.push_back(presetIn(id, original, std::move(folder)));
     }
   };
   fs::recursive_directory_iterator it(base, fs::directory_options::skip_permission_denied, ec);
@@ -89,18 +102,19 @@ void scanRoot(const std::string& root,
     if (!it->is_regular_file(notRegular)) {
       continue;
     }
-    const std::string extension = lowerAscii(toUtf8(it->path().extension()));
-    if (extension == ".milkdawp") {
-      milkdawpStems.insert(lowerAscii(toUtf8(fs::path(it->path()).replace_extension())));
-      add(toUtf8(it->path()), folderOf(it->path()));
-    } else if (extension == ".milk") {
-      milk.emplace_back(toUtf8(it->path()), folderOf(it->path()));
+    std::string id = toUtf8(it->path());
+    const auto kind = core::presetFileKind(id);
+    if (kind == core::PresetFileKind::None || it->path().extension().empty()) {
+      continue; // no preset, or a file that is called ".milk"
     }
+    std::string stem = lowerAscii(std::string(core::withoutPresetExtension(id)));
+    auto& known = best[stem];
+    known = (std::max)(known, kind); // windows.h has a max of its own
+    found.push_back({std::move(id), folderOf(it->path()), std::move(stem), kind});
   }
-  for (auto& [id, folder] : milk) {
-    const std::string stem = lowerAscii(id.substr(0, id.size() - 5)); // ".milk"
-    if (!milkdawpStems.contains(stem)) {
-      add(id, std::move(folder));
+  for (auto& file : found) {
+    if (best.at(file.stem) == file.kind) {
+      add(file.id, std::move(file.folder));
     }
   }
 }
@@ -142,6 +156,7 @@ void LibraryStore::open(const std::string& metadataFile, LogFn log, const std::s
   viewDirty_ = false;
   keepViewFile_ = false;
   recent_.clear();
+  watches_.clear();
   prepareMs_.clear();
   stopScan_.store(false);
   scans_.store(0);
@@ -201,7 +216,8 @@ void LibraryStore::run() {
     if (jobs_.empty()) {
       lock.unlock();
       try {
-        save(); // once per batch of edits
+        answerOutdated(); // once per batch of edits, like the files
+        save();
       } catch (const std::exception& e) {
         if (log_) {
           log_(std::string("library: ") + e.what());
@@ -250,6 +266,7 @@ void LibraryStore::loadView() {
     if (!parsed && log_) {
       log_("library: cannot use the view file; it is left as it is");
     }
+    const std::lock_guard lock(mutex_);
     view_ = std::move(parsed).value_or(core::LibraryView{});
   } else {
     keepViewFile_ = static_cast<bool>(ec);
@@ -304,10 +321,116 @@ bool LibraryStore::replaceFile(const fs::path& file, const std::string& text, co
 void LibraryStore::setView(core::LibraryView view) {
   post([this, view = std::move(view)]() mutable {
     if (view != view_) {
-      view_ = std::move(view);
+      if (view.foldersOff != view_.foldersOff) {
+        outdate();
+      }
       viewDirty_ = true;
+      const std::lock_guard lock(mutex_);
+      view_ = std::move(view);
     }
   });
+}
+
+struct ChoiceWatch::List {
+  std::string root;
+  std::vector<std::string> ids;
+  core::LibraryModel model;
+  std::shared_ptr<const std::vector<std::string>> tags;
+  bool stale = true; ///< The model has not been told of the newest ratings, tags or folders used as tags.
+};
+
+std::shared_ptr<const StripChoice> ChoiceWatch::take() {
+  const std::lock_guard lock(mutex_);
+  return std::exchange(ready_, nullptr);
+}
+
+void LibraryStore::setChoices(std::shared_ptr<ChoiceWatch> watch, std::string root, std::vector<std::string> presets) {
+  post([this, watch = std::move(watch), root = idOf(std::move(root)), presets = std::move(presets)]() mutable {
+    for (auto& preset : presets) {
+      preset = idOf(std::move(preset));
+    }
+    while (root.ends_with('/')) {
+      root.pop_back();
+    }
+    watch->list_ = nullptr;
+    std::erase_if(watches_, [&](const auto& w) { return w.expired() || w.lock() == watch; });
+    for (const auto& other : watches_) { // several sources often show one folder
+      const auto known = other.lock();
+      if (known && known->list_ && known->list_->root == root && known->list_->ids == presets) {
+        watch->list_ = known->list_;
+        break;
+      }
+    }
+    watches_.push_back(watch);
+    if (watch->list_) {
+      return;
+    }
+    auto list = std::make_shared<ChoiceWatch::List>();
+    std::vector<core::LibraryPreset> entries;
+    entries.reserve(presets.size());
+    for (const auto& id : presets) {
+      const auto slash = id.find_last_of('/');
+      std::string folder = id.substr(0, slash == std::string::npos ? 0 : slash);
+      if (folder.starts_with(root)) { // a search must not match the drive or the user's folders
+        folder.erase(0, (std::min)(folder.size(), root.size() + 1));
+      }
+      entries.push_back(presetIn(id, false, std::move(folder)));
+    }
+    list->root = std::move(root);
+    list->ids = std::move(presets);
+    list->model.setPresets(std::move(entries));
+    watch->list_ = std::move(list);
+  });
+}
+
+void LibraryStore::choose(std::shared_ptr<ChoiceWatch> watch, std::uint64_t ask, core::PresetFilter filter) {
+  post([this, watch = std::move(watch), ask, filter = std::move(filter)]() mutable {
+    watch->ask_ = ask;
+    watch->filter_ = std::move(filter);
+    answer(*watch); // now: a scan may be next in the queue
+  });
+}
+
+void LibraryStore::answer(ChoiceWatch& watch) {
+  watch.stale_ = false;
+  if (!watch.list_) {
+    return;
+  }
+  auto& list = *watch.list_;
+  if (std::exchange(list.stale, false)) {
+    list.model.setFoldersOff(view_.foldersOff);
+    list.model.setMetadata(metadata_); // only this thread writes it
+    list.tags = std::make_shared<const std::vector<std::string>>(list.model.allTags());
+  }
+  if (watch.filter_.show == core::LibraryTab::Recent) {
+    for (auto it = recent_.rbegin(); it != recent_.rend(); ++it) {
+      list.model.notePlayed(*it);
+    }
+  }
+  auto out = std::make_shared<StripChoice>();
+  out->ask = watch.ask_;
+  out->choice = list.model.choose(watch.filter_);
+  out->tags = list.tags;
+  const std::lock_guard lock(watch.mutex_);
+  watch.ready_ = std::move(out);
+}
+
+void LibraryStore::outdate(std::optional<core::LibraryTab> of) {
+  for (const auto& weak : watches_) {
+    const auto watch = weak.lock();
+    if (watch && watch->list_ && (!of || watch->filter_.show == *of)) {
+      watch->stale_ = true;
+      watch->list_->stale = watch->list_->stale || !of;
+    }
+  }
+}
+
+void LibraryStore::answerOutdated() {
+  for (const auto& weak : watches_) {
+    if (const auto watch = weak.lock(); watch && watch->stale_) {
+      answer(*watch);
+    }
+  }
 }
 
 void LibraryStore::publishLocked(LibraryUpdate update) {
@@ -371,6 +494,7 @@ void LibraryStore::editMetadata(const std::string& preset,
   if (info == before) {
     return;
   }
+  outdate();
   const std::lock_guard lock(mutex_);
   metadata_.set(preset, std::move(info));
   dirty_ = true;
@@ -437,6 +561,7 @@ void LibraryStore::notePlayed(std::string preset) {
     if (recent_.size() > core::LibraryModel::kRecentLimit) {
       recent_.resize(core::LibraryModel::kRecentLimit);
     }
+    outdate(core::LibraryTab::Recent);
     const std::lock_guard lock(mutex_);
     publishLocked(LibraryUpdate{LibraryUpdate::Kind::Played, id, 0.0F, {}});
   });
@@ -466,6 +591,22 @@ void LibraryStore::describe(const std::string& preset, core::PresetEntry& entry)
   entry.tags = std::move(info.tags);
   const auto it = prepareMs_.find(id);
   entry.lastPrepareMs = it == prepareMs_.end() ? 0.0 : static_cast<double>(it->second);
+}
+
+PresetFacts LibraryStore::factsOf(const std::string& preset) const {
+  PresetFacts facts;
+  facts.id = preset;
+  if (preset.empty()) {
+    return facts;
+  }
+  const std::string id = idOf(preset);
+  const std::string nearest = core::nearestFolders(core::folderPathOf(id));
+  const std::lock_guard lock(mutex_);
+  facts.info = metadata_.get(id);
+  facts.folderTags = core::folderTagsIn(nearest, view_.foldersOff);
+  const auto it = prepareMs_.find(id);
+  facts.lastPrepareMs = it == prepareMs_.end() ? 0.0 : static_cast<double>(it->second);
+  return facts;
 }
 
 LibraryChanges LibraryStore::take() {

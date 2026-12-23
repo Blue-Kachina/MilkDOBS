@@ -319,6 +319,16 @@ struct StripSnapshot {
   float audioLevel = 0.0f;
   float fade = 1.0f;
   std::array<float, 8> macros{};
+  std::array<float, 8> macroDefaults{}; ///< Where the LIVE preset is as its author made it.
+  char macroNames[8][24] = {};          ///< What each Macro does in the LIVE preset; empty: nothing.
+  // The strip's filter (docs/06 "Filters"): what Next, Random and auto pick from.
+  char filterText[128] = {};
+  char filterTag[64] = {};
+  std::uint8_t filterShow = 0;  ///< A LibraryTab.
+  bool filterOn = false;        ///< It leaves something out, or may.
+  bool filterPending = false;   ///< Its presets are still being looked up.
+  std::uint32_t presets = 0;    ///< In the strip's folder.
+  std::uint32_t matches = 0;    ///< Of them, those the filter lets through.
   std::uint64_t repeats = 0;
   float lastLoadMs = 0.0f;
 };

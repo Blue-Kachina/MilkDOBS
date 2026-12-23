@@ -1435,3 +1435,67 @@ TEST_CASE("a take publishes TakeFired, PresetChanged, CueState in that order who
   }
   CHECK(order == want);
 }
+
+TEST_CASE("a new filter replaces auto's own choice and leaves the operator's cue", "[core][director][filter]") {
+  DirectorConfig cfg;
+  cfg.mode = AutoMode::Timed;
+  cfg.intervalSeconds = 10.0;
+  cfg.jitterPct = 0;
+  const auto none = [](const std::string&) { return false; };
+
+  SECTION("auto's cue goes, armed or not, and the next one is taken on time") {
+    Rig r(cfg);
+    r.runUntil(9'800 * kMs);
+    REQUIRE(r.d.armed());
+    REQUIRE(r.d.cuePreset() == "p1");
+    r.library = {"calm"};
+    r.d.filterChanged([](const std::string& p) { return p == "calm"; });
+    CHECK_FALSE(r.d.armed());
+    CHECK(r.d.cueState() == CueStateKind::Empty);
+    r.runUntil(12 * kSec);
+    REQUIRE(r.takes.size() == 1);
+    CHECK(r.takes[0].action.preset == "calm");
+  }
+  SECTION("one that still matches stays as it is") {
+    Rig r(cfg);
+    r.runUntil(9'800 * kMs);
+    r.d.filterChanged([](const std::string&) { return true; });
+    CHECK(r.d.armed());
+    CHECK(r.d.cuePreset() == "p1");
+  }
+  SECTION("a cue by hand stays") {
+    Rig r(cfg);
+    r.runUntil(100 * kMs);
+    r.cue("mine");
+    r.runUntil(1 * kSec);
+    r.d.filterChanged(none);
+    CHECK(r.d.cuePreset() == "mine");
+  }
+  SECTION("so does auto's cue once somebody has asked to take it") {
+    cfg.mode = AutoMode::Energy; // keeps one ready
+    Rig r(cfg);
+    r.runUntil(1 * kSec);
+    REQUIRE(r.d.cueState() == CueStateKind::Ready);
+    r.take(Quantize::Bar, r.now + 1 * kSec);
+    r.d.filterChanged(none);
+    CHECK(r.d.armed());
+    r.runUntil(4'500 * kMs); // the next bar is at 4 s
+    CHECK(r.takes.size() == 1);
+  }
+}
+
+TEST_CASE("auto says once that nothing matches, and picks as soon as something does", "[core][director][filter]") {
+  DirectorConfig cfg;
+  cfg.mode = AutoMode::Timed;
+  cfg.intervalSeconds = 5.0;
+  cfg.jitterPct = 0;
+  Rig r(cfg);
+  r.library.clear();
+  r.runUntil(60 * kSec);
+  CHECK(r.takes.empty());
+  CHECK(r.statusCount("no_preset") == 1);
+  r.library = {"p"};
+  r.d.filterChanged([](const std::string&) { return true; });
+  r.runUntil(62 * kSec);
+  CHECK(r.takes.size() == 1);
+}

@@ -67,6 +67,8 @@ struct ConvertOptions {
   /// Where the .milkdawp files go: empty puts each beside its .milk; a folder
   /// gets the same layout as the presets' (folders made as needed).
   std::filesystem::path outputRoot;
+  /// What the files written are called: the bundled pack is ".milkdobs", the same format.
+  std::string extension = ".milkdawp";
   /// Replace an existing .milkdawp. Off by default: one may have been edited by hand.
   bool overwrite = false;
   /// Work everything out, write nothing.

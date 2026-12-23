@@ -40,21 +40,23 @@ The controller is a **side rack** (decisions D23 and D41): a header with the tit
 │ MilkDOBS                [All 4|On air 2] [⋯] │  ◄ the header: whose panel,
 │ Transport: 4 of 4 sources                    │    last action, reach
 ├──────────────────────────────────────────────┤
-│ ┌──────┐ 1 Background                [PGM]   │
-│ │ LIVE │ Fractal Sea                         │
-│ └──────┘▮Up next: Grid Pulse, ready          │
+│ ┌──────┐ 1 Background                     ●  │  ◄ red: on Program
+│ │ LIVE │ Fractal Sea                      ⓘ  │  ◄ about this preset
+│ └──────┘▮Next: Grid Pulse · ready            │
 │ [◀] [ ▶ ] [⤨] [Hold] [B/O] [More]            │
 │ ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐ │  ◄ "More" opens
-│ ╎       Drop a preset here to cue it       ╎ │    one row at
+│ ┊       Drop a preset here to cue it       ┊ │    one row at
 │ └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │    a time
-│   Fade ━━━━━━━━━━━━━━━●  100%  [A ▾] [♥]     │
-│   M1◔  M2◑  M3◕  M4○  …  M8○                 │
-│   Music [ASIO] · Hybrid, every 30 s [Settings]│ ◄ rating, audio, auto,
+│   Fade ━━━━━━━━━━━━━━━●  100%  [A ▾]         │
+│   Wave◔  Drift X◑  Drift Y◕  …  Echo○        │  ◄ the preset's own macros
+│   Filters  312 of 9,741 presets      [Clear] │
+│   [particles…]  [Favourites ▾]  [Any tag ▾]  │  ◄ what Next and auto pick
+│   Music [ASIO] · Hybrid, every 30 s [Settings]│ ◄ audio, auto,
 │                                              │    link and follow
 ├──────────────────────────────────────────────┤
-│ ┌──────┐ 2 Overlay                   [PGM]   │
-│ │ LIVE │ Ember Lotus                         │
-│ └──────┘▯Up next: Red Shift, on next bar     │
+│ ┌──────┐ 2 Overlay                     ▽  ●  │  ◄ a filter is on
+│ │ LIVE │ Ember Lotus                      ⓘ  │
+│ └──────┘▯                                    │
 │ [◀] [ ▶ ] [⤨] [Hold] [B/O] [More]            │
 ├──────────────────────────────────────────────┤
 │ …rows scroll; header and bar stay put        │
@@ -88,13 +90,24 @@ While a preset that somebody cued waits for its take, this is in the place of th
 └──────────────────────────────────────────────┘
 ```
 
-The bar beside each thumbnail is the audio meter. The other glyphs stand for icons. Icon-only buttons have a tooltip and an accessible name. With one row open, four sources fit in a dock 400 × 1060 px; rating, audio, auto, link and follow are a second step ("Settings"), which stays open when another row is opened. **The transport bar's buttons are icons only, except PANIC**; the tooltip names each one and says what it does. The header shows the last action for 6 s, then how many sources the transport reaches. A source that is blacked out has the badge "Blackout".
+The bar beside each thumbnail is the audio meter. The other glyphs stand for icons. Icon-only buttons have a tooltip and an accessible name. With one row open, four sources fit in a dock 400 × 1060 px; audio, auto, link and follow are a second step ("Settings"), which stays open when another row is opened. **The transport bar's buttons are icons only, except PANIC**; the tooltip names each one and says what it does. The header shows the last action for 6 s, then how many sources the transport reaches. A source that is blacked out has the badge "Blackout".
 
 **The library** (D43). It opens grouped by folder; "None" is one flat list. How it is grouped and which folder names are off is kept in `library-view.txt` in the module's config folder.
 - **Groups.** Folder: the preset's two nearest folders, one inside the other. Author: the text before the first " - " in the name, whatever its capitals; authors with one preset are together under "Other authors", and the row then shows the title alone. Tag: a preset is under each of its tags. Rating: most stars first. The groups without a name (No author, No tags, Not rated) come last.
 - **Folder tags.** Every preset has the names of its two nearest folders as tags, taken from its path each time: they are never written to a preset or to the ratings file. The folder button lists the names, to switch off those that say nothing ("presets"). The path counts from the drive, so a source that points straight at `Particles/Blobby` still gives both names.
 - More than 12 groups start closed. A closed group shows the Live and Next badges of what is inside. A search opens every group until it is cleared. "By speed" sorts by the last prepare time and shows it.
 - **Under cursor** is the rack row that the mouse was over last; the line under the title names it.
+
+**About a preset** (the ⓘ button on every row, open or closed) is a popover with what is known about the LIVE preset: name, author, folders, folder tags, type, macro names, the last prepare time and the file's path, with Copy. The favourite, the stars and the user's own tags are edited there.
+- **It stays with the preset it was opened for.** Every edit names that preset, so a take while it is open cannot send a rating to another one; it then says that another preset is playing.
+- What is typed in the tag box is kept when the popover closes. Esc first undoes the typing, then closes it. Only the tags that were added or taken away are sent.
+
+**Filters** (in the open row) limit what Next, Random and auto pick: words, a list (All presets, Favourites, Rated, Recent, Originals) and a tag. All three have to match.
+- They work like the library's search. The count says how many presets match. A closed row shows a funnel while a filter is on; it is amber when nothing matches.
+- **A pick by hand is never filtered:** the library, a drop, `cue`, Back and Previous.
+- When nothing matches, Next, Random and auto change nothing. The filter is not dropped behind the user's back.
+- A new filter also replaces a preset that auto had already chosen, if that one does not match. A cue somebody made stays.
+- The library's loader thread does the matching. A Next right after a change waits for the answer, 500 ms at most.
 
 **Every control in the rack, and the command it sends.** A control with no command here must not be built ([07](07-control-api.md)).
 
@@ -114,7 +127,8 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 | A / B / none | `group` |
 | Fade, M1–M8 | `set fade`, `set macro_1` … `set macro_8` |
 | Ignore master (under More, Settings; see "The master section") | `ignore_master` |
-| Heart (under More, on the Fade line) | `favourite` on or off, for the LIVE preset |
+| About a preset: heart, stars, tag box | `favourite`, `rate`, `tag`, each with the preset |
+| Filters: words, list, tag; Clear | `set filter_text`, `set filter_show`, `set tag_filter`; Clear sets all three |
 | Library: a row's heart, or the Favourite button for the chosen row | `favourite` on or off, with the preset; no strip needed |
 | Library: stars for the chosen row (the number it already has clears them) | `rate` with the preset |
 | Library: tag box for the chosen row (Enter or leaving it stores, Esc undoes) | `tag` with the preset: one that removes and one that adds, as needed |
@@ -127,18 +141,18 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 | Element | Behaviour | Source of truth |
 |---|---|---|
 | Number, name, group badge `[A]`/`[B]`, link chain | Number = the strip's position (stable, set by the user). Name = the OBS source name, renamed live. | ControlBus registry plus the OBS rename signal |
-| Tally | Red **PGM** if `obs_source_active`. Green **PVW** if `obs_source_showing` but not active (Studio mode preview, projector). Grey **off** otherwise. Shown with colour **and** text. | OBS |
+| Tally | A red dot if `obs_source_active` (on Program). A green one if `obs_source_showing` but not active (Studio mode preview, projector). Nothing otherwise. The words are in the tooltip and the screen-reader text; the test hook still reads PGM, PVW and Off. | OBS |
 | LIVE thumbnail | The source's real output, drawn by an `obs_display` in a Qt widget with `obs_source_video_render`. GPU only, no readback. Thumbnail rate is capped (default 15 fps; the user can set 5–30). | OBS |
-| Preset name and rating | Click the stars to rate, and the heart to make the LIVE preset a favourite (♥ after the name). Hover for the path, tags and last prepare time. | Source snapshot, metadata store |
+| Preset name and rating | The stars and the heart after the name are marks, not buttons; ⓘ beside it opens "About a preset". Hover for the path, tags and last prepare time. | Source snapshot, metadata store |
 | CUE state and thumbnail | The state is always shown as text in the row. The thumbnail shows only in the open row and only while a cue made by somebody waits (D42), so at most one cue preview renders at a time. It is black until the cue is ready. States: EMPTY, PREPARING (spinner and elapsed time), READY (✓), FAILED (✗ with the reason on hover). It is drawn from a hidden private source type `milkdobs_cue_preview` (`OBS_SOURCE_CAP_DISABLED`, so it is never listed in Add Source) that shows that deck's preview frames. The *Cue preview* button beside it turns it off for that strip, to save GPU; the choice is saved with the scene collection (`cue_preview_off` in `milkdobs_dock_v1`). | Deck state through the snapshot |
-| Cue label | "ARMED · bar" (waiting for a boundary), "ARMED · waiting for ready", "Up next (auto)" (the Director's pick, which you can override), or "slow preset" after slips. | Snapshot |
+| Cue label | One muted line, only for a cue that somebody made: "Next: *name* · ready", "· 1.2 s" or "· on the next bar". An automatic change shows nothing, and an empty line takes no words ("Nothing up next" is gone). Failures and slow presets are still reported. | Snapshot |
 | Audio line | Audio input name, a peak meter, and a beat LED that flashes on detected onsets. Click to change the input through a menu. | AudioTap level, Director |
 | Mode | Auto: Timed / Beat / Hybrid / Energy with the interval; Manual; **HOLD** (an override that pauses auto). | Settings |
 | Transport buttons | ◀ Prev, ▶ Next, 🎲 Random: each cues and arms at the strip's quantize setting. ⟲ Back swaps instantly to the parked previous preset. Prev and Next are always visible; Random and Back are under "More". | ControlBus |
 | Shuffle | A toggle for how Next and auto pick a preset. Lit when `selection` is `shuffle` or `weighted`. On sets `shuffle`; off sets `sequential`. `weighted` is chosen in the properties dialog. | Settings (`selection`) |
 | TAKE / CUT | TAKE arms the cue for the next quantize boundary; pressing again while armed fires it now, so the button then reads "Take now" in amber. CUT fires immediately once READY, with no blend. Both are under More and only there while a cue made by somebody waits (D42); before that the place is a drop zone, which also opens the library when clicked. Cancel forgets the cue. | ControlBus |
 | HOLD, B/O | HOLD freezes auto-advance and keeps LIVE. B/O fades this strip to black or transparent over the blend time; it is a toggle that stays lit. | ControlBus |
-| Macros M1–M8 | Knobs. Double-click resets to the preset's default. Labels come from the `.milkdawp` macro names. | Settings and preset metadata |
+| Macros M1–M8 | Knobs. Double-click resets to the preset's default. **They belong to the preset** (D49): each one brings its own names and starting values, and a knob it does not use is off. A `.milk` gets its macros while it loads. | Snapshot (names, values, defaults) |
 | Fade | The vertical or horizontal fader for this strip. It makes the strip transparent by default (lower layers show through) or fades it to black, set per source (`fade_mode`, D44). | Settings |
 
 ## The master section
@@ -212,7 +226,7 @@ The thumbnail frame rate drops automatically when more than 4 thumbnails are vis
 - **Deleting a source.** The strip goes away. Its position number is freed after a short "removed" ghost (3 s, with an undo hint pointing to OBS's own undo).
 - **Changing the scene collection.** All strips are rebuilt from the new collection. Dock preferences such as positions, links and A/B are stored **per scene collection** in the module config, keyed by source UUID.
 - **A source that fails.** The strip turns amber with the status text. TAKE is disabled and the other strips are unaffected.
-- **Studio mode off.** No PVW tally. Strips show only PGM or off.
+- **Studio mode off.** No green dot. Strips show only red or nothing.
 - **Headless OBS or no frontend API.** The docks aren't created. Everything else works through hotkeys and websocket.
 
 ## Implementation notes
@@ -230,5 +244,5 @@ The thumbnail frame rate drops automatically when more than 4 thumbnails are vis
   - Minimum hit target 28 px **as drawn**: a theme's margins do not count, and nothing shrinks when the rows overflow. Row transport, Take, Cut, Hold, Blackout and PANIC are 36 px; the transport bar's buttons are 40 px high and 38 px wide, so that all of them and PANIC fit in one line at 380 px.
   - Respects OBS's theme palette: use the theme's palette roles, never hard-coded colours, except these:
     - tally red and green, and the orange of a source that failed;
-    - state colours (D40): amber `#f2b544` for Hold and an armed take, white `#f2f3f6` for Blackout, both with dark text `#15161b`; dark red `#7d1f27` for PANIC; green `#8fd6a6` (`#2e7d32` on a light theme) for "Up next: ..., ready"; green `#5fc98a` for the audio meter; amber also for the beat lamps.
+    - state colours (D40): amber `#f2b544` for Hold and an armed take, white `#f2f3f6` for Blackout, both with dark text `#15161b`; dark red `#7d1f27` for PANIC; green `#5fc98a` for the audio meter; amber also for the beat lamps and for a filter that nothing matches.
   - Rows, the open row and grouped choices are surfaces mixed from the theme's own palette. Icons are drawn in its text colour.

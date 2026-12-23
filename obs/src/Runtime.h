@@ -39,6 +39,10 @@ public:
   [[nodiscard]] virtual core::StripSnapshot snapshot() const = 0;
   /// The status in words, "" when there is nothing to add. Not for the render path.
   [[nodiscard]] virtual std::string statusText() const = 0;
+  /// The absolute path of the LIVE preset, "" before there is one.
+  [[nodiscard]] virtual std::string livePath() const = 0;
+  /// Every tag of the presets in the source's folder, sorted, for the filter's list; null until they are known.
+  [[nodiscard]] virtual std::shared_ptr<const std::vector<std::string>> presetTags() const = 0;
   /// One line of counters for the log (test hook "stats").
   [[nodiscard]] virtual std::string statsLine() const = 0;
 };

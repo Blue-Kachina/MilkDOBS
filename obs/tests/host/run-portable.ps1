@@ -122,7 +122,9 @@ $collection = [ordered]@{
   )
   groups = @(); transitions = @(); current_transition = 'Cut'; transition_duration = 300
 }
-foreach ($k in $Settings.Keys) { $collection.sources[2].settings[$k] = $Settings[$k] }
+foreach ($k in $Settings.Keys) { # $null leaves the key out, as in a source that has just been added
+  if ($null -eq $Settings[$k]) { $collection.sources[2].settings.Remove($k) } else { $collection.sources[2].settings[$k] = $Settings[$k] }
+}
 if ($SyncOffsetMs -ne 0) { $collection.sources[1].sync = [long]$SyncOffsetMs * 1000000 } # OBS saves it in ns
 if ($SecondWav -and $Sources -lt 2) { $Sources = 2 }
 $template = $collection | ConvertTo-Json -Depth 8

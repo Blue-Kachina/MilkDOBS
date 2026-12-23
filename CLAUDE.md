@@ -31,7 +31,7 @@ Start at the earliest dependency that has not been verified. The user may ask fo
 - **One command set.** Every user action (dock, hotkey, websocket, OSC) is a ControlBus command ([07](docs/07-control-api.md)). Add a new action to the bus first, then to the front ends.
 - **Persisted interfaces are contracts.** These are versioned, and old values must keep decoding:
   - the module name, source ID and version, dock IDs, hotkey names and websocket vendor name;
-  - the settings keys and the `.milkdawp` format.
+  - the settings keys and the preset format (`.milkdobs`, the same as `.milkdawp`).
 - **The patched projectM is loaded at run time** (dlopen/LoadLibrary) and never linked at build time. This is the lesson of MilkDAWp2's DLL collision ([09](docs/09-render-build.md)).
 - **Each implementation step comes with regression tests.** For races, include a small reproducer and a contention test. Never turn off validation, skip a test or edit a fixture to make a failure pass.
 

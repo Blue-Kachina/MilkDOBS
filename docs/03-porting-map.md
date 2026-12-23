@@ -19,7 +19,7 @@ milkdawp_core already has no JUCE and no GL (it links nothing).
 |---|---|---|
 | `AudioRing`, `Fft`, `OnsetDetector`, `TempoTracker`, `BeatClock`, `Analyzer`, `SectionDetector`, `Resample` | **Take as-is** | Analysis stack. `AudioRing` gains a parallel timestamp index ([08](08-audio-timing.md)). |
 | `TransitionScheduler`, `PresetClock`, `Playlist`, `Scoring` | **Take as-is** | The 5 transition modes, jitter, selection (Sequential/Shuffle/Weighted), tag filters. |
-| `PresetLibrary`, `PresetMetadata`, `MilkdawpPreset`, `MilkConvert`, `PresetInputs`, `Sha256`, `Wav` | **Take as-is** | `.milkdawp` v1 format, ratings and tags, preset media inputs, WAV fixtures. |
+| `PresetLibrary`, `PresetMetadata`, `MilkdawpPreset`, `MilkConvert`, `PresetInputs`, `Sha256`, `Wav` | **Take as-is** | `.milkdawp` v1 format (`.milkdobs` is the same format, D48), ratings and tags, preset media inputs, WAV fixtures. |
 | `ParameterModel`, `VisualControls`, `MacroLock` | **Adapt** | Becomes the source's settings schema and ControlBus parameter set ([05](05-obs-source.md), [07](07-control-api.md)). Drop the DAW-only parameters (host transport, layer gate). |
 | `StateSchema` | **Adapt** | Becomes `SettingsSchema`: OBS `obs_data` keys plus version migration. The binary DAW state is not needed. |
 | `AdaptiveQuality` | **Take** | Used per deck. It lowers resolution, never frame rate. |
@@ -52,12 +52,12 @@ milkdawp_core already has no JUCE and no GL (it links nothing).
 | Item | Action |
 |---|---|
 | `vcpkg-overlays/projectm/` (pin `1e7ef7803b69024d1e0656705670adda2ffac817`, `0001-set-preset-variable.patch`) | **Copy** into the new repo's `vcpkg-overlays/`. Same port name. The DLL is loaded at run time. |
-| `cmake/BundledContent.cmake` (Cream of the Crop → "Cream of the CrAWp", converted to `.milkdawp`, SHA-256 checked) | **Copy and adapt** so the pack is staged into the module's `data/` folder. Keep the licence and README from the original pack. |
-| `tools/mdw-convert` | **Copy** as a dev tool, unchanged. |
+| `cmake/BundledContent.cmake` (Cream of the Crop → "Cream of the CrAWp", converted to `.milkdawp`, SHA-256 checked) | **Done differently** (D50): `tools/package/New-PresetPack.ps1` makes "Cream of the CrOBS" from the same pins, for the installer. The textures go into the module's `data/` folder. The licence and README of the original pack ship with it. |
+| `tools/mdw-convert` | **Replaced** by `tools/mdo-convert`, which only converts. The list of presets projectM cannot load is copied (`packaging/presets/exclusions.txt`). |
 | `tools/mdw-view` | **Use as a pattern** for `tools/mdo-bench`: WAV in, decks, frame-time log out. |
 | `engine/tests/HeadlessRenderTests.cpp` | **Port** the projectM-in-a-headless-context tests; they are the deck's contract tests. |
 | `docs/adr/0008, 0009, 0012, 0013, 0014, 0015` | **Read** for background. Cite them in new ADRs where a decision carries over. |
-| "MilkDAWp Originals" presets (camera and music-variable demos) | **Copy** for testing the texture and music variables; rename the folder "MilkDOBS Originals". |
+| "MilkDAWp Originals" presets (camera and music-variable demos) | **Copied** to `presets/MilkDOBS Originals`, relicensed to GPL-3.0-or-later by their author; they ship in the pack. |
 | Catch2 v3 (pinned via FetchContent), warnings config, clang-format and clang-tidy configs | **Copy.** Same test framework (one framework only). |
 
 ## What not to bring

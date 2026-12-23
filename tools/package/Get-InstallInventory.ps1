@@ -21,8 +21,11 @@ param(
   [Parameter(Mandatory, ParameterSetName = 'compare')][string[]]$Compare,
   [Parameter(ParameterSetName = 'compare')][ValidateSet('install', 'uninstall')][string]$Phase = 'install',
   [Parameter(ParameterSetName = 'compare')][switch]$HostRan, # OBS ran between the two snapshots
+  [Parameter(ParameterSetName = 'compare')][string]$PresetsDir, # where the installer was told to put the presets
+  [Parameter(ParameterSetName = 'compare')][string]$Kept, # a file of the user's own among them, which an uninstall leaves
   [Parameter(ParameterSetName = 'snapshot')][string[]]$Roots = @($env:ProgramData, $env:ProgramFiles,
     ${env:ProgramFiles(x86)}, $env:APPDATA, (Join-Path $env:SystemRoot 'System32\drivers'),
+    'C:\MilkDOBS T70', # Test-Install.ps1's other folder for the presets
     [Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('Desktop'))
 )
 $ErrorActionPreference = 'Stop'
@@ -34,7 +37,8 @@ if ($PSCmdlet.ParameterSetName -eq 'compare') {
   if ($names.Count -ne 2) { throw '-Compare takes two snapshot files: before,after' }
   $before = Get-Content -LiteralPath $names[0] -Raw | ConvertFrom-Json -AsHashtable
   $after = Get-Content -LiteralPath $names[1] -Raw | ConvertFrom-Json -AsHashtable
-  $result = Compare-Inventory -Before $before -After $after -Phase $Phase -HostRan:$HostRan
+  $result = Compare-Inventory -Before $before -After $after -Phase $Phase -HostRan:$HostRan `
+    -PresetsDir $PresetsDir -Kept @($Kept | Where-Object { $_ })
   foreach ($kind in 'Expected', 'Review', 'Failures') {
     Write-Output "== $kind ($($result.$kind.Count))"
     $result.$kind | ForEach-Object { Write-Output "  $_" }

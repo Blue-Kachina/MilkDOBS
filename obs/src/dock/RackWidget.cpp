@@ -21,6 +21,7 @@
 #include <cmath>
 #include <set>
 
+#include "dock/PresetInfoPopover.h"
 #include "dock/RackRowWidget.h"
 
 namespace milkdobs::obs {
@@ -329,6 +330,7 @@ void RackWidget::buildBar(QVBoxLayout* into) {
   setLook(tempo_, {.height = kMinTarget + 2, .width = 92});
   setGlyph(tempo_, Glyph::Metronome);
   buildTempo();
+  info_ = new PresetInfoPopover(*this);
   connect(tempo_, &QPushButton::clicked, this, [this] { openTempo(); });
   display->addWidget(tempo_);
 
@@ -529,6 +531,7 @@ void RackWidget::refresh() {
   list_.update(strips_, nowNs);
   refreshRows(nowNs);
   refreshMaster(nowNs);
+  info_->refresh();
   ++ticks_;
 }
 
@@ -577,7 +580,7 @@ void RackWidget::refreshRows(std::int64_t nowNs) {
       }
     }
     RackRowWidget* widget = rows_.at(row.id);
-    widget->present(row, snapshot, view.compact, nowNs);
+    widget->present(row, snapshot, nowNs);
     widget->updatePictures(row.thumbnail && isVisible(), row.cuePreview && isVisible(), view.thumbnailFps, scroll_->viewport());
   }
   empty_->setVisible(view.rows.empty());
@@ -727,6 +730,7 @@ void RackWidget::applyViewPrefs() {
 }
 
 void RackWidget::dropRows() {
+  info_->dismiss();
   for (const auto& [id, row] : rows_) {
     delete row; // releases its pictures, and with them their sources, while the host is still whole
   }
@@ -798,6 +802,23 @@ void RackWidget::report(const core::Result& result, const QString& label) {
 void RackWidget::say(const QString& message) {
   messageNs_ = host_.nowNs();
   message_->setLine(message);
+}
+
+void RackWidget::openInfo(const core::StripId& id, const QWidget& beside) {
+  const std::string preset = host_.livePresetOf(id);
+  const auto strip = std::find_if(strips_.begin(), strips_.end(), [&](const auto& s) { return s.info.id == id; });
+  if (preset.empty() || strip == strips_.end()) {
+    return;
+  }
+  std::array<std::string, 8> macros;
+  for (std::size_t i = 0; i < macros.size(); ++i) {
+    macros[i] = strip->snapshot.macroNames[i];
+  }
+  info_->openFor(id, host_.presetFacts(preset), macros, beside, pressedByHook_ || testAttribute(Qt::WA_DontShowOnScreen));
+}
+
+void RackWidget::edit(const core::Command& command, const QString& label) {
+  report(host_.submit(command), label);
 }
 
 void RackWidget::rowAct(const core::StripId& id,
@@ -932,7 +953,8 @@ void RackWidget::hideEvent(QHideEvent* event) {
 // ---- Test hook --------------------------------------------------------------------------------------------------
 
 bool RackWidget::usable(const QWidget& control) const {
-  return control.isEnabled() && (tempoBox_->isAncestorOf(&control) || control.isVisibleTo(this));
+  return control.isEnabled() && (tempoBox_->isAncestorOf(&control) ||
+                                 (info_->isAncestorOf(&control) ? info_->isOpen() : control.isVisibleTo(this)));
 }
 
 bool RackWidget::press(const std::string& control) {
@@ -971,7 +993,9 @@ bool RackWidget::press(const std::string& control) {
   for (auto* button : findChildren<QPushButton*>(qs(name))) {
     // What a user could not press, the hook does not press either; a button with a menu would block.
     if (usable(*button) && button->menu() == nullptr) {
+      pressedByHook_ = true;
       button->click();
+      pressedByHook_ = false;
       return true;
     }
   }

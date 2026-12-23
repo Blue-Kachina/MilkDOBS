@@ -15,6 +15,9 @@ TEST_CASE("Preset metadata is keyed by file name, case-insensitively", "[core][P
   // 8.10: a .milkdawp shares the ratings of the .milk it was made from.
   CHECK(PresetMetadata::keyFor("C:\\Presets\\Geiss - Dust.MILKDAWP") == "geiss - dust.milk");
 
+  CHECK(PresetMetadata::keyFor("C:\\Presets\\Geiss - Dust.MilkDOBS") == "geiss - dust.milk");
+  CHECK(PresetMetadata::keyFor(".milkdobs") == ".milkdobs");
+
   PresetMetadata metadata;
   metadata.set("C:/old/place/Geiss - Dust.milk", {4, false, {"calm"}});
   // The same preset after moving the folder, or in another pack.

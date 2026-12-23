@@ -34,7 +34,7 @@ function New-Snapshot($Files = @{}, $Uninstall = @{}, $Services = @{}) {
   @{ files = $Files; uninstall = $Uninstall; services = $Services; drivers = @{}; firewall = @{}; tasks = @{}; run = @{} }
 }
 $entry = 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B7E4F1A2-5C3D-4E8B-9F6A-2D1C0B8A7E54}_is1'
-$dll = 'C:\ProgramData\obs-studio\plugins\milkdobs\bin\64bit\milkdobs.dll'
+$dll = 'C:\ProgramData\obs-studio\plugins\milkdobs\milkdobs.dll'
 $config = 'C:\Users\u\AppData\Roaming\obs-studio\plugin_config\milkdobs\controller.json'
 $clean = New-Snapshot
 $installed = New-Snapshot @{ 'C:\ProgramData\obs-studio\plugins' = 'dir'; $dll = '1 1' } @{ $entry = 'MilkDOBS' }
@@ -63,9 +63,24 @@ $gone = Compare-Inventory (New-Snapshot @{ 'C:\ProgramData\obs-studio\b' = '1 1'
 Assert-That (($gone.Failures -join '|') -eq 'changed files C:\ProgramData\obs-studio\A|removed files C:\ProgramData\obs-studio\b') 'T70: changed and removed files, paths without case'
 
 $app = 'C:\ProgramData\obs-studio\plugins\milkdobs'
-$writes = Get-InstallerWrite -Root $app -Log "2026-12-23 01:00:00.000   Dest filename: $app\bin\64bit\milkdobs.dll",
+$writes = Get-InstallerWrite -Root $app -Log "2026-12-23 01:00:00.000   Dest filename: $app\milkdobs.dll",
   '2026-12-23 01:00:00.000   Dest filename: C:\Windows\System32\x.dll', "2026-12-23 01:00:00.000   Dest filename: $app-2\x", 'other'
 Assert-That ($writes.Written.Count -eq 3 -and $writes.Outside.Count -eq 2) 'T70: the installer log names what was written outside the folder'
+
+# With the presets: their folder is the user's choice, and what the user added to it stays.
+$shows = 'D:\Shows\Mine'
+$withPresets = New-Snapshot @{ $dll = '1 1'; 'D:\Shows' = 'dir'; $shows = 'dir'; "$shows\Cream of the CrOBS\a.milkdobs" = '1 1' } @{ $entry = 'MilkDOBS' }
+Assert-That ((Compare-Inventory $clean $withPresets -PresetsDir $shows).Verdict -eq 'PASS') 'T70: the presets go where the user said'
+$inData = New-Snapshot @{ $dll = '1 1'; 'C:\ProgramData\MilkDOBS\Presets\a.milkdobs' = '1 1' } @{ $entry = 'MilkDOBS' }
+Assert-That ((Compare-Inventory $clean $inData -PresetsDir $shows).Verdict -eq 'FAIL') 'T70: presets in another folder fail'
+Assert-That ((Compare-Inventory $clean $inData).Verdict -eq 'FAIL') 'T70: presets that were not asked for fail'
+$own = 'C:\ProgramData\MilkDOBS\Presets\Mine\own.milk'
+$left = @{ 'C:\ProgramData\MilkDOBS' = 'dir'; 'C:\ProgramData\MilkDOBS\Presets' = 'dir'; 'C:\ProgramData\MilkDOBS\Presets\Mine' = 'dir'; $own = '1 1' }
+Assert-That ((Compare-Inventory $clean (New-Snapshot $left) -Phase uninstall -Kept $own).Verdict -eq 'PASS') "T70: the user's own preset stays"
+$left['C:\ProgramData\MilkDOBS\Presets\Cream of the CrOBS'] = 'dir'
+Assert-That ((Compare-Inventory $clean (New-Snapshot $left) -Phase uninstall -Kept $own).Verdict -eq 'FAIL') 'T70: a folder of ours that stays fails'
+$two = Get-InstallerWrite -Root $app, $shows -Log "  Dest filename: $app\milkdobs.dll", "  Dest filename: $shows\a.milkdobs", '  Dest filename: C:\b'
+Assert-That (($two.Outside -join '|') -eq 'C:\b') 'T70: the installer log is judged against both folders'
 
 # ---- The source archives
 $downloads = Join-Path $Work 'downloads'
@@ -115,13 +130,35 @@ Assert-That (Test-Path -LiteralPath "$out\stage\milkdobs\stale.txt") 'a refused 
 Set-StandInBuild -From ($tree.ToUpperInvariant() -replace '\\', '/') # as CMake writes it
 Assert-That ((Get-Refusal) -eq '') 'the build of this tree is packaged, however its path is written'
 $list = Get-Content (Join-Path $out "MilkDOBS-$numeric-dev-windows-x64.zip.contents.txt") | ForEach-Object { ($_ -split '\s+', 3)[2] }
-foreach ($need in 'milkdobs/bin/64bit/milkdobs.dll', 'milkdobs/bin/64bit/projectM-4.dll',
+foreach ($need in 'milkdobs/milkdobs.dll', 'milkdobs/projectM-4.dll',
   'milkdobs/data/locale/en-US.ini', 'milkdobs/data/effects/milkdobs_compose.effect',
   'milkdobs/data/licenses/THIRD_PARTY_NOTICES.md', 'milkdobs/data/licenses/GPL-3.0-or-later.txt',
   'milkdobs/data/licenses/projectm-copyright.txt', 'milkdobs/data/licenses/projectm-source/0001-set-preset-variable.patch') {
   Assert-That ($list -contains $need) "zip holds $need"
 }
+Assert-That (-not ($list -match '/bin/')) 'nothing is in the layout OBS 33 calls legacy'
 Assert-That (-not ($list -match 'stale')) 'a stale staged file does not ship'
+Assert-That (-not (Test-Path (Join-Path $out '*presets.zip'))) 'without the pack there is no presets zip'
+
+# ---- With the presets, from a stand-in pack
+$content = Join-Path $Work 'content'; $crobs = "$content\Presets\Cream of the CrOBS"
+foreach ($f in 'LICENSE.md', 'README.md', 'MilkDOBS Originals\README.md', 'Dancer\one.milkdobs', 'Dancer\two [x].milkdobs') { New-Item -ItemType File -Force "$crobs\$f" | Out-Null }
+New-Item -ItemType File -Force "$content\Textures\cells.jpg" | Out-Null
+$pack = Get-PresetPack -Presets "$content\Presets"
+Assert-That ($pack.Count -eq 2 -and $pack.LongestPath -eq 'Cream of the CrOBS\MilkDOBS Originals\README.md'.Length) 'the pack is counted and measured'
+function Get-PackRefusal { try { Get-PresetPack -Presets "$content\Presets" | Out-Null; '' } catch { "$_" } }
+New-Item -ItemType File "$crobs\Dancer\raw.milk" | Out-Null
+Assert-That ((Get-PackRefusal) -like '*raw.milk*') 'an unconverted preset does not ship'
+Remove-Item "$crobs\Dancer\raw.milk"; Remove-Item "$crobs\LICENSE.md"
+Assert-That ((Get-PackRefusal) -like '*no LICENSE.md*') "the pack ships with its curator's notice"
+New-Item -ItemType File "$crobs\LICENSE.md" | Out-Null
+& (Join-Path $PSScriptRoot 'New-Package.ps1') -BuildDir $build -ProjectMDir $pm -OutDir $out -ContentDir $content -SkipInstaller -SkipDependencyCheck | Out-Null
+$list = Get-Content (Join-Path $out "MilkDOBS-$numeric-dev-windows-x64.zip.contents.txt") | ForEach-Object { ($_ -split '\s+', 3)[2] }
+Assert-That ($list -contains 'milkdobs/data/textures/cells.jpg') 'the textures are part of the plugin'
+Assert-That (-not ($list -match 'milkdobs$' -match 'CrOBS')) 'the presets are not'
+$unzipped = Join-Path $Work 'presets-zip'
+Expand-Archive -LiteralPath (Join-Path $out "MilkDOBS-$numeric-dev-presets.zip") -DestinationPath $unzipped
+Assert-That ((Get-PresetPack -Presets $unzipped).Count -eq 2) 'they have a zip of their own'
 Remove-Item "$pm\bin\projectM-4.dll"
 Assert-That ((Get-Refusal) -like '*Missing input*projectM-4.dll*') 'a missing projectM DLL stops the package'
 

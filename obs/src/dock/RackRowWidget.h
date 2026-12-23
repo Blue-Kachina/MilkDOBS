@@ -17,7 +17,9 @@
 class QComboBox;
 class QLabel;
 class QProgressBar;
+class QLineEdit;
 class QSpinBox;
+class QTimer;
 class QVBoxLayout;
 
 namespace milkdobs::obs {
@@ -31,10 +33,9 @@ public:
   [[nodiscard]] std::uint32_t position() const noexcept { return position_; }
   [[nodiscard]] const core::StripId& stripId() const noexcept { return id_; }
   [[nodiscard]] QString titleText() const; ///< "<position>  <name>", as the header says it.
-  [[nodiscard]] QString tallyText() const; ///< As the tally label says it.
+  [[nodiscard]] QString tallyText() const; ///< PGM, PVW or Off: what the dot shows.
 
-  /// `compact`: nine rows or more are visible (docs/06 "Scale behaviour").
-  void present(const core::RackRow& row, const core::StripSnapshot& snapshot, bool compact, std::int64_t nowNs);
+  void present(const core::RackRow& row, const core::StripSnapshot& snapshot, std::int64_t nowNs);
   /// Makes, keeps or drops the LIVE picture and the one of the cue: only while this row draws them and they can be seen
   /// in `viewport`, the rows' scroll area.
   void updatePictures(bool live, bool cue, int fps, const QWidget* viewport);
@@ -63,6 +64,9 @@ private:
   static void dropSlot(PictureSlot& slot);
   void buildDrawer();
   void buildCuePanel(QVBoxLayout* into);
+  void buildFilters(QVBoxLayout* into);
+  void showFilters(const core::RackRow& row);
+  void sendFilterText();
   void setDropping(bool on);
   void selectWhenUsed();
   void showCue(const core::RackRow& row, std::int64_t nowNs);
@@ -81,14 +85,15 @@ private:
   QLabel* ignores_ = nullptr;
   QLabel* link_ = nullptr;
   QLabel* follows_ = nullptr;
-  QLabel* tally_ = nullptr;
-  int tallyShown_ = -1;
+  GlyphLabel* funnel_ = nullptr; ///< Next, Random and auto do not pick from the whole folder.
+  TallyDot* tally_ = nullptr;
   QWidget* body_ = nullptr; // thumbnail, meter and the two lines
   PictureSlot live_;
   QProgressBar* level_ = nullptr;
   ElidedLabel* preset_ = nullptr;
   ElidedLabel* cue_ = nullptr;
   ElidedLabel* status_ = nullptr;
+  QPushButton* info_ = nullptr;
   QPushButton* shuffle_ = nullptr;
   QPushButton* ignoreMaster_ = nullptr;
   QPushButton* hold_ = nullptr;
@@ -100,7 +105,7 @@ private:
 
   // ---- Under More ----
   QWidget* drawer_ = nullptr;
-  ElidedButton* dropZone_ = nullptr; // while nothing waits to be taken; then the panel takes its place
+  DropZone* dropZone_ = nullptr; // while nothing waits to be taken; then the panel takes its place
   QWidget* cuePanel_ = nullptr;
   bool dropping_ = false; // a preset is being dragged over the row
   PictureSlot upNext_;
@@ -111,17 +116,22 @@ private:
   QPushButton* cut_ = nullptr;
   QComboBox* sideCombo_ = nullptr;
   std::array<Knob, 8> macros_;
-  std::array<QPushButton*, 5> stars_{};
-  int rating_ = 0;
-  QPushButton* heart_ = nullptr;
-  bool favourite_ = false;
+  std::array<ElidedLabel*, 8> macroNames_{};
+  void nameMacro(std::size_t index, const core::RackRow& row);
   QComboBox* audio_ = nullptr;
+  QLineEdit* filterText_ = nullptr;
+  QTimer* filterTyped_ = nullptr; // runs from the last letter until the text is sent
+  QComboBox* filterShow_ = nullptr;
+  QComboBox* filterTag_ = nullptr;
+  ElidedLabel* filterCount_ = nullptr;
+  QPushButton* filterClear_ = nullptr;
+  std::string filterTextShown_;
   QLabel* beat_ = nullptr;
   QComboBox* auto_ = nullptr;
   QLabel* interval_ = nullptr;
   ElidedLabel* summary_ = nullptr;
   QPushButton* setup_ = nullptr;
-  QWidget* setupBox_ = nullptr; // rating, audio, auto, link and follow: a second step
+  QWidget* setupBox_ = nullptr; // audio, auto, link and follow: a second step
   QComboBox* linkCombo_ = nullptr;
   QComboBox* followCombo_ = nullptr;
   QSpinBox* followOffset_ = nullptr;

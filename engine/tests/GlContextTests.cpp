@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -124,6 +125,8 @@ TEST_CASE("GlContext: decks come and go on their own threads while others stay",
     SKIP("no GL 3.3 context on this machine: " << error);
   }
   std::atomic<int> failures{0};
+  std::mutex reasonMutex;
+  std::string reasons;
   std::vector<std::thread> threads;
   for (int t = 0; t < 4; ++t) {
     threads.emplace_back([&] {
@@ -132,13 +135,20 @@ TEST_CASE("GlContext: decks come and go on their own threads while others stay",
         const auto context = GlContext::createShared(*root, why);
         if (!context || !context->makeCurrent()) {
           ++failures;
+          const std::lock_guard lock(reasonMutex);
+          reasons += (context ? "not made current; " : "not created: " + why + "; ");
           continue;
         }
         {
           const FrameTarget target(context->api(), 32, 32);
           std::vector<std::uint8_t> pixels;
           target.readPixelsBlocking(pixels);
-          failures += target.valid() && glGetError() == GL_NO_ERROR ? 0 : 1;
+          const GLenum gl = glGetError();
+          if (!target.valid() || gl != GL_NO_ERROR) {
+            ++failures;
+            const std::lock_guard lock(reasonMutex);
+            reasons += (target.valid() ? "GL error " : "no frame target, GL error ") + std::to_string(gl) + "; ";
+          }
         }
         if (i % 2 == 0) {
           context->doneCurrent(); // the destructor copes with a context that is still current
@@ -149,6 +159,7 @@ TEST_CASE("GlContext: decks come and go on their own threads while others stay",
   for (auto& thread : threads) {
     thread.join();
   }
+  INFO(reasons);
   CHECK(failures.load() == 0);
 }
 

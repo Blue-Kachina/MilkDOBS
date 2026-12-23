@@ -3,7 +3,9 @@
 
 #include "dock/ControllerDock.h"
 
+#include <QClipboard>
 #include <QDockWidget>
+#include <QGuiApplication>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QPointer>
@@ -21,6 +23,7 @@
 
 #include "CuePreviewSource.h"
 #include "Runtime.h"
+#include "dock/LibraryDock.Store.h"
 #include "dock/RackWidget.h"
 #include "dock/SourceDisplay.h"
 #include "dock/TallyWatch.h"
@@ -124,8 +127,28 @@ public:
       obs_data_release(data);
       obs_source_release(source);
     }
+    for (const auto& [strip, endpoint] : Runtime::instance().strips()) {
+      if (strip == id && endpoint) {
+        if (const auto tags = endpoint->presetTags()) {
+          out.tags = *tags;
+        }
+      }
+    }
     return out;
   }
+
+  [[nodiscard]] std::string livePresetOf(const core::StripId& id) override {
+    for (const auto& [strip, endpoint] : Runtime::instance().strips()) {
+      if (strip == id && endpoint) {
+        return endpoint->livePath();
+      }
+    }
+    return {};
+  }
+  [[nodiscard]] PresetFacts presetFacts(const std::string& preset) override {
+    return LibraryStore::instance().factsOf(preset);
+  }
+  void copyText(const QString& text) override { QGuiApplication::clipboard()->setText(text); }
 
   void nameAudioInput(const core::StripId& id, const std::string& name) override {
     if (obs_source_t* source = obs_get_source_by_uuid(id.c_str())) {

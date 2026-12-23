@@ -93,13 +93,20 @@ jobs:
           $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', "/DIR=$env:RUNNER_TEMP\InnoSetup" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Inno Setup's installer exited with $($p.ExitCode)" }
 
+      # Pinned archives, checked by the script. A short folder: some presets have very long names.
+      - name: Make the preset pack
+        shell: pwsh
+        run: |
+          ./tools/package/New-PresetPack.ps1 -Converter build/tools/mdo-convert/mdo-convert.exe `
+            -OutDir "$env:RUNNER_TEMP/content" -Downloads "$env:RUNNER_TEMP/pack-downloads"
+
       - name: Package
         shell: pwsh
         env:
           LABEL: ${{ steps.version.outputs.label }}
         run: |
           ./tools/package/New-Package.ps1 -BuildDir build -ProjectMDir "$env:RUNNER_TEMP/pm/installed/x64-windows-dynamic" `
-            -OutDir dist -Version $env:LABEL -Iscc "$env:RUNNER_TEMP/InnoSetup/ISCC.exe" `
+            -ContentDir "$env:RUNNER_TEMP/content" -OutDir dist -Version $env:LABEL -Iscc "$env:RUNNER_TEMP/InnoSetup/ISCC.exe" `
             -SourceDir "$env:RUNNER_TEMP/vcpkg/downloads" # LGPL-2.1: the source that was built (our patch is in the package too)
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -128,7 +135,7 @@ jobs:
           LABEL: ${{ needs.windows.outputs.label }}
         run: |
           ./tools/package/Test-Install.ps1 -Setup "dist/MilkDOBS-$env:LABEL-windows-x64-setup.exe" `
-            -Zip "dist/MilkDOBS-$env:LABEL-windows-x64.zip" -Work "$env:RUNNER_TEMP/install-test"
+            -Zip "dist/MilkDOBS-$env:LABEL-windows-x64.zip" -PresetsZip "dist/MilkDOBS-$env:LABEL-presets.zip" -Work "$env:RUNNER_TEMP/install-test"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

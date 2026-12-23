@@ -65,6 +65,7 @@ TEST_CASE("The library scan gives absolute ids and folders relative to the root"
   dir.file("Fractal/Sea.milk");
   dir.file("Fractal/Lotus.milk");
   dir.file("Fractal/Lotus.milkdawp");
+  dir.file("Fractal/Lotus.milkdobs");
   dir.file("Top.MILK");
   dir.file("notes.txt");
   dir.file(fs::path(u8"Dancer/Glühen.milk"));
@@ -72,12 +73,13 @@ TEST_CASE("The library scan gives absolute ids and folders relative to the root"
   const auto presets = obs::scanPresetFolders(
       {dir.utf8(), dir.utf8() + "/Fractal", dir.utf8() + "/nowhere", ""}, "");
   REQUIRE(presets.size() ==
-          4); // Lotus.milk hides behind its .milkdawp; the nested root adds nothing twice
+          4); // Lotus.milk and .milkdawp hide behind Lotus.milkdobs; the nested root adds nothing twice
   for (const auto& preset : presets) {
     CHECK(preset.id.rfind(dir.utf8(), 0) == 0);
     CHECK(preset.id.find('\\') == std::string::npos);
     CHECK_FALSE(preset.original);
   }
+  CHECK(std::any_of(presets.begin(), presets.end(), [](const auto& p) { return p.id.ends_with("Fractal/Lotus.milkdobs"); }));
   core::LibraryModel model;
   model.setPresets(presets);
   core::LibraryQuery query;
@@ -324,4 +326,141 @@ TEST_CASE("The library view is kept on disk, and a newer file is left alone", "[
   }
   std::ifstream in(dir.path / "config/library-view.txt", std::ios::binary);
   CHECK(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()) == newer);
+}
+
+namespace {
+
+struct Asked {
+  obs::LibraryStore store;
+  std::shared_ptr<obs::ChoiceWatch> watch = std::make_shared<obs::ChoiceWatch>();
+  std::vector<std::string> presets;
+
+  /// The names the newest answer lets through; {"-"} when there is no new one.
+  std::vector<std::string> answer(obs::ChoiceWatch& of) {
+    store.flush();
+    const auto got = of.take();
+    if (!got) {
+      return {"-"};
+    }
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < got->choice.matches.size(); ++i) {
+      if (got->choice.matches[i] != 0) {
+        out.push_back(core::presetTitle(presets.at(i)));
+      }
+    }
+    return out;
+  }
+  std::vector<std::string> answer() { return answer(*watch); }
+};
+
+} // namespace
+
+TEST_CASE("The loader answers a source's filter, and again when ratings or tags change it", "[library][filter]") {
+  using Names = std::vector<std::string>;
+  TempDir dir;
+  Asked a;
+  a.store.open({});
+  // The source's own paths: its separators, its order.
+  a.presets = {"D:\\Shows\\Pack\\Dancer\\One.milk", "D:\\Shows\\Pack\\Fractal\\Two.milk", "D:\\Shows\\Pack\\Fractal\\Three.milk"};
+  a.store.setChoices(a.watch, "D:\\Shows\\Pack\\", a.presets);
+  a.store.choose(a.watch, 1, {"", core::LibraryTab::Favourites, ""});
+  CHECK(a.answer().empty());
+  a.store.favourite("D:/Shows/Pack/Fractal/Two.milk", core::Toggle::On);
+  CHECK(a.answer() == Names{"Two"});
+  CHECK(a.answer() == Names{"-"}); // nothing changed since
+
+  a.store.choose(a.watch, 2, {"fractal", core::LibraryTab::All, ""});
+  CHECK(a.answer() == Names{"Two", "Three"});
+  a.store.choose(a.watch, 3, {"shows", core::LibraryTab::All, ""}); // a folder above the source's is no word of a preset
+  CHECK(a.answer().empty());
+
+  a.store.choose(a.watch, 4, {"", core::LibraryTab::All, "calm"});
+  CHECK(a.answer().empty());
+  a.store.tag("D:/Shows/Pack/Dancer/One.milk", "calm", true);
+  a.store.flush();
+  const auto got = a.watch->take();
+  REQUIRE(got);
+  CHECK(got->ask == 4);
+  CHECK(got->choice.count == 1);
+  CHECK(*got->tags == Names{"calm", "dancer", "fractal", "pack"});
+
+  a.store.choose(a.watch, 5, {"", core::LibraryTab::Recent, ""});
+  CHECK(a.answer().empty());
+  a.store.notePlayed("D:\\Shows\\Pack\\Fractal\\Three.milk");
+  CHECK(a.answer() == Names{"Three"});
+
+  // The names of folders that the library does not use as tags are none here either.
+  a.store.choose(a.watch, 6, {"", core::LibraryTab::All, "dancer"});
+  CHECK(a.answer() == Names{"One"});
+  a.store.setView({core::LibraryGroup::Folder, {"dancer"}});
+  CHECK(a.answer().empty());
+}
+
+TEST_CASE("Two sources with one folder each have their own filter; a source that is gone is forgotten", "[library][filter]") {
+  using Names = std::vector<std::string>;
+  Asked a;
+  a.store.open({});
+  a.presets = {"/p/One.milk", "/p/Two.milk"};
+  auto other = std::make_shared<obs::ChoiceWatch>();
+  a.store.setChoices(a.watch, "/p", a.presets);
+  a.store.setChoices(other, "/p", a.presets);
+  a.store.choose(a.watch, 1, {"one"});
+  a.store.choose(other, 1, {"", core::LibraryTab::Favourites});
+  CHECK(a.answer() == Names{"One"});
+  CHECK(a.answer(*other).empty());
+  a.store.favourite("/p/Two.milk", core::Toggle::On);
+  CHECK(a.answer() == Names{"One"});
+  CHECK(a.answer(*other) == Names{"Two"});
+
+  a.store.flush();
+  const std::weak_ptr<obs::ChoiceWatch> gone = other;
+  other.reset();
+  CHECK(gone.expired()); // the loader does not keep it
+  a.store.favourite("/p/One.milk", core::Toggle::On);
+  CHECK(a.answer() == Names{"One"});
+
+  // Another folder: the answers are about the new list.
+  a.presets = {"/q/One.milk", "/q/One more.milk", "/q/None of them.milk"};
+  a.store.setChoices(a.watch, "/q", a.presets);
+  a.store.choose(a.watch, 2, {"more"});
+  CHECK(a.answer() == Names{"One more"});
+}
+
+TEST_CASE("The loader answers for ten thousand presets in milliseconds", "[library][filter]") {
+  Asked a;
+  a.store.open({});
+  for (int i = 0; i < 10'000; ++i) {
+    a.presets.push_back("/pack/Folder " + std::to_string(i % 40) + "/Author " + std::to_string(i % 500) + " - Preset " +
+                        std::to_string(i) + ".milk");
+  }
+  a.store.setChoices(a.watch, "/pack", a.presets);
+  a.store.flush();
+  const auto start = std::chrono::steady_clock::now();
+  a.store.choose(a.watch, 1, {"author 7", core::LibraryTab::All, ""});
+  a.store.flush();
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  WARN("10 000 presets answered in " << ms << " ms");
+  CHECK(a.watch->take()->choice.count > 0);
+  CHECK(ms < 500.0); // the source waits this long for a Next right behind a new filter
+}
+
+TEST_CASE("What is known about one preset, from memory, however its path is written", "[library][info]") {
+  TempDir dir;
+  Asked a;
+  a.store.open({});
+  const auto none = a.store.factsOf("");
+  CHECK(none.id.empty());
+  a.store.rate("D:/Shows/Pack/Fractal/Two.milk", 4);
+  a.store.tag("D:/Shows/Pack/Fractal/Two.milk", "calm", true);
+  a.store.flush();
+  auto two = a.store.factsOf("D:\\Shows\\Pack\\Fractal\\Two.milk");
+  CHECK(two.id == "D:\\Shows\\Pack\\Fractal\\Two.milk");
+  CHECK(two.info.rating == 4);
+  CHECK(two.info.tags == std::vector<std::string>{"calm"});
+  CHECK(two.folderTags == std::vector<std::string>{"pack", "fractal"});
+  CHECK(two.lastPrepareMs == 0.0);
+  a.store.setView({core::LibraryGroup::Folder, {"pack"}});
+  a.store.flush();
+  two = a.store.factsOf("D:\\Shows\\Pack\\Fractal\\Two.milk");
+  CHECK(two.folderTags == std::vector<std::string>{"fractal"});
 }

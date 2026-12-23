@@ -37,10 +37,10 @@ class Playlist {
 public:
   /// `rootPath` and the returned paths are UTF-8, on every platform. A file whose name has no UTF-8 form is left out.
   ///
-  /// Recursively scans `rootPath` for `.milk` and `.milkdawp` presets. A
-  /// `.milk` with a `.milkdawp` of the same name beside it is left out: that
-  /// is the original the `.milkdawp` was made from, kept as an archive
-  /// (exploration doc §5.1), and the `.milkdawp` plays it. Returns entries sorted
+  /// Recursively scans `rootPath` for `.milkdobs`, `.milkdawp` and `.milk`
+  /// presets. Of files with the same name side by side only the first of
+  /// those kinds is listed: the others are what it was made from, kept as an
+  /// archive (exploration doc §5.1). Returns entries sorted
   /// by relative path, so rescanning an unchanged folder always produces the
   /// same order (§7 Phase 1.11: "stable ordering across rescans") --
   /// filesystem enumeration order is not guaranteed stable on every platform,
@@ -54,12 +54,20 @@ public:
   [[nodiscard]] const PlaylistEntry& at(std::size_t index) const;
   /// Updates an entry's `weight` and `autoSelect` (5.2). Out-of-range: no-op.
   void setSelectionInfo(std::size_t index, float weight, bool autoSelect);
+  /// The strip's filter: 1 for each entry that advanceNext may pick, by index. Empty (or of another size): no filter.
+  /// Unlike `autoSelect` it is never ignored: when it leaves nothing, advanceNext stays where it is.
+  void setFilter(std::vector<char> matches);
+  /// False when the filter (without the presets that failed) leaves nothing to advance to.
+  [[nodiscard]] bool canAdvance() const;
 
   [[nodiscard]] std::size_t currentIndex() const noexcept { return currentIndex_; }
   /// Explicit selection (e.g. from the `presetIndex` parameter or the UI
   /// combo box). Clamped to a valid index; recorded in history like any
   /// other selection so `previous` can return to whatever played before it.
   void setCurrentIndex(std::size_t index);
+  /// Where a source that has never played starts: a preset of the "Cream of the Crop" packs that looks good in silence
+  /// and loads fast, or the first one. (The packs' first one alphabetically is black.)
+  [[nodiscard]] std::size_t openingIndex() const;
 
   void setLocked(bool locked) noexcept { locked_ = locked; }
   [[nodiscard]] bool isLocked() const noexcept { return locked_; }
@@ -79,16 +87,18 @@ public:
 
   /// Returns to whatever entry played immediately before the current one
   /// (from history), or decrements sequentially if there's no history left;
-  /// a no-op while locked. Returns the new currentIndex().
+  /// a no-op while locked. The filter does not count: it goes back to what
+  /// was there. Returns the new currentIndex().
   std::size_t advancePrevious();
 
 private:
   [[nodiscard]] bool isInNoRepeatWindow(std::size_t index) const noexcept;
-  // autoSelect, or every entry when none has it.
-  [[nodiscard]] std::vector<bool> eligibility() const;
+  // autoSelect, or every entry when none has it; with the filter, only what has both.
+  [[nodiscard]] std::vector<bool> eligibility(bool filtered) const;
   void recordHistory(std::size_t index);
 
   std::vector<PlaylistEntry> entries_;
+  std::vector<char> filter_; // empty: none
   std::size_t currentIndex_ = 0;
   bool locked_ = false;
   PlaylistPolicy policy_ = PlaylistPolicy::Sequential;

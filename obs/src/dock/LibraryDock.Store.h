@@ -25,12 +25,13 @@
 #include <thread>
 #include <vector>
 
+#include "dock/PresetFacts.h"
 #include "milkdobs/core/LibraryModel.h"
 #include "milkdobs/core/RemoteJson.h"
 
 namespace milkdobs::obs {
 
-/// Every .milk and .milkdawp under `roots` (a .milk with a .milkdawp beside it is left out, as in
+/// Every .milkdobs, .milkdawp and .milk under `roots` (of files with one name side by side the best kind, as in
 /// Playlist), with absolute UTF-8 ids ('/' separators), the folder relative to its root, and the names of
 /// the two nearest folders whatever the root is (for the originals: from "MilkDOBS Originals" on). A root
 /// that is missing or unreadable adds nothing. `stop` ends the scan early.
@@ -53,6 +54,31 @@ struct LibraryChanges {
   std::vector<LibraryUpdate> updates;
   std::optional<core::LibraryView> view; ///< Read from disk: once, soon after open().
   double scanMs = 0.0; ///< With a model: how long its scan took.
+};
+
+/// What a source's filter lets through of the presets of its folder, by their place in the list it gave.
+struct StripChoice {
+  std::uint64_t ask = 0; ///< The newest ask it answers.
+  core::PresetChoice choice;
+  std::shared_ptr<const std::vector<std::string>> tags; ///< Every tag to choose from, sorted.
+};
+
+/// Shared by one source's worker and the loader, which answers in it: neither ever waits for the other's work.
+class ChoiceWatch {
+public:
+  /// The newest answer, once; null when there is none since the last call.
+  [[nodiscard]] std::shared_ptr<const StripChoice> take();
+
+private:
+  friend class LibraryStore;
+  struct List; // one folder's presets, shared by the sources that show it
+  std::mutex mutex_;
+  std::shared_ptr<const StripChoice> ready_; // guarded by mutex_
+  // The loader's own.
+  std::shared_ptr<List> list_;
+  core::PresetFilter filter_;
+  std::uint64_t ask_ = 0;
+  bool stale_ = false;
 };
 
 class LibraryStore {
@@ -82,6 +108,11 @@ public:
   void edit(core::Verb verb, const core::Args& args);
   /// Keeps how the library is looked at.
   void setView(core::LibraryView view);
+  /// The presets of a source's folder, in the source's own order. The answer comes with the next choose().
+  void setChoices(std::shared_ptr<ChoiceWatch> watch, std::string root, std::vector<std::string> presets);
+  /// Answers in `watch` which of them the filter lets through, and again whenever ratings, tags, favourites, the folders
+  /// used as tags or what was played change that.
+  void choose(std::shared_ptr<ChoiceWatch> watch, std::uint64_t ask, core::PresetFilter filter);
   void notePlayed(std::string preset);
   void notePrepared(std::string preset, float ms);
   [[nodiscard]] core::PresetInfo infoOf(const std::string& preset) const;
@@ -91,6 +122,9 @@ public:
   /// long it last took to prepare since OBS started (0: not yet). From memory only, so a websocket request thread may
   /// call it: it never reads the disk and never waits for the loader's work.
   void describe(const std::string& preset, core::PresetEntry& entry) const;
+
+  /// All of that for one preset, with the tags from its folders. From memory only, like describe().
+  [[nodiscard]] PresetFacts factsOf(const std::string& preset) const;
 
   /// What the loader has finished since the last call. The list's owner calls it.
   [[nodiscard]] LibraryChanges take();
@@ -114,6 +148,10 @@ private:
   /// Writes beside the file first, then takes its place. False, and a line in the log, when that failed.
   bool replaceFile(const std::filesystem::path& file, const std::string& text, const char* what);
   void publishLocked(LibraryUpdate update);
+  void answer(ChoiceWatch& watch);
+  /// Marks the answers that `of` may have changed: all of them, or those of one kind of filter.
+  void outdate(std::optional<core::LibraryTab> of = std::nullopt);
+  void answerOutdated();
   void editMetadata(const std::string& preset, const std::function<void(core::PresetInfo&)>& edit);
 
   mutable std::mutex mutex_;
@@ -135,10 +173,11 @@ private:
   bool dirty_ = false;
   bool keepFile_ = false; ///< The file is there but could not be read: never write over it.
   std::filesystem::path viewFile_;
-  core::LibraryView view_;
+  core::LibraryView view_; // written by the loader under mutex_
   bool viewDirty_ = false;
   bool keepViewFile_ = false; ///< The same for the view, or it is of a newer version.
   std::vector<std::string> recent_; // newest first
+  std::vector<std::weak_ptr<ChoiceWatch>> watches_;
   std::map<std::string, float> prepareMs_; // written by the loader under mutex_
 };
 

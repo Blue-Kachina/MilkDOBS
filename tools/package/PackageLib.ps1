@@ -109,35 +109,58 @@ function Get-ProjectMSource {
   }
 }
 
+# ---- The preset pack --------------------------------------------------------------------------------
+
+# How many presets are in the pack that -Presets holds, and the longest path below that folder. It throws when the pack
+# is not fit to ship: a preset under another extension, or a notice missing.
+function Get-PresetPack {
+  param([Parameter(Mandatory)][string]$Presets)
+  $root = (Resolve-Path -LiteralPath $Presets).ProviderPath.TrimEnd('\')
+  $names = @([System.IO.Directory]::EnumerateFiles($root, '*', 'AllDirectories') | ForEach-Object { $_.Substring($root.Length + 1) })
+  foreach ($need in 'LICENSE.md', 'README.md', 'MilkDOBS Originals\README.md') {
+    if ($names -notcontains "Cream of the CrOBS\$need") { throw "The preset pack has no $need" }
+  }
+  $odd = @($names | Where-Object { $_ -notmatch '^Cream of the CrOBS\\.+\.(milkdobs|md)$' })
+  if ($odd.Count) { throw "Not part of the preset pack: $($odd | Select-Object -First 3 | Join-String -Separator ', ')" }
+  [pscustomobject]@{
+    Count = @($names | Where-Object { $_.EndsWith('.milkdobs') }).Count
+    LongestPath = ($names | Measure-Object -Property Length -Maximum).Maximum
+  }
+}
+
 # ---- T70: what the installer says it wrote ----------------------------------------------------------
 
-# The files and folders Inno Setup's /LOG names as written, and the ones of them outside $Root. This does not
+# The files and folders Inno Setup's /LOG names as written, and the ones of them outside every $Root. This does not
 # depend on what else the machine was doing, as the two snapshots do.
 function Get-InstallerWrite {
-  param([string[]]$Log = @(), [Parameter(Mandatory)][string]$Root)
+  param([string[]]$Log = @(), [Parameter(Mandatory)][string[]]$Root)
   $written = @($Log | ForEach-Object { if ($_ -match 'Dest filename:\s+(.+?)\s*$') { $Matches[1] } })
-  $prefix = $Root.TrimEnd('\') + '\'
+  $prefixes = @($Root | ForEach-Object { $_.TrimEnd('\') + '\' })
   [pscustomobject]@{
     Written = $written
-    Outside = @($written | Where-Object { -not $_.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
+    Outside = @($written | Where-Object { $path = $_
+        -not ($prefixes | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) })
   }
 }
 
 # ---- T70: inventory comparison ---------------------------------------------------------------------
 
 # What an install may add (docs/11 T70): the plugin folder and everything in it, its config folder, and its
-# uninstaller entry. $Snapshot values: section name -> hashtable of item -> fingerprint.
+# uninstaller entry; with the presets, also their folder. $Snapshot values: section name -> hashtable of item -> fingerprint.
 function Compare-Inventory {
   # -HostRan: OBS ran between the two snapshots, so changes in its own folder under %APPDATA%, and in its shader
   # cache under %ProgramData% (our effects are compiled into it too), are its own. Nothing with "milkdobs" in its
   # path is excused.
   param([Parameter(Mandatory)]$Before, [Parameter(Mandatory)]$After, [ValidateSet('install', 'uninstall')][string]$Phase = 'install',
-    [switch]$HostRan)
+    [switch]$HostRan,
+    [string]$PresetsDir, # an install: where the user wanted the presets
+    [string[]]$Kept = @()) # an uninstall: files of the user's own among the presets, which stay with their folders
   $pluginDir = '\\obs-studio\\plugins\\milkdobs(\\|$)'
   $configDir = '\\obs-studio\\plugin_config(\\milkdobs(\\|$)|$)'
   $parents = '\\obs-studio(\\plugins)?$' # folders the installer may have to create above the plugin folder
   $obsOwn = '\\AppData\\Roaming\\obs-studio(\\|$)|\\ProgramData\\obs-studio\\shader-cache(\\|$)'
   $uninstallKey = '\\Uninstall\\\{B7E4F1A2-5C3D-4E8B-9F6A-2D1C0B8A7E54\}_is1$'
+  $under = { param($path, $folder) $path -eq $folder -or $path.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) }
   $failures = [System.Collections.Generic.List[string]]::new()
   $review = [System.Collections.Generic.List[string]]::new()
   $expected = [System.Collections.Generic.List[string]]::new()
@@ -160,6 +183,12 @@ function Compare-Inventory {
         # After an uninstall only the user's config may remain.
         $ok = if ($Phase -eq 'install') { $key -match $pluginDir -or $key -match $configDir -or ($change -eq 'added' -and $key -match $parents) }
         else { $key -match $configDir -or ($change -eq 'added' -and $key -match $parents) }
+        if (-not $ok -and $Phase -eq 'install' -and $PresetsDir) {
+          $ok = (& $under $key $PresetsDir) -or ($change -eq 'added' -and (& $under $PresetsDir $key))
+        }
+        if (-not $ok -and $Phase -eq 'uninstall' -and $change -eq 'added') {
+          $ok = [bool]($Kept | Where-Object { & $under $_ $key })
+        }
         if ($ok) { $expected.Add($line) }
         elseif ($key -match 'milkdobs|\\obs-studio\\') { $failures.Add($line) }
         else { $review.Add($line) } # other software writes files too; a person decides

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "milkdobs/core/AudioRing.h"
+#include "milkdobs/core/LibraryModel.h"
 #include "milkdobs/core/SettingsSchema.h"
 #include "milkdobs/core/StripDirector.h"
 #include "milkdobs/core/TransitionCurves.h"
@@ -96,6 +97,11 @@ struct ComposeState {
 /// The Director's configuration from validated settings, for a video frame of `frameNs`.
 [[nodiscard]] core::DirectorConfig directorConfigFrom(const core::Settings& settings, std::int64_t frameNs,
                                                       std::uint64_t seed);
+/// The folder that the installer wrote to presets-folder.txt (UTF-8, one line), with "/" as OBS writes paths. "" when
+/// the text is none.
+[[nodiscard]] std::string presetsFolderFrom(std::string_view text);
+/// Which presets Next, Random and auto pick from.
+[[nodiscard]] core::PresetFilter filterFrom(const core::Settings& settings);
 /// Whether going from `before` to `after` needs new decks: their size and their mailbox depth are fixed when made.
 [[nodiscard]] bool needsNewDecks(const core::Settings& before, const core::Settings& after);
 /// The look_* controls.
@@ -147,7 +153,7 @@ inline constexpr std::string_view kModuleFileName = "milkdobs.so";
 /// 2. macOS only: `<moduleDir>/../Frameworks/` (the plugin bundle);
 /// 3. `<moduleDir>/milkdobs/` (legacy portable layout and the Flatpak extension: OBS loads every library in the shared
 ///    plugin folder as a module, so projectM must not sit directly in it);
-/// 4. `<moduleDir>/` (per-plugin layout, plugins/milkdobs/bin/64bit/, docs/09).
+/// 4. `<moduleDir>/` (per-plugin layout, plugins/milkdobs/, docs/09).
 [[nodiscard]] std::vector<std::string> projectMCandidates(std::string_view moduleDir, std::string_view overridePath);
 
 // ---- Render-time statistics (docs/11 "Instrumentation") ---------------------------------------------

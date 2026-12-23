@@ -30,6 +30,7 @@ add_executable(milkdobs_core_tests
   OscAddressTests.cpp
   MilkdawpPresetTests.cpp
   MilkConvertTests.cpp
+  PresetFileTests.cpp
   PresetInputsTests.cpp
   Sha256Tests.cpp
   TransitionCurvesTests.cpp

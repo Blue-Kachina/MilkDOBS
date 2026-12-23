@@ -6,11 +6,15 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <numeric>
-#include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <utility>
+
+#include "milkdobs/core/PresetFile.h"
 
 namespace milkdobs::core {
 
@@ -44,10 +48,16 @@ std::vector<PlaylistEntry> Playlist::scanFolder(const std::string& rootPath) {
     return entries;
   }
 
-  // Each .milkdawp, as its path without the extension, so the .milk it was
-  // made from (kept beside it, exploration doc §5.1) isn't listed twice.
-  std::set<std::string> milkdawpStems;
-  std::vector<std::filesystem::path> milkFiles;
+  // The best kind of file there is for each path without its extension, so
+  // the .milk a preset was made from (kept beside it, exploration doc §5.1)
+  // isn't listed twice.
+  struct Found {
+    std::filesystem::path path;
+    std::string stem;
+    PresetFileKind kind;
+  };
+  std::map<std::string, PresetFileKind> best;
+  std::vector<Found> found;
   const auto add = [&entries, &root](const std::filesystem::path& path) {
     PlaylistEntry entry;
     entry.absolutePath = toUtf8(std::filesystem::absolute(path));
@@ -60,23 +70,22 @@ std::vector<PlaylistEntry> Playlist::scanFolder(const std::string& rootPath) {
       continue;
     }
     try {
-      const auto extension = lowered(toUtf8(dirEntry.path().extension()));
-      if (extension == ".milkdawp") {
-        add(dirEntry.path());
-        milkdawpStems.insert(lowered(toUtf8(std::filesystem::path(dirEntry.path()).replace_extension())));
-      } else if (extension == ".milk") {
-        milkFiles.push_back(dirEntry.path());
+      const std::string path = lowered(toUtf8(dirEntry.path()));
+      const auto kind = presetFileKind(path);
+      if (kind == PresetFileKind::None || dirEntry.path().extension().empty()) {
+        continue; // no preset, or a file that is called ".milk"
       }
+      std::string stem(withoutPresetExtension(path));
+      auto& known = best[stem];
+      known = std::max(known, kind);
+      found.push_back({dirEntry.path(), std::move(stem), kind});
     } catch (const std::system_error&) {
       // A name that is not valid Unicode (NTFS allows it) has no UTF-8 form: that file is left out, not the folder.
     }
   }
-  for (auto& path : milkFiles) {
-    try {
-      if (milkdawpStems.count(lowered(toUtf8(std::filesystem::path(path).replace_extension()))) == 0) {
-        add(path);
-      }
-    } catch (const std::system_error&) {
+  for (const auto& file : found) {
+    if (best.at(file.stem) == file.kind) {
+      add(file.path);
     }
   }
 
@@ -110,6 +119,18 @@ void Playlist::setCurrentIndex(std::size_t index) {
   recordHistory(currentIndex_);
 }
 
+std::size_t Playlist::openingIndex() const {
+  constexpr std::string_view kOpening = "Geometric/Wire Circles/Geiss - Many Colors 1"; // as MilkDAWp2 (BundledContent.h)
+  for (std::size_t i = 0; i < entries_.size(); ++i) {
+    std::string path(withoutPresetExtension(entries_[i].relativePath));
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (path == kOpening || path.ends_with("/" + std::string(kOpening))) {
+      return i;
+    }
+  }
+  return 0;
+}
+
 void Playlist::recordHistory(std::size_t index) {
   history_.push_back(index);
   while (history_.size() > kMaxHistoryLength) {
@@ -135,14 +156,24 @@ void Playlist::setSelectionInfo(std::size_t index, float weight, bool autoSelect
   }
 }
 
-std::vector<bool> Playlist::eligibility() const {
+void Playlist::setFilter(std::vector<char> matches) {
+  filter_ = matches.size() == entries_.size() ? std::move(matches) : std::vector<char>{};
+}
+
+bool Playlist::canAdvance() const {
+  const auto eligible = eligibility(true);
+  return std::find(eligible.begin(), eligible.end(), true) != eligible.end();
+}
+
+std::vector<bool> Playlist::eligibility(bool filtered) const {
+  filtered = filtered && !filter_.empty();
   std::vector<bool> eligible(entries_.size());
   bool any = false;
   for (std::size_t i = 0; i < entries_.size(); ++i) {
-    eligible[i] = entries_[i].autoSelect;
+    eligible[i] = entries_[i].autoSelect && (!filtered || filter_[i] != 0);
     any = any || eligible[i];
   }
-  if (!any) {
+  if (!any && !filtered) {
     std::fill(eligible.begin(), eligible.end(), true); // nothing matches: ignore the filter
   }
   return eligible;
@@ -153,7 +184,10 @@ std::size_t Playlist::advanceNext(std::mt19937& rng) {
     return currentIndex_;
   }
 
-  const auto eligible = eligibility();
+  const auto eligible = eligibility(true);
+  if (std::find(eligible.begin(), eligible.end(), true) == eligible.end()) {
+    return currentIndex_; // the filter leaves nothing
+  }
   std::size_t newIndex = currentIndex_;
 
   switch (policy_) {
@@ -234,7 +268,7 @@ std::size_t Playlist::advancePrevious() {
     return currentIndex_;
   }
 
-  const auto eligible = eligibility();
+  const auto eligible = eligibility(false);
   for (std::size_t step = 1; step <= entries_.size(); ++step) {
     const auto index = (currentIndex_ + entries_.size() - step) % entries_.size();
     if (eligible[index]) {

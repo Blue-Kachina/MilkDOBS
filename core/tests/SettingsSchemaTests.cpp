@@ -173,6 +173,7 @@ TEST_CASE("defaults: every documented key has its documented default", "[core][s
   for (const char* macro : {"macro_1", "macro_4", "macro_8"}) {
     CHECK(d.number(macro) == 0.0);
   }
+  CHECK(d.text("macro_preset").empty()); // a collection saved without the key: every preset starts at its own defaults
   CHECK(isLegal(d));
   // Every known key is present, once.
   CHECK(d.values.size() == knownKeys().size());

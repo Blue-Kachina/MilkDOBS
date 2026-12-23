@@ -6,10 +6,8 @@
 #   hosts/template-stock/.deps; Linux and macOS: what packaging/get-obs-sdk.sh makes). projectM is never linked (docs/09).
 #   Linux takes the system's Qt 6, macOS the one from obs-deps, and both need it: Qt also draws the status card there.
 #
-# Staging for a portable OBS on Windows (legacy layout, the one portable 33.x scans):
-#   <obs>/obs-plugins/64bit/milkdobs.dll
-#   <obs>/obs-plugins/64bit/milkdobs/projectM-4.dll      (a subfolder: OBS tries to load every DLL in 64bit/)
-#   <obs>/data/obs-plugins/milkdobs/{effects,locale}
+# Staging for a portable OBS on Windows (33 or newer), as the package has it:
+#   <obs>/plugins/milkdobs/{milkdobs.dll,projectM-4.dll,data/{effects,locale}}
 # The target `milkdobs_stage` copies exactly that into MILKDOBS_STAGE_DIR (never into an installed OBS).
 
 add_library(milkdobs_obs_logic STATIC
@@ -113,6 +111,9 @@ if(MILKDOBS_QT_DIR OR NOT WIN32)
     src/dock/LibraryDock.List.cpp
     src/dock/LibraryDock.Widget.h
     src/dock/LibraryDock.Widget.cpp
+    src/dock/PresetFacts.h
+    src/dock/PresetInfoPopover.h
+    src/dock/PresetInfoPopover.cpp
     src/dock/RackRowWidget.h
     src/dock/RackRowWidget.cpp
     src/dock/RackWidget.h
@@ -207,13 +208,16 @@ if(NOT _stage STREQUAL "")
   set(_copy_projectm "")
   if(NOT MILKDOBS_PROJECTM_DLL STREQUAL "")
     set(_copy_projectm COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MILKDOBS_PROJECTM_DLL}"
-                               "${_stage}/obs-plugins/64bit/milkdobs/projectM-4.dll")
+                               "${_stage}/plugins/milkdobs/projectM-4.dll")
   endif()
+  # As the package has it (OBS 33 or newer). A copy staged in the old place would be loaded instead.
   add_custom_target(milkdobs_stage
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${_stage}/obs-plugins/64bit/milkdobs"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:milkdobs>" "${_stage}/obs-plugins/64bit/"
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${_stage}/obs-plugins/64bit/milkdobs" "${_stage}/obs-plugins/64bit/milkdobs.dll"
+                                       "${_stage}/data/obs-plugins/milkdobs"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_stage}/plugins/milkdobs"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:milkdobs>" "${_stage}/plugins/milkdobs/"
     ${_copy_projectm}
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/data" "${_stage}/data/obs-plugins/milkdobs"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/data" "${_stage}/plugins/milkdobs/data"
     DEPENDS milkdobs
     COMMENT "Staging milkdobs into the portable OBS at ${_stage}"
     VERBATIM)

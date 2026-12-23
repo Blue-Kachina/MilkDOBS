@@ -77,6 +77,25 @@ bool blending(const ComposeState& state, std::int64_t v) noexcept {
   return state.from >= 0 && v < state.blendStartNs + std::max<std::int64_t>(state.blendDurationNs, 0);
 }
 
+std::string presetsFolderFrom(std::string_view text) {
+  if (text.starts_with("\xEF\xBB\xBF")) { // Inno Setup's UTF-8 has a mark
+    text.remove_prefix(3);
+  }
+  text = text.substr(0, text.find_first_of("\r\n"));
+  while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) {
+    text.remove_suffix(1);
+  }
+  std::string folder(text);
+  std::replace(folder.begin(), folder.end(), '\\', '/');
+  return folder;
+}
+
+core::PresetFilter filterFrom(const core::Settings& s) {
+  return {s.text("filter_text"),
+          core::parseLibraryTab(s.text("filter_show")).value_or(core::LibraryTab::All),
+          s.text("tag_filter")};
+}
+
 core::DirectorConfig directorConfigFrom(const core::Settings& s, std::int64_t frameNs, std::uint64_t seed) {
   core::DirectorConfig c;
   c.mode = core::parseAutoMode(s.text("auto_mode")).value_or(c.mode);

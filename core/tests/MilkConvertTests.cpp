@@ -194,6 +194,19 @@ TEST_CASE("convertMilk proposes what is particular to the preset first, then fil
   }
 }
 
+TEST_CASE("convertFolder names its files as asked: the bundled pack is .milkdobs", "[core][MilkConvert]") {
+  TempTree tree;
+  tree.write("Fractal/one.milk", kPlain);
+  tree.write("one.milkdawp", "hand made");
+  ConvertOptions options;
+  options.extension = ".milkdobs";
+  const auto entries = convertFolder(tree.root, options);
+  REQUIRE(entries.size() == 1);
+  CHECK(entries[0].outcome == ConvertOutcome::Written);
+  CHECK(parseMilkdawp(tree.read("Fractal/one.milkdobs")).preset == convertMilk(kPlain, "Fractal/one.milk"));
+  CHECK(tree.read("one.milkdawp") == "hand made");
+}
+
 TEST_CASE("convertFolder writes .milkdawp files beside the presets and never changes a .milk (8.11)",
           "[core][MilkConvert]") {
   TempTree tree;

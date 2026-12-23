@@ -2,12 +2,14 @@
 
 [Start](../README.md) / [Milestones](../docs/10-delivery.md) / [Trial form](trial-template.md)
 
-**Next action (22 Dec 2026):** finish the docks.
-1. **Done in session 16:** rating and tagging from the library. **Done in session 15:** favourites. **Done in session 14:** the cue preview in the open row. **Done in session 13:** PANIC on Shift+Esc (D36), a command to one strip reaches its link (D34), `ignore_master` (D37). The "experimental" label on zero-copy (D33) was already there. The package has not been rebuilt since.
-2. **Docks:** every planned feature is wired; the MilkDAWp2 import was dropped (D39). Left: T30-T33, T35, T36 and the manual VJ session.
-3. **Before the first public beta:** a short look at T80's memory growth (D38), T70 (install and uninstall), loading the packaged layout, preset folders with non-ASCII names.
-4. **Postponed by the user (D38):** smoother playback (T21 zero-copy, the repeats in T80, T20 with auto mode) and the hidden-OBS slowdown.
-5. **Leftovers:** the look effects have not been checked by eye.
+**Next action (23 Dec 2026):** the checks that need the user.
+1. Install `build-night-release/package-28` over the current install (session 28: macros, filters, presets, quieter dock). Check that the scene collection opens as it was, that OBS no longer says "Legacy", and that the dock looks right.
+2. Play the 20-minute VJ set and fill in the [trial form](trial-template.md); try the dock with Narrator (T36). This is what M6 still needs.
+3. Judge the look effects on presets with detail.
+4. Before a release: a full T20 (rendering code changed in session 28) and a release dry run, which runs T70 with the presets for the first time.
+5. Decide D45 and D46 (both proposed) and the open questions in the [overnight 2 report](overnight/2026-12-22/MORNING.md).
+
+**Still failing:** T80 (soak) and T21 (zero-copy). Smoother playback is postponed (D38).
 
 | Gate | Status | Proof |
 |---|---|---|
@@ -18,13 +20,13 @@
 | M3 | **EXIT CHECKS MET, with two shortened** | T20 in OBS passes with slack 1, now the default (session 6, finding 6e). T10, T11 (collection, restart) and T65 work in OBS (session 7); T60-T62 (session 4). Shortened: T64 ran 25 deletions and about 470 attaches under ASan instead of 1,000 deletions; the Stats figures come from OBS's counters in the log, not from screenshots. |
 | M4 | **IMPLEMENTED, two checks open** | T12 (session 5), T14, T15 and T25 on Path R PASS (session 8). The source's sync offset is **not** applied to capture timestamps. Open: T20 with auto mode (10 unexplained in session 5, no later pass recorded) and looking at the effects by eye. |
 | M5 | **IMPLEMENTED, exit checks run** | Websocket, OSC input and feedback, clock leader, hotkeys and master snapshot are in (session 8). T37, T38, T40, T41, T42, T50 (3 sources), T51 and T52 PASS. T21 on readback is informational: 0 counted repeats, but `video_render` p99 is 2.2-3.2 ms against a 1 ms budget. |
-| M6 | **MOSTLY BUILT, NOT QUALIFIED** | Rack, links, follow, keyboard map, thumbnails and library dock are in (session 10); T34 levels and pixels match (session 8). The cue preview (session 14), favourites (session 15) and rating and tagging from the library (session 16) are wired. The MilkDAWp2 import and T53 were dropped by the user (D39). `ignore_master` is in (session 13). Session 25: T30-T32, T34 and T35 pass (T31's projector step by hand, not recorded), **T33 fails one check**; T36 has no Narrator pass. The docks have not been tried by hand on a trial form, and the 20-minute VJ session is not done. |
+| M6 | **BUILT, NOT QUALIFIED** | Rack, links, follow, keyboard map, thumbnails and library dock are in (session 10); T34 levels and pixels match (session 8). The cue preview (session 14), favourites (session 15) and rating and tagging from the library (session 16) are wired. The MilkDAWp2 import and T53 were dropped by the user (D39). `ignore_master` is in (session 13). Session 25: T30-T32, T34 and T35 pass (T31's projector step by hand, not recorded). T33 passes, 12 of 12, since the downbeat fix (session 26, D47). Open: T36 has no Narrator pass, the docks have not been tried by hand on a trial form, and the 20-minute VJ session is not done. |
 | M7 | **BUILT, EXIT NOT MET** | First public beta. Zero-copy with fallback (D33, off by default) and OBS-source textures are in (sessions 9-10). T24 PASS on NVIDIA. **T21 zero-copy FAIL:** `video_render` p99 222-1058 us against 100 us, 4 counted repeats. T35 passes and textures are the right way up (session 25); AMD and Intel untested. |
-| M8 | NOT STARTED | Linux T10–T25, T72 |
-| M9 | NOT STARTED | macOS CI build; labelled untested on hardware |
-| M10 | **STARTED, T80 FAILS** | Zip and installer build, T71 static half PASS (sessions 9, 11). **T80 soak FAIL twice**; on the fixed build 917 counted repeats (893 in one 27 s burst) and private memory +4.6 % against 2 % (session 10). Session 25: T70 and T71's "module loaded" pass on a clean runner, the release dry run is green, the [support matrix](../docs/14-support-matrix.md) exists; T80 still fails (97 repeats, memory +6.2 %). Not run: T72, the rest of T71. |
+| M8 | **BUILDS, NOT QUALIFIED** | Readback only (D46, proposed). CI builds, tests and packages the module; in OBS 32.2.0 it loads and draws under a virtual display with software GL (session 25). Not run: T10-T25 in a real X11 or Wayland session, T72. Zero-copy (Path L) is not built. |
+| M9 | **BUILDS, NEVER LOADED IN OBS** | CI builds, tests (495 pass, 1 skipped) and packages the module on arm64 (session 25). Readback only (D46, proposed). Untested on hardware; Path M is not built. |
+| M10 | **STARTED, T80 FAILS** | Zip and installer build. T70 and T71's "module loaded" pass on a clean runner and the release dry run is green (session 25); the [support matrix](../docs/14-support-matrix.md) and the user guide exist. **T80 soak FAIL:** 97 repeats after minute 10, private memory +6.2 % against 2 % (session 25). Not run: T72, the rest of T71. The packaged folder has not been loaded by OBS on this machine. |
 
-**"Implemented" is not "qualified".** Table updated 22 Dec 2026, from sessions 1 to 16. T20 passes in the portable OBS with slack 1 (503 takes, 0 counted repeats, session 10); T21 zero-copy and T80 do not. Apart from one run in the user's own OBS 33.1.0, reported as working and not measured (session 11), the plugin has run only in a portable OBS.
+**"Implemented" is not "qualified".** Table updated 23 Dec 2026, from sessions 1 to 26. T20 passes in the portable OBS with slack 1 (503 takes, 0 counted repeats, session 25); T21 zero-copy and T80 do not. Apart from one run in the user's own OBS 33.1.0, reported as working and not measured (session 11), the plugin has run only in a portable OBS.
 
 ### Baseline · 20 December 2026
 
@@ -1146,6 +1148,45 @@ Pictures: `hosts/night-runs/design/after/`; the comparison: `hosts/night-runs/de
 | `New-Package.ps1` to `build-night-release/package-night3` | setup `b3274b64...aac4`, zip `a9ad99c0...b990`; the DLL is the T33 one (`99b5f595...`) |
 
 **Not run:** other host tests on this build, CI (not pushed), real music.
+
+---
+
+## Session 27 · 23 December 2026 · Status table and next action (documents only)
+
+The next action and the status table at the top now reflect sessions 25 and 26. Only `records/progress.md` changed. No build or test was run.
+
+---
+
+## Session 28 · 23 December 2026 · Dock feedback, macros, filters, presets in the installer
+
+**Intended outcome:** all six steps of the [plan](plans/2026-12-23-dock-feedback.md), made from the user's notes and accepted by them. Decisions D48 to D52; D35 and D42 amended. Built on `00c9146`; committed and pushed to main afterwards, at the user's request. Pins as before; the presets and textures use MilkDAWp2's pins.
+
+**Built**
+- **Quieter dock:** tally dot, no "Armed" or "Nothing up next", muted drop zone. `RackRowWidget`, `DockWidgets`, `RackModel`.
+- **Macros:** `.milk` is converted in memory while it is prepared; names, values and defaults follow each preset; `.milkdobs`. `PresetFile`, `StripDirector`, `VisualizerSource`, new key `macro_preset`.
+- **OBS 33 plugin layout:** `New-Package.ps1`, `MilkDOBS.iss`, the CMake stage. The installer refuses an older OBS.
+- **Filters:** `PresetFilter`, `Playlist::setFilter`, `LibraryStore::choose`; keys `filter_text`, `filter_show`, `tag_filter`. "Weighted" now uses the ratings.
+- **About a preset:** `PresetInfoPopover`, in place of the heart and stars under More.
+- **Presets:** `New-PresetPack.ps1`, `mdo-convert`, `presets/MilkDOBS Originals`, the installer's option and folder page, `presets-folder.txt`, `release.yml`, `Test-Install.ps1`. A new source opens on a preset that shows something; the pack's first is black.
+
+| Check | Result |
+|---|---|
+| `build.ps1`-equivalent, Release and Debug, `MILKDOBS_TEST_PROJECTM_DLL` set | ctest 526 and 475 passed, 1 skipped each (the pack test, run by itself below) |
+| Preparing every preset of the pack | 9,741, all with macros; `.milk` original: mean 0.54 ms, worst 4.49 ms; `.milkdobs`: mean 0.96 ms, worst 8.13 ms (another run, with other work on the PC) |
+| Pack against MilkDAWp2's local `Cream of the CrAWp` | 9,728 presets, `LICENSE.md` and `README.md` identical byte for byte; the 13 originals differ in comments, titles and tags only |
+| Macros in portable 33.0.3 (`f28-macros`) | a `.milk` follows its knobs and starts as the original looks |
+| 52 filtered picks in portable 33.0.3 (`f28-filter`): 25 Next by tag, 15 Random and 12 auto by word | 52 match; nothing matching: auto and Next change nothing; 0 repeats |
+| Favourite through the popover (`f28-info`) | stored, and seen by the library |
+| New source without a folder, 33.0.3 and 33.1.0-beta1 (`f28-new-*`, `f28-open`) | starts with `presets-folder.txt`'s folder, plays from it, saves it; clean exit |
+| Storm of 25 takes, 1 minute, portable 33.0.3 | 11 repeats (20 and 21 in two runs of earlier builds); no regression seen. Not a T20 |
+| Installer variant (own AppId, no admin, no registry entry, all paths in `hosts/`), silent | with presets, without, too long a path (refused), another folder with an `é`: as expected; uninstall leaves only the user's own file |
+| `New-Package.ps1` to `build-night-release/package-28` | setup `72f59d0a...8d79` (10.1 MB with the presets), zip `9267272a...ff0a`, presets zip `1e82371e...a1a7` (36 MB); the DLL is the one run in OBS |
+
+**Found:** `GlContext: decks come and go on their own threads` failed once in Debug, then 3 times in 73 beside other GPU tests, and never in 12 runs alone. The driver refuses a shared context now and then (`0xC00710DD`) while many are made at once. The engine code is unchanged, so it is not new. A source that meets it says so and retries. The test now prints the reason; its limit is unchanged.
+
+**Slip:** old test screenshots (`*.png`) in `hosts/obs-33.0.3-m3/captures/` were deleted without looking at them first. They were in the ignored test folder.
+
+**Not run:** a full T20; T70 with the presets (needs a CI runner); the real installer on any PC; the word "Legacy" in OBS's plugin manager; loading the original when a converted preset does not compile (`retryPlain`) in a host; Narrator on the popover; Linux and macOS builds of these changes.
 
 ---
 

@@ -3,9 +3,13 @@
 
 #include "ObsSettings.h"
 
+#include <obs-module.h>
 #include <string>
 #include <type_traits>
+#include <util/platform.h>
 #include <variant>
+
+#include "logic/AdapterLogic.h"
 
 namespace milkdobs::obs {
 
@@ -45,6 +49,49 @@ core::SettingsMap readSettings(obs_data_t* data) {
   return map;
 }
 
+namespace {
+
+/// Where the installer put the presets, "" when it put none.
+std::string readInstalledPresets() {
+  std::string folder;
+  if (char* path = obs_module_file("presets-folder.txt")) {
+    if (char* text = os_quick_read_utf8_file(path)) {
+      folder = presetsFolderFrom(text);
+      bfree(text);
+    }
+    bfree(path);
+  }
+  return folder;
+}
+
+const std::string& installedPresets() {
+  static const std::string folder = readInstalledPresets(); // read once: OBS asks for the defaults often
+  return folder;
+}
+
+} // namespace
+
+std::string defaultPresetFolder() {
+  if (!installedPresets().empty()) {
+    return installedPresets();
+  }
+#ifdef _WIN32
+  // The installer's own choice, also when it has not run: the field shows where presets are expected.
+  if (char* path = os_get_program_data_path_ptr("MilkDOBS/Presets")) {
+    std::string folder = presetsFolderFrom(path);
+    bfree(path);
+    return folder;
+  }
+#endif
+  return {};
+}
+
+void keepPresetFolder(obs_data_t* data) {
+  if (!installedPresets().empty() && !obs_data_has_user_value(data, "preset_folder")) {
+    obs_data_set_string(data, "preset_folder", installedPresets().c_str());
+  }
+}
+
 void writeDefaults(obs_data_t* data) {
   const core::Settings defaults = core::defaultSettings();
   for (const auto& [key, value] : defaults.values) {
@@ -63,6 +110,7 @@ void writeDefaults(obs_data_t* data) {
         },
         value);
   }
+  obs_data_set_default_string(data, "preset_folder", defaultPresetFolder().c_str());
 }
 
 } // namespace milkdobs::obs

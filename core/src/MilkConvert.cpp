@@ -507,7 +507,7 @@ std::vector<ConvertEntry> convertFolder(const std::filesystem::path& root, const
     auto entry = std::move(entries[index]);
     const auto& milkPath = milkFiles[index];
     auto outPath = options.outputRoot.empty() ? milkPath : options.outputRoot / milkPath.lexically_relative(base);
-    outPath.replace_extension(".milkdawp");
+    outPath.replace_extension(options.extension);
 
     const auto finish = [&](ConvertOutcome outcome, std::string detail = {}) {
       entry.outcome = outcome;

@@ -22,7 +22,7 @@ What has been measured, and on what, is in the [support matrix](docs/14-support-
 
 ## Use it
 
-The [user guide](docs/12-operations.md) covers installing, the first visual, the docks, remote control and troubleshooting. No preset pack is included.
+The [user guide](docs/12-operations.md) covers installing, the first visual, the docks, remote control and troubleshooting. The Windows installer offers about 9,700 presets, "Cream of the CrOBS".
 
 To build it from source, see [09](docs/09-render-build.md) for the toolchain, pins and packaging.
 

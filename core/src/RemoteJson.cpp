@@ -595,8 +595,7 @@ std::optional<Error> readSetting(const JsonValue& args, Args& out) {
   const auto& keys = knownKeys();
   const auto info =
       std::find_if(keys.begin(), keys.end(), [&](const KeyInfo& i) { return i.name == *key; });
-  const bool directorOnly = *key == "tag_filter"; // held by the Director, not saved
-  if ((info == keys.end() && !directorOnly) || *key == "settings_version") {
+  if (info == keys.end() || *key == "settings_version") {
     return invalidArgs("unknown setting \"" + *key + "\"");
   }
   SettingValue typed;
@@ -620,7 +619,7 @@ std::optional<Error> readSetting(const JsonValue& args, Args& out) {
     const double number = parsed.value_or(0.0);
     out.number = number;
     // Text from a client that can only send strings: "0.5" for a number, "true" for a switch.
-    const Type type = directorOnly ? Type::Text : info->type;
+    const Type type = info->type;
     if (numeric && (type == Type::Int || type == Type::Float || type == Type::Quality)) {
       typed = number;
     } else if (type == Type::Bool && (*s == "true" || *s == "on" || *s == "1")) {
@@ -631,14 +630,12 @@ std::optional<Error> readSetting(const JsonValue& args, Args& out) {
   } else {
     return invalidArgs("value must be text, a number or true/false");
   }
-  if (!directorOnly) {
-    SettingsMap document;
-    document.emplace("settings_version", kSettingsVersion);
-    document.emplace(*key, typed);
-    for (const auto& issue : loadSettings(document).issues) {
-      if (issue.key == *key) {
-        return invalidArgs(*key + ": " + issue.detail);
-      }
+  SettingsMap document;
+  document.emplace("settings_version", kSettingsVersion);
+  document.emplace(*key, typed);
+  for (const auto& issue : loadSettings(document).issues) {
+    if (issue.key == *key) {
+      return invalidArgs(*key + ": " + issue.detail);
     }
   }
   out.text = *key;
@@ -996,6 +993,13 @@ Object stripObject(const StripView& view) {
     add(macros, "macro_" + std::to_string(i + 1), static_cast<double>(s.macros[i]));
   }
   add(out, "macros", std::move(macros));
+  Object filter;
+  add(filter, "text", std::string_view(s.filterText));
+  add(filter, "show", libraryTabName(static_cast<LibraryTab>(s.filterShow)));
+  add(filter, "tag", std::string_view(s.filterTag));
+  addInt(filter, "matches", s.matches);
+  addInt(filter, "presets", s.presets);
+  add(out, "filter", std::move(filter));
   addInt(out, "repeats", s.repeats);
   add(out, "last_load_ms", static_cast<double>(s.lastLoadMs));
   return out;

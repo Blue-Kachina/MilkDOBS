@@ -25,6 +25,10 @@ QColor mix(const QColor& a, const QColor& b, double share) {
   return {part(a.red(), b.red()), part(a.green(), b.green()), part(a.blue(), b.blue())};
 }
 
+QColor mutedText(const QPalette& palette) {
+  return mix(palette.color(QPalette::WindowText), palette.color(QPalette::Base), 0.35);
+}
+
 namespace {
 constexpr int kEchoMs = 600; // how long a moved control ignores the source's older value
 constexpr const char* kInkWhenOn = "milkdobsInkWhenOn";
@@ -163,6 +167,17 @@ void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor&
       painter->drawEllipse(QRectF(2.2, 2.2, 9.2, 9.2));
       painter->drawLine(QPointF(10.4, 10.4), QPointF(14, 14));
       break;
+    case Glyph::Info:
+      painter->setPen(QPen(colour, 1.3, Qt::SolidLine, Qt::RoundCap));
+      painter->drawEllipse(QRectF(1.8, 1.8, 12.4, 12.4));
+      painter->setPen(QPen(colour, 1.7, Qt::SolidLine, Qt::RoundCap));
+      painter->drawLine(QPointF(8, 7.6), QPointF(8, 11.2));
+      painter->drawPoint(QPointF(8, 4.9));
+      break;
+    case Glyph::Funnel:
+      painter->setPen(QPen(colour, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter->drawPolygon(QPolygonF({{2, 3}, {14, 3}, {9.6, 8.4}, {9.6, 12}, {6.4, 13.8}, {6.4, 8.4}}));
+      break;
     case Glyph::ArrowDown:
     case Glyph::ArrowRight:
       if (glyph == Glyph::ArrowRight) {
@@ -176,6 +191,22 @@ void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor&
       break;
   }
   painter->restore();
+}
+
+GlyphLabel::GlyphLabel(QWidget* parent, Glyph glyph) : QWidget(parent), glyph_(glyph) {
+  setFixedSize(14, 14);
+}
+
+void GlyphLabel::setWarning(bool on) {
+  if (on != warning_) {
+    warning_ = on;
+    update();
+  }
+}
+
+void GlyphLabel::paintEvent(QPaintEvent*) {
+  QPainter painter(this);
+  drawGlyph(&painter, glyph_, rect(), warning_ ? QColor(QLatin1String(kAmber)) : palette().color(QPalette::WindowText));
 }
 
 QString qs(std::string_view text) {
@@ -204,34 +235,18 @@ void ElidedLabel::setTone(Tone tone) {
 }
 
 void ElidedLabel::paintEvent(QPaintEvent*) {
-  constexpr int kPad = 4;
   QPainter painter(this);
-  if (tone_ == Tone::Armed && !text().isEmpty()) {
-    const QString shown = fontMetrics().elidedText(text(), Qt::ElideRight, width() - 2 * kPad);
-    const QRect tag(0, 0, std::min(width(), fontMetrics().horizontalAdvance(shown) + 2 * kPad), height());
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(QLatin1String(kAmber)));
-    painter.drawRoundedRect(tag, 3, 3);
-    painter.setPen(QColor(QLatin1String(kInk)));
-    painter.drawText(tag.adjusted(kPad, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, shown);
+  const QString shown = fontMetrics().elidedText(text(), Qt::ElideRight, width());
+  if (tone_ == Tone::Muted && isEnabled()) {
+    painter.setPen(mutedText(palette()));
+    painter.drawText(rect(), static_cast<int>(side_ | Qt::AlignVCenter), shown);
     return;
   }
-  if (tone_ == Tone::Ready && isEnabled()) {
-    const bool dark = palette().color(QPalette::Window).lightness() < 128;
-    painter.setPen(QColor(QLatin1String(dark ? kReady : kReadyOnLight)));
-    painter.drawText(
-        rect(), Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(text(), Qt::ElideRight, width()));
-    return;
-  }
-  style()->drawItemText(&painter,
-                        rect(),
-                        Qt::AlignLeft | Qt::AlignVCenter,
-                        palette(),
-                        isEnabled(),
-                        fontMetrics().elidedText(text(), Qt::ElideRight, width()),
-                        foregroundRole());
+  style()->drawItemText(
+      &painter, rect(), static_cast<int>(side_ | Qt::AlignVCenter), palette(), isEnabled(), shown, foregroundRole());
 }
+
+void ElidedLabel::setCentred(bool on) { side_ = on ? Qt::AlignHCenter : Qt::AlignLeft; }
 
 ElidedButton::ElidedButton(QWidget* parent) : QPushButton(parent) {
   setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
@@ -250,7 +265,40 @@ void ElidedButton::paintEvent(QPaintEvent*) {
   painter.drawControl(QStyle::CE_PushButton, option);
 }
 
-// ---- Card, BeatLamp ---------------------------------------------------------------------------------------------
+DropZone::DropZone(QWidget* parent) : ElidedButton(parent) {
+  setAutoDefault(false);
+  setFocusPolicy(Qt::TabFocus);
+  setAttribute(Qt::WA_Hover); // drawn again when the mouse comes and goes
+  setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px 8px; height: %1px; min-height: %1px; "
+                               "max-height: %1px; background: transparent; border: none; }")
+                    .arg(kStageHeight));
+}
+
+void DropZone::setUnder(bool on) {
+  if (on != under_) {
+    under_ = on;
+    update();
+  }
+}
+
+void DropZone::paintEvent(QPaintEvent*) {
+  const bool lit = under_ || underMouse() || hasFocus();
+  const QColor base = palette().color(QPalette::Base);
+  const QColor ink = palette().color(QPalette::WindowText);
+  QPainter painter(this);
+  painter.setRenderHint(QPainter::Antialiasing);
+  constexpr double kDot = 2.0;
+  QPen dots(under_ || hasFocus() ? palette().color(QPalette::Link) : mix(base, ink, lit ? 0.7 : 0.4), kDot);
+  dots.setCapStyle(Qt::RoundCap);
+  dots.setDashPattern({0.01, 3.5}); // in pen widths, and the round caps add one: dots of 2 px, 5 px apart
+  painter.setPen(dots);
+  painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 5, 5);
+  painter.setPen(lit ? ink : mutedText(palette()));
+  painter.drawText(
+      rect().adjusted(8, 0, -8, 0), Qt::AlignCenter, fontMetrics().elidedText(text(), Qt::ElideRight, width() - 16));
+}
+
+// ---- Card, BeatLamp, TallyDot ---------------------------------------------------------------------------------------------
 
 Card::Card(QWidget* parent, Fill fill) : QFrame(parent), fill_(fill) {}
 
@@ -298,6 +346,28 @@ void BeatLamp::paintEvent(QPaintEvent*) {
   painter.drawRoundedRect(rect(), 2, 2);
 }
 
+TallyDot::TallyDot(QWidget* parent) : QWidget(parent) {
+  setFixedSize(14, 14);
+}
+
+void TallyDot::setState(State state) {
+  if (state != state_) {
+    state_ = state;
+    update();
+  }
+}
+
+void TallyDot::paintEvent(QPaintEvent*) {
+  if (state_ == State::Off) {
+    return;
+  }
+  QPainter painter(this);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor(QLatin1String(state_ == State::Program ? kTally : kTallyPreview)));
+  painter.drawEllipse(QRectF(rect()).adjusted(2, 2, -2, -2));
+}
+
 // ---- PassingScrollArea, ResetDial -----------------------------------------------------------------------------
 
 PassingScrollArea::PassingScrollArea(QWidget* parent) : QScrollArea(parent) {
@@ -313,6 +383,8 @@ void PassingScrollArea::keyPressEvent(QKeyEvent* event) {
 
 ResetDial::ResetDial(QWidget* parent, double fallback)
     : QDial(parent), fallback_(static_cast<int>(std::lround(fallback * kSteps))) {}
+
+void ResetDial::setFallback(double fallback) { fallback_ = static_cast<int>(std::lround(fallback * kSteps)); }
 
 void ResetDial::paintEvent(QPaintEvent*) {
   const QColor base = palette().color(QPalette::Base);
