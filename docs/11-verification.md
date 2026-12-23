@@ -104,7 +104,7 @@
 
 | ID | Exercise | Pass condition |
 |---|---|---|
-| T70 | Install and uninstall inventory (filesystem and registry diff) | Only the plugin folder, its config folder and its uninstaller entry. No services, drivers or network. |
-| T71 | `dumpbin /dependents` on staged DLLs; load the module in OBS alongside another plugin that ships its own zlib/libpng | Imports are system DLLs or our own DLLs only. No conflicts. |
+| T70 | Install and uninstall inventory (filesystem and registry diff) | Only the plugin folder, its config folder and its uninstaller entry. No services, drivers or network. Run by release.yml job `install` (`tools/package/Test-Install.ps1`) on a clean runner with OBS 33.0.3 installed; changes Windows makes to its own files are listed for review, and OBS's own folders are excused. |
+| T71 | `dumpbin /dependents` on staged DLLs; load the module in OBS alongside another plugin that ships its own zlib/libpng | Imports are system DLLs or our own DLLs only. No conflicts. **Partial:** the import check and "module loaded" run in CI; loading beside such a plugin has not been run. |
 | T72 | Flatpak extension inside the OBS Flatpak (X11 and Wayland) | Loads and renders. Path L or R reported correctly. |
 | T80 | **Soak:** 2 hours, 3 sources in auto Hybrid on music, dock open, recording to disk | Repeats 0. Memory, GPU memory and handles flat (≤ 2 % drift after the first 10 minutes). No errors in the log. |

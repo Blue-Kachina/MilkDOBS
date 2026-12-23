@@ -7,12 +7,12 @@
 2. **Docks:** every planned feature is wired; the MilkDAWp2 import was dropped (D39). Left: T30-T33, T35, T36 and the manual VJ session.
 3. **Before the first public beta:** a short look at T80's memory growth (D38), T70 (install and uninstall), loading the packaged layout, preset folders with non-ASCII names.
 4. **Postponed by the user (D38):** smoother playback (T21 zero-copy, the repeats in T80, T20 with auto mode) and the hidden-OBS slowdown.
-5. **Leftovers:** the Windows CI job has never run; the look effects have not been checked by eye.
+5. **Leftovers:** the look effects have not been checked by eye.
 
 | Gate | Status | Proof |
 |---|---|---|
 | Specification kit | WRITTEN | This folder. |
-| M0 | **DONE, with one leftover** | Pins recorded, overlay copied, `mdo-probe` PASS, CTest set up, stock template loads in portable 33.0.3 and 33.1.0-beta1 (session 2), clean second builds resolve the same inputs, D10 decided (GPL-3.0-or-later), licence text added (session 4), D9a checked: there is no upstream 4.2 tag (session 4). **Leftover:** the Windows CI job is written but has never run. |
+| M0 | **DONE** | Pins recorded, overlay copied, `mdo-probe` PASS, CTest set up, stock template loads in portable 33.0.3 and 33.1.0-beta1 (session 2), clean second builds resolve the same inputs, D10 decided (GPL-3.0-or-later), licence text added (session 4), D9a checked: there is no upstream 4.2 tag (session 4). The Windows CI job, the last leftover, has since run and passed (commits `ace1b96`, `43c8ca8`). |
 | M1 | **DONE (portable part)** | T01–T05 pass: 232 of 232 in Debug and in a from-scratch Release build. See the session entry. |
 | M2 | **ACCEPTED BY WAIVER (D30), not by its test** | At the spec's 2 s pace (session 4), deck mode has 79 non-heavy repeats in 492 switches (72 with GPU timestamps off). With opt-in delivery slack 1 it has **20**; one run, still not 0. Baseline shows the stall (400 non-heavy repeats, 245 of them during a load). T22 PASS, T23 PASS (session 3). The user waived the remaining storm on 21 Dec 2026, because the same test passes in OBS. |
 | M3 | **EXIT CHECKS MET, with two shortened** | T20 in OBS passes with slack 1, now the default (session 6, finding 6e). T10, T11 (collection, restart) and T65 work in OBS (session 7); T60-T62 (session 4). Shortened: T64 ran 25 deletions and about 470 attaches under ASan instead of 1,000 deletions; the Stats figures come from OBS's counters in the log, not from screenshots. |

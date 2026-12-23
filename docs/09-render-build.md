@@ -125,12 +125,12 @@ docs/  records/                                         # this kit
 - vcpkg is used **only** to build the projectM DLLs and headers, with the overlay port and a dynamic triplet.
 - Record exact versions in progress at M0.
 
-**OBS SDK.** Use the template's `buildspec.json`: obs-studio 31.1.1 plus obs-deps and Qt6, as of the review [O12]. That is the minimum supported OBS. Enable `ENABLE_FRONTEND_API` and `ENABLE_QT`.
+**OBS SDK.** Use the template's `buildspec.json`: obs-studio 31.1.1 plus obs-deps and Qt6, as of the review [O12]. That is the minimum supported OBS, on every OS (the module loads only in that OBS or newer; Ubuntu 24.04's own OBS 30 is too old). Enable `ENABLE_FRONTEND_API` and `ENABLE_QT`.
 
 **Test hosts.** Portable OBS zips for 33.0.3 and 33.1.0-beta1, unpacked into an ignored `hosts/` folder with `portable_mode.txt`. Install the plugin by copying it into that portable tree only.
 
 **CI (GitHub Actions).**
-- windows-2022, ubuntu-24.04 and macos-15 (GitHub no longer offers macos-14): build, then core and engine tests.
+- windows-2022, ubuntu-24.04 and macos-15 (GitHub no longer offers macos-14): build, then core and engine tests. Linux and macOS also build and package the module; Linux loads it in OBS 32.2.0 under Xvfb (`packaging/linux/smoke-test.sh`). Off Windows the picture is readback only; the Wayland surface needs a private Qt header below Qt 6.9.
 - Headless GL tests run on Linux with Mesa llvmpipe (EGL surfaceless), which proves correctness, not performance.
 - Packaging jobs run on tags, which the user creates.
 - **The release workflow gets a dry-run mode, and it is run before every tag.** In MilkDAWp2, a green main CI did not mean the release would pass.
@@ -144,8 +144,8 @@ docs/  records/                                         # this kit
 | OS | Format | Install location |
 |---|---|---|
 | Windows | Inno Setup installer plus a zip. Signed when signing is set up (copy the SignPath knowledge from MilkDAWp2). | `%ProgramData%\obs-studio\plugins\milkdobs\{bin\64bit,data}`, the per-machine plugin path in current OBS. Check it at M0 against the OBS version in use, and fall back to the documented folder for that version. |
-| Linux | Flatpak extension `com.obsproject.Studio.Plugin.MilkDOBS`, plus a tarball for `~/.config/obs-studio/plugins/milkdobs/` | — |
-| macOS | `.plugin` bundle in a signed and notarized `.pkg` | `~/Library/Application Support/obs-studio/plugins/` |
+| Linux | Flatpak extension `com.obsproject.Studio.Plugin.MilkDOBS`, plus a tarball for `~/.config/obs-studio/plugins/milkdobs/{bin/64bit,data}` (needs glibc 2.38 and GLIBCXX 3.4.32, as Ubuntu 24.04) | — |
+| macOS | `.plugin` bundle in a signed and notarized `.pkg`. **So far:** an ad-hoc signed zip, arm64 only, with projectM in `Contents/Frameworks`; never loaded in OBS. | `~/Library/Application Support/obs-studio/plugins/` |
 
 **Bundled data:**
 - `effects/milkdobs_compose.effect`, `effects/milkdobs_status.effect`;
