@@ -20,6 +20,7 @@ param(
   [Parameter(Mandatory, ParameterSetName = 'snapshot')][string]$Snapshot,
   [Parameter(Mandatory, ParameterSetName = 'compare')][string[]]$Compare,
   [Parameter(ParameterSetName = 'compare')][ValidateSet('install', 'uninstall')][string]$Phase = 'install',
+  [Parameter(ParameterSetName = 'compare')][switch]$HostRan, # OBS ran between the two snapshots
   [Parameter(ParameterSetName = 'snapshot')][string[]]$Roots = @($env:ProgramData, $env:ProgramFiles,
     ${env:ProgramFiles(x86)}, $env:APPDATA, (Join-Path $env:SystemRoot 'System32\drivers'),
     [Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('Desktop'))
@@ -33,7 +34,7 @@ if ($PSCmdlet.ParameterSetName -eq 'compare') {
   if ($names.Count -ne 2) { throw '-Compare takes two snapshot files: before,after' }
   $before = Get-Content -LiteralPath $names[0] -Raw | ConvertFrom-Json -AsHashtable
   $after = Get-Content -LiteralPath $names[1] -Raw | ConvertFrom-Json -AsHashtable
-  $result = Compare-Inventory -Before $before -After $after -Phase $Phase
+  $result = Compare-Inventory -Before $before -After $after -Phase $Phase -HostRan:$HostRan
   foreach ($kind in 'Expected', 'Review', 'Failures') {
     Write-Output "== $kind ($($result.$kind.Count))"
     $result.$kind | ForEach-Object { Write-Output "  $_" }
@@ -45,9 +46,19 @@ if ($PSCmdlet.ParameterSetName -eq 'compare') {
 $files = @{}
 foreach ($root in $Roots) {
   if (-not $root -or -not (Test-Path -LiteralPath $root)) { continue }
-  # Folders are listed by name only: their times change whenever anything inside them does.
-  Get-ChildItem -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
-    $files[$_.FullName] = if ($_.PSIsContainer) { 'dir' } else { "$($_.Length) $($_.LastWriteTimeUtc.Ticks)" }
+  # Folders are listed by name only: their times change whenever anything inside them does. Walked by hand, because
+  # Get-ChildItem takes many minutes over a full Program Files. Junctions and links are listed, not followed.
+  $folders = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
+  $folders.Push([System.IO.DirectoryInfo]::new((Resolve-Path -LiteralPath $root).ProviderPath))
+  while ($folders.Count) {
+    try {
+      foreach ($item in $folders.Pop().EnumerateFileSystemInfos()) {
+        if ($item -is [System.IO.DirectoryInfo]) {
+          $files[$item.FullName] = 'dir'
+          if (-not ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { $folders.Push($item) }
+        } else { $files[$item.FullName] = "$($item.Length) $($item.LastWriteTimeUtc.Ticks)" }
+      }
+    } catch [System.UnauthorizedAccessException], [System.IO.IOException] { } # not ours to read, or gone
   }
 }
 $uninstall = @{}

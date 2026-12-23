@@ -20,6 +20,8 @@ param(
   [string]$Version,
   # Optional folder with Presets/ and/or Textures/ to ship. Without it the package has no presets.
   [string]$ContentDir,
+  # Optional vcpkg downloads folder: the source archives of projectM-4.dll are copied beside the packages.
+  [string]$SourceDir,
   [string]$Iscc = (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
   [switch]$SkipInstaller,
   # For the packaging tests only, which stage stand-in files that are not DLLs.
@@ -104,6 +106,14 @@ if (-not $SkipInstaller) {
     "/DOutputBase=$name-setup" (Join-Path $tree 'packaging\windows\MilkDOBS.iss')
   if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
   $artifacts += $setup
+}
+
+if ($SourceDir) {
+  foreach ($source in Get-ProjectMSource -Tree $tree -Downloads $SourceDir) {
+    $copy = Join-Path $OutDir "MilkDOBS-$($v.Label)-$($source.Name)-source.tar.gz"
+    Copy-Item -LiteralPath $source.Path -Destination $copy
+    $artifacts += $copy
+  }
 }
 
 $artifacts | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path $_ -Leaf) } |
