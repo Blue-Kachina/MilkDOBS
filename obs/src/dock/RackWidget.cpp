@@ -700,6 +700,11 @@ void RackWidget::reset() {
   empty_->setVisible(true);
 }
 
+void RackWidget::forgetCollection() {
+  prefs_ = {};
+  reset();
+}
+
 // ---- Commands ---------------------------------------------------------------------------------------------------
 
 core::Result RackWidget::send(core::RackAction action,

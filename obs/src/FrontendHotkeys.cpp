@@ -222,6 +222,14 @@ void onSaveLoad(obs_data_t* collection, bool saving, void*) {
   obs_data_release(mine);
 }
 
+/// OBS tells a module nothing when the next scene collection is new, so the master state has to go when the old one is
+/// dropped: after its save, before the next load.
+void onFrontendEvent(enum obs_frontend_event event, void*) {
+  if (event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP) {
+    loadMaster(nullptr);
+  }
+}
+
 } // namespace
 
 void registerFrontendHotkeys() {
@@ -234,11 +242,13 @@ void registerFrontendHotkeys() {
     hotkey.id = obs_hotkey_register_frontend(hotkey.name.c_str(), label(hotkey).c_str(), onHotkey, &hotkey);
   }
   obs_frontend_add_save_callback(onSaveLoad, nullptr);
+  obs_frontend_add_event_callback(onFrontendEvent, nullptr);
   blog(LOG_INFO, "[milkdobs] %zu controller hotkeys registered", gHotkeys.size());
 }
 
 void unregisterFrontendHotkeys() {
   obs_frontend_remove_save_callback(onSaveLoad, nullptr);
+  obs_frontend_remove_event_callback(onFrontendEvent, nullptr);
   for (const auto& hotkey : gHotkeys) {
     obs_hotkey_unregister(hotkey.id); // waits out a running callback
   }

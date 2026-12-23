@@ -1263,6 +1263,26 @@ TEST_CASE("The cue preview can be turned off for one source, and that is kept", 
   CHECK(host.cuesAlive == 0);
 }
 
+// docs/11 T30: "preferences scoped to each collection". OBS drops a collection (CLEANUP) before it loads the next one,
+// and tells a module nothing when the next one is new, so it is the drop that has to forget.
+TEST_CASE("A collection that is dropped takes its view preferences with it", "[dock]") {
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2, false);
+  host.strip(first).snapshot.tally = core::StripSnapshot::Tally::None;
+  RackWidget rack(host);
+  open(rack);
+  const obs::ViewPrefs mine{core::ViewFilter::Program, true, 30, {first}};
+  rack.setViewPrefs(mine);
+  rack.reset(); // the new collection has loaded its own: they stay
+  CHECK(rack.viewPrefs() == mine);
+
+  rack.forgetCollection();
+  CHECK(rack.viewPrefs() == obs::ViewPrefs{});
+  settle(rack);
+  CHECK(rack.findChild<QPushButton*>(QStringLiteral("strip1.next")) != nullptr); // nothing is filtered out
+}
+
 TEST_CASE("A row scrolled out of view gives its picture back", "[dock][thumbnails]") {
   FakeHost host;
   for (std::uint32_t i = 1; i <= 8; ++i) {

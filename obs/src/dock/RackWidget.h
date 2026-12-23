@@ -67,6 +67,9 @@ public:
   void stop();
   /// Another scene collection: no ghosts, no selection, nothing open; rows and pictures are dropped now.
   void reset();
+  /// The collection that was open is being dropped: its view preferences go with it, then reset(). A collection with
+  /// preferences of its own sets them after this; a new one is never told anything, and so starts with the defaults.
+  void forgetCollection();
 
   /// What a key does while the dock has the focus. False when it is not one of the dock's keys.
   bool handleKey(const core::KeyPress& press);

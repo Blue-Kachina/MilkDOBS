@@ -327,10 +327,12 @@ void onFrontendEvent(enum obs_frontend_event event, void*) {
     return;
   }
   switch (event) {
-    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
-    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
-    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING: // before the old collection is saved: keep its preferences
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:  // after the new one has loaded its own
       gRack->reset(); // pictures hold their sources, and the old rows are not this collection's
+      break;
+    case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP: // after the save, before the next load, which a new one has not
+      gRack->forgetCollection();
       break;
     case OBS_FRONTEND_EVENT_EXIT:
       gRack->stop();
