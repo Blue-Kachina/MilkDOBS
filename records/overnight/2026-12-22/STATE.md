@@ -3,9 +3,8 @@
 Updated: 23 Dec 2026 04:50
 
 ## Now
-- 04:50: all host runs are over. T80 FAIL (97 repeats, private memory +6.2 %), package load not tested, look pictures partial. In MORNING.md and progress.md session 25.
-- Wave 3 docs (`wave.js`, packages `["docs"]`) running. After it: review verdict, merge, push `overnight2/main` once.
-- Quota 04:45: 5-hour 1 %, week 57 %.
+- **Run complete.** Wave 3 docs reviewed (merge: true) and merged; `overnight2/main` pushed with `[skip ci]` (no code since `a961361`, whose CI passed). Read `MORNING.md`.
+- Quota 05:00: 5-hour about 1 % at the start of wave 3, week 57 %.
 
 ## Done
 - **1b** (`hosts/night-runs/o2-1b/results.txt`): PASS dockstorm (0 counted), smoke, dock, T31 (projectors by hand), T35 (+1.4 %), texture direction, non-ASCII folder (re-judged after a printing fix in the judge). T30 FAIL then PASS; T32 FAIL then PASS (re-judged on the first log); T33 FAIL, re-run in 2b. `dock-fix` changed test scripts only.

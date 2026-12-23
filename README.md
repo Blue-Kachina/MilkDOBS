@@ -12,7 +12,7 @@ OBS already does positioning, blending, scenes, projectors and recording, so Mil
 
 ## Where it stands
 
-It works and is in use, but **it is not a release**: by the release rule below, no configuration is qualified yet. Nothing has been published or tagged.
+It works, and its author reports using it, but **it is not a release**: by the release rule below, no configuration is qualified yet. Nothing has been published or tagged.
 
 - **Windows 11 x64** is the tested platform (OBS 33.0.3, one NVIDIA GPU). The 500-take switch storm passes.
 - The 2-hour soak **still fails**, and zero-copy delivery misses its target.

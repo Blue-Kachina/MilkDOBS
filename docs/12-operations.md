@@ -28,7 +28,7 @@ The packages contain **no presets**. Get a MilkDrop preset pack (for example pro
    - **Input gain** boosts or cuts what the visual hears, not what the stream hears.
 4. **Size:** leave it at **Canvas size** unless you need something else.
 5. **Auto mode:**
-   - **Hybrid** (default) changes presets in time with the music, every 8 bars unless you change the interval;
+   - **Hybrid** (default) changes presets in time with the music, about every 30 seconds unless you change the interval;
    - **Timed**, **Beat** and **Energy** use the interval settings their labels name;
    - **Manual** leaves every change to you.
 

@@ -1,4 +1,25 @@
-# review (wave 2)
+# review (docs)
+State: ready
+Updated: 2026-12-23   Reviewed: docs 538f0d5, against overnight2/main 8b6c111
+Next action: merge docs. The minor points can follow later.
+## Verdict
+- docs: merge. No blocker. Three .md files, no code; git merge-tree is clean.
+## Checked
+- Diff read in full. Results compared with progress.md (sessions 9, 10, 24, 25), MORNING.md, the worker notes and the T80 judge output in
+  hosts/night-runs/o2-final. UI names compared with en-US.ini and docs/06. All relative links resolve.
+- T21 and T80 are listed as failures with the recorded figures. User reports are marked as reports in docs/14.
+## Minor
+- docs/12 First visual (old line, not in the diff): Hybrid does not change "every 8 bars". It uses Interval (seconds), default 30 s;
+  only Beat and Energy use bars (StripDirector::rescheduleAuto).
+- docs/14 leaves out: readback with 3 sources has video_render p99 2.2-3.2 ms against a 1 ms budget (M5 row); T20 with auto mode had
+  10 unexplained repeats and no later pass (M4 row), though Hybrid is the default; Windows 11 slows a hidden OBS (finding 5b, D38).
+- README "is in use" is the user's word, but is not marked as a report there.
+- T33 "one check of twelve" is in MORNING.md, not in progress.md, which docs/14 names as the source.
+- progress.md M6, M7 and M10 rows are now out of date (T30-T33, T35, T70, "No support matrix"). Orchestrator's file.
+## Not done or not verified
+- Nothing was built or run. The dock descriptions were checked against text and strings, not by clicking.
+
+## review (wave 2)
 State: ready
 Updated: 2026-12-23   Reviewed: port-obs d03ea78, release-ci 6bafe5c, against overnight2/main 8d4b427
 Next action: merge both, in any order; then the four Windows host scripts named in port-obs.md.
