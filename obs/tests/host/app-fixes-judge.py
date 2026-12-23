@@ -124,6 +124,7 @@ def selftest():
 
 
 def main(argv):
+    sys.stdout.reconfigure(errors='replace')  # preset names hold characters a console code page cannot print
     if argv[:1] == ["selftest"]:
         return selftest()
     if argv[:1] == ["texture"] and len(argv) == 4:
