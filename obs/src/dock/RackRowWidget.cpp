@@ -186,6 +186,7 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
 /// Whatever is used in a row selects it (docs/06 "Selection"), so that the edge is always round the row in hand.
 void RackRowWidget::selectWhenUsed() {
   for (auto* button : findChildren<QPushButton*>()) {
+    button->installEventFilter(&rack_); // Left and Right stay Prev and Next
     if (button != header_) { // which has its own rules
       connect(button, &QPushButton::pressed, this, [this] { rack_.useRow(id_); });
     }
@@ -300,6 +301,8 @@ void RackRowWidget::buildDrawer() {
                 prefix_ + QStringLiteral("macro%1").arg(number),
                 QStringLiteral("%1 %2").arg(rack_.host().text("MilkDOBS.Macro")).arg(number));
     dial->setFixedSize(34, 34);
+    dial->setAccessibleDescription(rack_.t("Macro.Help"));
+    dial->setToolTip(dial->accessibleName() + QLatin1Char('\n') + rack_.t("Macro.Help"));
     macros_[i].bind(dial, [this, number](double v) {
       rack_.send(core::RackAction::Macro,
                  core::TargetStrip{id_},
@@ -704,6 +707,27 @@ void RackRowWidget::present(const core::RackRow& row,
                           : row.tally == core::StripSnapshot::Tally::Preview
                               ? QStringLiteral("background: #2e7d32; color: white; font-weight: bold;")
                               : QString());
+  }
+  // The header is the row's first Tab stop: it says in words what the badges and the row's edge show (docs/11 T36).
+  QStringList said{tally_->text()};
+  if (row.hold) {
+    said << rack_.t("Hold");
+  }
+  if (row.blackout) {
+    said << rack_.t("Blackout");
+  }
+  if (row.ignoreMaster) {
+    said << rack_.t("IgnoreMaster");
+  }
+  if (row.link != 0) {
+    said << rack_.t("Link.n").arg(row.link);
+  }
+  if (!row.follows.empty()) {
+    said << rack_.t("Follow.of").arg(row.followsPosition).arg(row.followOffsetBars);
+  }
+  const QString description = said.join(QStringLiteral(", "));
+  if (header_->accessibleDescription() != description) {
+    header_->setAccessibleDescription(description);
   }
 
   const QString stars = QString(row.rating, QChar(0x2605)) + (row.favourite ? QStringLiteral("\u2665") : QString());

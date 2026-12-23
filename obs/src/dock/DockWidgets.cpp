@@ -342,6 +342,23 @@ void ResetDial::mouseDoubleClickEvent(QMouseEvent*) {
   setValue(fallback_);
 }
 
+bool ResetDial::event(QEvent* event) {
+  // OBS has Delete as a window shortcut ("remove source"), which must not have it while a dial has the focus.
+  if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Delete) {
+    event->accept();
+    return true;
+  }
+  return QDial::event(event);
+}
+
+void ResetDial::keyPressEvent(QKeyEvent* event) {
+  if (event->key() == Qt::Key_Delete) {
+    setValue(fallback_);
+    return;
+  }
+  QDial::keyPressEvent(event);
+}
+
 // ---- Controls -------------------------------------------------------------------------------------------------
 
 QPushButton*

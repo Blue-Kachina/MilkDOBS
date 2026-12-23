@@ -7,6 +7,7 @@
 // Images of the rack are written to MILKDOBS_SHOT_DIR.
 
 #include <QAbstractSlider>
+#include <QAccessible>
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
@@ -14,7 +15,9 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPixmap>
@@ -238,6 +241,42 @@ QPushButton* button(RackWidget& rack, const char* name) {
 bool shot(RackWidget& rack, const char* name) {
   return rack.grab().save(QStringLiteral(MILKDOBS_SHOT_DIR "/%1.png").arg(QString::fromUtf8(name)));
 }
+
+/// A key pressed and let go, handed straight to the widget: no input reaches the desktop. No modifiers: Qt keeps those
+/// of a sent event, and the next test's click would be a Ctrl+click.
+void type(QWidget* to, int key, const QString& text = {}) {
+  QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier, text);
+  QApplication::sendEvent(to, &down);
+  QKeyEvent up(QEvent::KeyRelease, key, Qt::NoModifier, text);
+  QApplication::sendEvent(to, &up);
+}
+
+/// What Tab visits in `window`, in order: its focus chain, without what is hidden, disabled or takes no Tab.
+std::vector<QWidget*> tabStops(QWidget& window) {
+  std::vector<QWidget*> out;
+  for (QWidget* w = window.nextInFocusChain(); w != &window; w = w->nextInFocusChain()) {
+    if ((w->focusPolicy() & Qt::TabFocus) != 0 && w->focusProxy() == nullptr && w->isVisibleTo(&window) &&
+        w->isEnabled()) {
+      out.push_back(w);
+    }
+  }
+  return out;
+}
+
+/// Two strips, the first one open with its setup and a cue waiting: every control the rack has.
+struct Opened {
+  FakeHost host;
+  core::StripId first;
+  core::StripId second;
+  RackWidget rack;
+  Opened() : first(host.add("Background", 1)), second(host.add("Overlay", 2)), rack(host) {
+    open(rack, 400, 2000);
+    cueWaits(host, rack, first);
+    REQUIRE(rack.press("strip1.more"));
+    REQUIRE(rack.press("strip1.setup"));
+    settle(rack);
+  }
+};
 
 QString allText(RackWidget& rack) {
   QString out;
@@ -1435,6 +1474,201 @@ TEST_CASE("Rows say what the source says", "[dock]") {
 }
 
 // The host scripts press controls by name: a renamed or hidden control must fail here, not in OBS.
+// docs/11 T36, the part that needs no person: what a screen reader is told (QAccessible), and the keyboard.
+TEST_CASE("T36: every control of the rack has a name and a state a screen reader can say", "[dock][t36]") {
+  Opened o;
+  std::vector<QWidget*> controls = tabStops(o.rack);
+  auto* popover = o.rack.findChild<QWidget*>(QStringLiteral("master.tempo.popover"));
+  REQUIRE(popover != nullptr);
+  for (auto* w : popover->findChildren<QWidget*>()) {
+    // Its own window only: a combo box's list is another.
+    if (w->window() == popover && (w->focusPolicy() & Qt::TabFocus) != 0 && w->focusProxy() == nullptr) {
+      controls.push_back(w);
+    }
+  }
+  CHECK(controls.size() > 40);
+  for (auto* control : controls) {
+    INFO(control->metaObject()->className() << " " << control->objectName().toStdString());
+    CHECK_FALSE(control->objectName().isEmpty());
+    QAccessibleInterface* face = QAccessible::queryAccessibleInterface(control);
+    REQUIRE(face != nullptr);
+    CHECK_FALSE(face->text(QAccessible::Name).isEmpty());
+    CHECK(face->state().focusable);
+    if (auto* b = qobject_cast<QPushButton*>(control); b != nullptr && b->isCheckable()) {
+      CHECK(face->state().checkable);
+      CHECK(static_cast<bool>(face->state().checked) == b->isChecked());
+    } else if (auto* combo = qobject_cast<QComboBox*>(control)) {
+      CHECK(face->text(QAccessible::Value) == combo->currentText());
+    } else if (qobject_cast<QAbstractSlider*>(control) != nullptr || qobject_cast<QSpinBox*>(control) != nullptr) {
+      REQUIRE(face->valueInterface() != nullptr);
+      CHECK(face->valueInterface()->currentValue().isValid());
+    }
+  }
+  std::vector<QMenu*> menus{button(o.rack, "master.more")->menu()};
+  for (std::size_t i = 0; i < menus.size(); ++i) {
+    for (auto* action : menus[i]->actions()) {
+      CHECK((action->isSeparator() || !action->text().isEmpty()));
+      if (action->menu() != nullptr) {
+        menus.push_back(action->menu());
+      }
+    }
+  }
+  CHECK(menus.size() > 1);
+}
+
+TEST_CASE("T36: a row says its tally and state in words", "[dock][t36]") {
+  Opened o;
+  const auto described = [&](const char* header) {
+    return QAccessible::queryAccessibleInterface(button(o.rack, header))->text(QAccessible::Description);
+  };
+  CHECK(described("strip1.select").startsWith(o.host.text("MilkDOBS.Dock.Program")));
+  o.host.strip(o.second).snapshot.tally = core::StripSnapshot::Tally::Preview;
+  settle(o.rack);
+  CHECK(described("strip2.select") == o.host.text("MilkDOBS.Dock.Preview"));
+  o.host.strip(o.second).snapshot.tally = core::StripSnapshot::Tally::None;
+  settle(o.rack);
+  CHECK(described("strip2.select") == o.host.text("MilkDOBS.Dock.Off"));
+
+  // Blackout and "ignores master" are badges on a row: the header says them too.
+  REQUIRE(o.rack.press("strip1.blackout"));
+  REQUIRE(o.rack.press("strip1.ignoremaster"));
+  o.host.strip(o.first).snapshot.blackout = true;
+  settle(o.rack);
+  CHECK(described("strip1.select").contains(o.host.text("MilkDOBS.Dock.Blackout")));
+  CHECK(described("strip1.select").contains(o.host.text("MilkDOBS.Dock.IgnoreMaster")));
+}
+
+TEST_CASE("T36: Tab goes through the header, the rows as they are laid out, then the transport", "[dock][t36]") {
+  Opened o;
+  const auto zone = [](const QString& name) {
+    if (name.startsWith(QStringLiteral("strip"))) {
+      return name.mid(5, name.indexOf(QLatin1Char('.')) - 5).toInt();
+    }
+    return name.startsWith(QStringLiteral("master.reach")) || name == QStringLiteral("master.more") ? 0 : 100;
+  };
+  const auto check = [&](const std::vector<int>& rows) {
+    std::vector<int> seen;
+    std::string walk;
+    QWidget* last = nullptr;
+    for (auto* w : tabStops(o.rack)) {
+      const int z = zone(w->objectName());
+      walk += w->objectName().toStdString() + " ";
+      if (seen.empty() || seen.back() != z) {
+        seen.push_back(z);
+      }
+      if (last != nullptr && zone(last->objectName()) == z && z != 100) {
+        // Within a header or a row: down, or to the right on the same line.
+        const QPoint a = last->mapTo(&o.rack, last->rect().center());
+        const QPoint b = w->mapTo(&o.rack, w->rect().center());
+        const bool sameLine = std::abs(b.y() - a.y()) <= obs::kMinTarget / 2;
+        INFO(last->objectName().toStdString() << " then " << w->objectName().toStdString());
+        CHECK((sameLine ? b.x() > a.x() : b.y() > a.y()));
+      }
+      last = w;
+    }
+    std::vector<int> want{0};
+    want.insert(want.end(), rows.begin(), rows.end());
+    want.push_back(100);
+    INFO(walk);
+    CHECK(seen == want);
+  };
+  check({1, 2});
+
+  o.host.add("Third", 3); // a source that appears later
+  settle(o.rack);
+  check({1, 2, 3});
+
+  o.host.strip(o.first).snapshot.tally = core::StripSnapshot::Tally::None;
+  auto prefs = o.rack.viewPrefs();
+  prefs.programFirst = true;
+  o.rack.setViewPrefs(prefs);
+  settle(o.rack);
+  check({2, 3, 1});
+}
+
+/// The widget that gives a person at the keyboard this action, or the key that does. A new action has to be added here.
+std::vector<const char*> keyboardRoute(core::RackAction action) {
+  using A = core::RackAction;
+  switch (action) {
+    case A::Prev: return {"strip1.prev", "master.prev"};
+    case A::Next: return {"strip1.next", "master.next"};
+    case A::Random: return {"strip1.random", "master.random"};
+    case A::Back: return {"strip1.back"};
+    case A::Take: return {"strip1.take"};
+    case A::Cut: return {"strip1.cut"};
+    case A::TakeAll: return {"master.takeall"};
+    case A::Shuffle: return {"strip1.shuffle", "master.shuffle"};
+    case A::Hold: return {"strip1.hold", "master.hold"};
+    case A::Blackout: return {"strip1.blackout", "master.blackout"};
+    case A::Tap: return {"master.tap"};
+    case A::Panic: return {"master.panic"};
+    case A::Cancel: return {"strip1.cancel"};
+    case A::HalfTempo: return {"master.half"};
+    case A::DoubleTempo: return {"master.double"};
+    case A::Quantize: return {"master.quantize"};
+    case A::ReachAll: return {"master.reach.all"};
+    case A::ReachOnAir: return {"master.reach.program"};
+    case A::Crossfade: return {"master.crossfade"};
+    case A::Fade: return {"strip1.fade"};
+    case A::Macro: return {"strip1.macro1", "strip1.macro8"};
+    case A::Group: return {"strip1.side"};
+    case A::Leader: return {"master.leader"};
+    case A::Link: return {"strip1.link"};
+    case A::Follow: return {"strip1.follow", "strip1.followbars"};
+    case A::Rate: return {"strip1.rate1", "strip1.rate5"};
+    case A::AutoMode: return {"strip1.auto"};
+    case A::AudioInput: return {"strip1.audio"};
+    case A::IgnoreMaster: return {"strip1.ignoremaster"};
+    case A::Favourite: return {"strip1.favourite"};
+  }
+  return {};
+}
+
+TEST_CASE("T36: every action of the rack can be had from the keyboard", "[dock][t36]") {
+  Opened o;
+  auto* popover = o.rack.findChild<QWidget*>(QStringLiteral("master.tempo.popover"));
+  for (int i = 0; i <= static_cast<int>(core::RackAction::Favourite); ++i) {
+    const auto route = keyboardRoute(static_cast<core::RackAction>(i));
+    REQUIRE_FALSE(route.empty());
+    for (const char* name : route) {
+      auto* w = o.rack.findChild<QWidget*>(QString::fromLatin1(name));
+      INFO("action " << i << ": " << name);
+      REQUIRE(w != nullptr);
+      CHECK((w->focusPolicy() & Qt::TabFocus) != 0);
+      // In the popover: Tab goes round inside it once its button has opened it.
+      CHECK((popover->isAncestorOf(w) || w->isVisibleTo(&o.rack)));
+    }
+  }
+  // The popover and the menu open from a Tab stop.
+  CHECK((button(o.rack, "master.tempo")->focusPolicy() & Qt::TabFocus) != 0);
+  CHECK(button(o.rack, "master.more")->menu() != nullptr);
+  CHECK((button(o.rack, "master.more")->focusPolicy() & Qt::TabFocus) != 0);
+}
+
+TEST_CASE("T36: a focused button takes Space, and the dock's other keys still work from it", "[dock][t36]") {
+  Opened o;
+  REQUIRE(o.rack.press("select.2"));
+  o.host.took();
+  type(button(o.rack, "strip1.hold"), Qt::Key_Space); // presses that button: not TAKE on the selection
+  CHECK(o.host.took() == std::vector<std::string>{"1:hold"});
+  type(button(o.rack, "strip1.hold"), Qt::Key_Right); // Next, on what is selected: using strip 1 selected it
+  CHECK(o.host.took() == std::vector<std::string>{"1:cue_next", "1:take"});
+  type(button(o.rack, "strip1.prev"), Qt::Key_2, QStringLiteral("2"));
+  CHECK(o.rack.selection() == std::vector<core::StripId>{o.second});
+  type(button(o.rack, "master.prev"), Qt::Key_1, QStringLiteral("1"));
+  CHECK(o.rack.selection() == std::vector<core::StripId>{o.first});
+}
+
+TEST_CASE("T36: a macro dial goes back to its default from the keyboard too", "[dock][t36]") {
+  Opened o;
+  auto* dial = o.rack.findChild<QAbstractSlider*>(QStringLiteral("strip1.macro1"));
+  REQUIRE(dial != nullptr);
+  const int fallback = dial->value();
+  dial->setValue(fallback + 100);
+  type(dial, Qt::Key_Delete);
+  CHECK(dial->value() == fallback);
+}
+
 TEST_CASE("Every dock step of the host scripts finds its control", "[dock][host-scripts]") {
   struct Script {
     const char* name;

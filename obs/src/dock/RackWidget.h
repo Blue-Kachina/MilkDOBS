@@ -100,6 +100,9 @@ public:
   /// Called each time the dock is shown.
   std::function<void()> onShow;
 
+  /// Installed on the dock's buttons: Qt would use Left and Right to move the focus, docs/06 has them as Prev and Next.
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
   // ---- For the rows ----
   [[nodiscard]] DockHost& host() noexcept { return host_; }
   [[nodiscard]] QString t(const char* key) const; ///< "MilkDOBS.Dock.<key>".
@@ -144,6 +147,8 @@ private:
   void applyViewPrefs();
   void refreshRows(std::int64_t nowNs);
   void layoutRows(const std::vector<core::StripId>& order);
+  /// Tab goes through the header, the rows as laid out, then the transport; Qt's own order is that of creation.
+  void orderTabs();
   void refreshMaster(std::int64_t nowNs);
   void report(const core::Result& result, const QString& label);
   void dropRows();

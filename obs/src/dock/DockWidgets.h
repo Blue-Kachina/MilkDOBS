@@ -112,12 +112,14 @@ protected:
   void keyPressEvent(QKeyEvent* event) override;
 };
 
-/// A dial that draws its value as an arc and goes back to its default on a double-click.
+/// A dial that draws its value as an arc and goes back to its default on a double-click, or on Delete.
 class ResetDial final : public QDial {
 public:
   ResetDial(QWidget* parent, double fallback);
 
 protected:
+  bool event(QEvent* event) override;
+  void keyPressEvent(QKeyEvent* event) override;
   void paintEvent(QPaintEvent* event) override;
   void mouseDoubleClickEvent(QMouseEvent* event) override;
 
