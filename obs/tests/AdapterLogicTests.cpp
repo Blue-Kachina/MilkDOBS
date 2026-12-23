@@ -95,6 +95,67 @@ TEST_CASE("pullPcm keeps the newest frames when more than maxFrames are pending"
   CHECK(out[(n - 1) * 2] == static_cast<float>(31 * 480 - 1));
 }
 
+TEST_CASE("pullPcm does not count what a parked deck passes over as skipped audio", "[obs][pcm]") {
+  core::AudioRing ring(65536, 2);
+  const std::int64_t t0 = 1'000'000'000;
+  writePackets(ring, 0, 130, t0);
+  PcmCursor cursor;
+  PcmCounters counters;
+  obs::DeckFeed feed;
+  std::vector<float> out(4096 * 2);
+  const auto pull = [&](std::int64_t packets) {
+    return obs::pullPcm(ring, cursor, t0 + packets * kPacketNs, out.data(), 4096, 800, counters, feed.state());
+  };
+  feed.setRendering(true);
+  REQUIRE(pull(1) == 480);
+
+  // Parked. A preset warming up on it pulls once, long after: the newest frames, and nothing lost.
+  feed.setRendering(false);
+  REQUIRE(pull(30) == 4096);
+  CHECK(out[(4096 - 1) * 2] == static_cast<float>(30 * 480 - 1));
+  CHECK(counters.skippedFrames == 0);
+
+  // It takes over seconds later: the same for its first frame.
+  feed.setRendering(true);
+  REQUIRE(pull(60) == 4096);
+  CHECK(out[(4096 - 1) * 2] == static_cast<float>(60 * 480 - 1));
+  CHECK(counters.skippedFrames == 0);
+
+  // Parked and back between two of its frames (it never pulled while parked): still not a loss.
+  feed.setRendering(false);
+  feed.setRendering(true);
+  REQUIRE(pull(75) == 4096);
+  CHECK(counters.skippedFrames == 0);
+
+  // A strip OBS did not show for a while.
+  feed.resumed();
+  CHECK((feed.state() & obs::DeckFeed::kRendering) != 0);
+  REQUIRE(pull(90) == 4096);
+  CHECK(counters.skippedFrames == 0);
+
+  // Rendering all along and 20 packets late: that audio is lost, and counted.
+  REQUIRE(pull(110) == 4096);
+  CHECK(counters.skippedFrames == 20 * 480 - 4096);
+}
+
+TEST_CASE("DeckFeed keeps bit 0 and counts every change while two threads write it", "[obs][pcm][threads]") {
+  obs::DeckFeed feed;
+  constexpr int kEach = 20000;
+  std::thread worker([&] {
+    for (int i = 0; i < kEach; ++i) {
+      feed.setRendering(i % 2 == 0);
+    }
+  });
+  std::thread graphics([&] {
+    for (int i = 0; i < kEach; ++i) {
+      feed.resumed();
+    }
+  });
+  worker.join();
+  graphics.join();
+  CHECK(feed.state() == 4U * kEach); // 2 for each change, none lost; the last setRendering was "off"
+}
+
 TEST_CASE("pullPcm counts audio_late and uses the newest audio when V is ahead of it", "[obs][pcm]") {
   core::AudioRing ring(65536, 2);
   const std::int64_t t0 = 1'000'000'000;

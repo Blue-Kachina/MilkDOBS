@@ -244,6 +244,8 @@ private:
   void stepDecks(std::int64_t v, std::int64_t interval);
   [[nodiscard]] bool stepPreroll(engine::Deck& incoming, bool burn);
   void stopPreroll(engine::Deck& incoming);
+  /// engine::Deck::setRendering, noted for the audio counters first.
+  void setRendering(std::size_t slot, bool on) noexcept;
   void cueFailed(const std::string& reason);
   void commitTake(std::int64_t v, std::int64_t interval);
   void finishTake(std::int64_t interval);
@@ -301,6 +303,7 @@ private:
   core::Settings settings_;
   bool haveSettings_ = false;
   std::array<std::unique_ptr<engine::Deck>, 2> decks_;
+  std::array<DeckFeed, 2> deckFeeds_; // whether each deck is meant to be pulling audio: for audio_skipped_frames
   std::array<Slot, 2> slots_;
   int live_ = 0;
   bool decksReady_ = false;
@@ -673,6 +676,11 @@ void VisualizerSource::videoTick() {
     lastTickWallNs_ = 0;
     return; // decks park: with no tick they render nothing (docs/02 show/hide)
   }
+  if (lastTickWallNs_ == 0) { // OBS did not show the strip: what its decks pass over is not lost audio
+    for (DeckFeed& feed : deckFeeds_) {
+      feed.resumed();
+    }
+  }
   {
     const std::int64_t wall = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
     tickGapNs_ = lastTickWallNs_ != 0 ? wall - lastTickWallNs_ : 0;
@@ -1018,10 +1026,12 @@ engine::Deck::Config VisualizerSource::deckConfig(int index) {
   };
   const std::size_t firstFeed = static_cast<std::size_t>(sampleRate_ / static_cast<std::uint32_t>(std::max(c.fps, 1)));
   auto cursor = std::make_shared<PcmCursor>(); // this deck's thread only
-  c.pcm = [this, cursor, firstFeed](std::int64_t v, float* out, std::size_t maxFrames) -> std::size_t {
+  DeckFeed* feed = &deckFeeds_[static_cast<std::size_t>(index)];
+  feed->setRendering(false); // a new deck is parked
+  c.pcm = [this, cursor, firstFeed, feed](std::int64_t v, float* out, std::size_t maxFrames) -> std::size_t {
     PcmCounters counters;
     const std::size_t n = pullPcm(ring_, *cursor, v - visualOffsetNs_.load(std::memory_order_relaxed), out, maxFrames,
-                                  firstFeed, counters);
+                                  firstFeed, counters, feed->state());
     if (counters.late != 0) {
       audioLate_.fetch_add(counters.late, std::memory_order_relaxed);
       audioLateByUs_.add(static_cast<std::uint32_t>(std::clamp<std::int64_t>(counters.lateByNs / 1000, 0, 10'000'000)));
@@ -1540,7 +1550,7 @@ void VisualizerSource::startInitial() {
       auto& deck = *decks_[static_cast<std::size_t>(live_)];
       slots_[static_cast<std::size_t>(live_)].loading = false;
       deck.mailbox().requestReserve();
-      deck.setRendering(true);
+      setRendering(static_cast<std::size_t>(live_), true);
       if (director_) {
         director_->setLivePreset(path);
         wantCue_ = director_->cuePreset(); // decks rebuilt at a new size: the cue has to be loaded again
@@ -1926,14 +1936,14 @@ void VisualizerSource::cueFailed(const std::string& reason) {
 /// Returns true once the incoming deck has delivered three frames of its own (M2 finding) and the slack reserve on top
 /// (finding 6e), or has had a second to.
 bool VisualizerSource::stepPreroll(engine::Deck& incoming, bool burn) {
+  const auto cue = static_cast<std::size_t>(1 - live_);
   const auto startRendering = [&] {
     publishedBefore_ = incoming.mailbox().publishedCount();
     incoming.setThreadPriority(1);
     incoming.mailbox().requestReserve(); // filled now, while nobody sees this deck
-    incoming.setRendering(true);
+    setRendering(cue, true);
     preroll_ = Preroll::Rendering;
   };
-  const auto cue = static_cast<std::size_t>(1 - live_);
   engine::Deck& outgoing = *decks_[static_cast<std::size_t>(live_)];
   switch (preroll_) {
   case Preroll::None:
@@ -1972,12 +1982,17 @@ bool VisualizerSource::stepPreroll(engine::Deck& incoming, bool burn) {
   return false;
 }
 
+void VisualizerSource::setRendering(std::size_t slot, bool on) noexcept {
+  deckFeeds_[slot].setRendering(on);
+  decks_[slot]->setRendering(on);
+}
+
 void VisualizerSource::stopPreroll(engine::Deck& incoming) {
   if (preroll_ == Preroll::None) {
     return;
   }
   preroll_ = Preroll::None;
-  incoming.setRendering(false);
+  setRendering(&incoming == decks_[0].get() ? 0 : 1, false);
   incoming.setThreadPriority(-1);
 }
 
@@ -1988,7 +2003,7 @@ void VisualizerSource::commitTake(std::int64_t v, std::int64_t interval) {
   pending_ = {};
   running_.fireV = fireV;
   if (!showing) {
-    decks_[static_cast<std::size_t>(1 - live_)]->setRendering(true);
+    setRendering(static_cast<std::size_t>(1 - live_), true);
     decks_[static_cast<std::size_t>(1 - live_)]->setThreadPriority(1);
     running_.blendNs = 0;
   }
@@ -2012,7 +2027,7 @@ void VisualizerSource::commitTake(std::int64_t v, std::int64_t interval) {
 void VisualizerSource::finishTake(std::int64_t interval) {
   const int next = 1 - live_;
   engine::Deck& outgoing = *decks_[static_cast<std::size_t>(live_)];
-  outgoing.setRendering(false); // parked with its preset loaded: Back is instant
+  setRendering(static_cast<std::size_t>(live_), false); // parked with its preset loaded: Back is instant
   outgoing.setThreadPriority(-1);
   ComposeState settled;
   settled.live = static_cast<std::int8_t>(next);
