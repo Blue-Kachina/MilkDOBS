@@ -37,13 +37,17 @@ bool waitFor(const std::function<bool()>& done, int ms = 5000) {
   return true;
 }
 
-/// Ticks a rendering deck `count` times, waiting for each frame.
+/// Ticks a rendering deck until it has rendered `count` frames, waiting for each. A tick may be throttled (two frames
+/// unfinished on a slow GPU, or on llvmpipe): the deck then rightly renders nothing until the next one.
 bool run(Deck& deck, std::int64_t& v, int count) {
-  for (int i = 0; i < count; ++i) {
-    const std::uint64_t before = deck.framesRendered();
+  const std::uint64_t target = deck.framesRendered() + static_cast<std::uint64_t>(count);
+  const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5) * count;
+  while (deck.framesRendered() < target) {
+    const std::uint64_t before = deck.framesRendered() + deck.gpuThrottledTicks();
     v += kInterval;
     deck.tick(v, kInterval);
-    if (!waitFor([&] { return deck.framesRendered() > before; })) {
+    if (!waitFor([&] { return deck.framesRendered() + deck.gpuThrottledTicks() > before; }) ||
+        std::chrono::steady_clock::now() > end) {
       return false;
     }
   }

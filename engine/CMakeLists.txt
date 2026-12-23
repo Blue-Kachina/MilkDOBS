@@ -4,8 +4,10 @@ if(WIN32)
   set(platform_sources src/GlContext.Wgl.cpp src/Platform.Windows.cpp src/InteropPublisher.cpp)
   set(platform_libraries opengl32 user32 gdi32 d3d11 dxgi)
 else()
-  message(STATUS "milkdobs_engine: Windows (WGL) only for now; Linux and macOS are M8 and M9")
-  return()
+  find_package(OpenGL REQUIRED COMPONENTS OpenGL EGL) # Ubuntu: libgl-dev libopengl-dev libegl-dev
+  find_package(Threads REQUIRED)
+  set(platform_sources src/GlContext.Egl.cpp src/Platform.Posix.cpp src/InteropPublisher.None.cpp)
+  set(platform_libraries OpenGL::OpenGL OpenGL::EGL Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 
 add_library(milkdobs_engine STATIC

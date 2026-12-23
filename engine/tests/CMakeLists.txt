@@ -11,6 +11,8 @@ add_executable(milkdobs_engine_tests
 )
 if(WIN32)
   target_sources(milkdobs_engine_tests PRIVATE InteropPublisherTests.cpp)
+else()
+  target_sources(milkdobs_engine_tests PRIVATE InteropUnavailableTests.cpp)
 endif()
 milkdobs_test_no_crash_dialogs(milkdobs_engine_tests)
 
