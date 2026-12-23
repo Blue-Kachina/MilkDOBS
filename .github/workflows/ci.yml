@@ -7,7 +7,9 @@ name: ci
 
 on:
   push:
+    paths-ignore: ['records/**', 'docs/**'] # runners are not spent on notes
   pull_request:
+    paths-ignore: ['records/**', 'docs/**']
 
 permissions:
   contents: read
