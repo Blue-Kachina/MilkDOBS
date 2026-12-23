@@ -6,11 +6,13 @@
 // a mouse press, where one matters, is a Qt event handed straight to the widget.
 // Images of the rack are written to MILKDOBS_SHOT_DIR.
 
+#include <QAbstractItemView>
 #include <QAbstractSlider>
 #include <QAccessible>
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDir>
 #include <QDockWidget>
 #include <QDragEnterEvent>
@@ -1945,6 +1947,158 @@ TEST_CASE("T36: a macro dial goes back to its default from the keyboard too", "[
   dial->setValue(fallback + 100);
   type(dial, Qt::Key_Delete);
   CHECK(dial->value() == fallback);
+}
+
+TEST_CASE("A macro dial is dragged up and down like in a DAW, and Ctrl+click resets it", "[dock][macros]") {
+  Opened o;
+  auto* dial = o.rack.findChild<QAbstractSlider*>(QStringLiteral("strip1.macro1"));
+  REQUIRE(dial != nullptr);
+  const int fallback = dial->value();
+  const auto mouse = [&](QEvent::Type type, QPoint at, Qt::KeyboardModifiers keys = Qt::NoModifier) {
+    const bool move = type == QEvent::MouseMove;
+    const bool up = type == QEvent::MouseButtonRelease;
+    QMouseEvent event(type,
+                      at,
+                      dial->mapToGlobal(at),
+                      move ? Qt::NoButton : Qt::LeftButton,
+                      up ? Qt::NoButton : Qt::LeftButton,
+                      keys);
+    QApplication::sendEvent(dial, &event);
+  };
+  const auto macros = [&] {
+    std::vector<core::Verb> out;
+    for (const auto& sent : std::exchange(o.host.sent, {})) {
+      out.push_back(sent.command.verb);
+    }
+    return out;
+  };
+  o.host.sent.clear();
+
+  // A click changes nothing, wherever on the dial it lands.
+  for (const QPoint at : {QPoint(3, 3), QPoint(30, 5), QPoint(17, 32)}) {
+    mouse(QEvent::MouseButtonPress, at);
+    mouse(QEvent::MouseButtonRelease, at);
+    CHECK(dial->value() == fallback);
+  }
+  settle(o.rack);
+  CHECK(macros().empty());
+
+  // Up is more, down is less, sideways nothing; it goes on outside the dial and stops at the ends.
+  REQUIRE(dial->value() == 500);
+  mouse(QEvent::MouseButtonPress, {10, 10});
+  mouse(QEvent::MouseMove, {90, 10});
+  CHECK(dial->value() == 500);
+  mouse(QEvent::MouseMove, {10, -20}); // 30 of 150 pixels
+  CHECK(dial->value() == 700);
+  settle(o.rack);
+  CHECK(dial->value() == 700); // the source's older value does not pull it back
+  CHECK(macros().size() == 1);
+  mouse(QEvent::MouseMove, {10, 10});
+  CHECK(dial->value() == 500);
+  mouse(QEvent::MouseMove, {10, -20}, Qt::ShiftModifier); // a tenth of it
+  CHECK(dial->value() == 520);
+  mouse(QEvent::MouseMove, {10, -900});
+  CHECK(dial->value() == dial->maximum());
+  mouse(QEvent::MouseMove, {10, -885}); // turning round answers at once
+  CHECK(dial->value() == 900);
+  mouse(QEvent::MouseMove, {10, 900});
+  CHECK(dial->value() == dial->minimum());
+  mouse(QEvent::MouseButtonRelease, {10, 900});
+  mouse(QEvent::MouseMove, {10, 10}); // let go
+  CHECK(dial->value() == dial->minimum());
+
+  dial->setValue(fallback + 200);
+  mouse(QEvent::MouseButtonPress, {5, 5}, Qt::ControlModifier);
+  CHECK(dial->value() == fallback);
+  mouse(QEvent::MouseMove, {5, -60}, Qt::ControlModifier); // and that is no drag
+  CHECK(dial->value() == fallback);
+  mouse(QEvent::MouseButtonRelease, {5, -60});
+  settle(o.rack);
+  CHECK(macros().size() == 1);
+
+  // A take in the middle of a drag ends it: the old value is not carried into the new preset.
+  mouse(QEvent::MouseButtonPress, {10, 10});
+  core::copySnapshotText(o.host.strip(o.first).snapshot.macroNames[0], "Swirl");
+  settle(o.rack);
+  mouse(QEvent::MouseMove, {10, -50});
+  CHECK(dial->value() == fallback);
+  mouse(QEvent::MouseButtonRelease, {10, -50});
+}
+
+TEST_CASE("The tag box of a row gets shorter while one types", "[dock][filter]") {
+  Opened o;
+  o.rack.show();
+  settle(o.rack);
+  auto* tag = o.rack.findChild<QComboBox*>(QStringLiteral("strip1.filter.tag"));
+  REQUIRE(tag != nullptr);
+  REQUIRE(tag->completer() != nullptr);
+  auto* list = tag->completer()->popup();
+  const auto left = [&] {
+    QStringList out;
+    for (int i = 0; i < list->model()->rowCount(); ++i) {
+      out << list->model()->index(i, 0).data().toString();
+    }
+    return out;
+  };
+  const auto sets = [&] {
+    std::vector<std::string> out;
+    for (const auto& sent : std::exchange(o.host.sent, {})) {
+      CHECK(sent.command.args.text == "tag_filter");
+      out.push_back(sent.command.args.value);
+    }
+    return out;
+  };
+  using Sets = std::vector<std::string>;
+  REQUIRE(tag->count() == 4); // any, and three
+  const QString any = tag->itemText(0);
+  o.host.sent.clear();
+
+  tag->showPopup();
+  CHECK(list->isVisible());
+  CHECK(left().size() == 4);
+  CHECK(tag->lineEdit()->selectedText() == any); // typing replaces it
+  type(tag, Qt::Key_L, QStringLiteral("L")); // anywhere in the word, whatever its capitals
+  CHECK(tag->lineEdit()->text() == QStringLiteral("L"));
+  CHECK(left().contains(QStringLiteral("calm")));
+  CHECK(left().size() < 4);
+  settle(o.rack);
+  CHECK(tag->lineEdit()->text() == QStringLiteral("L")); // the refresh leaves the typing alone
+  type(tag, Qt::Key_M, QStringLiteral("m"));
+  CHECK(left() == QStringList{QStringLiteral("calm")});
+  CHECK(shot(o.rack, "rack-tag-typed"));
+  CHECK(sets().empty()); // nothing is sent until it is chosen
+  type(tag, Qt::Key_Return);
+  CHECK(sets() == Sets{"calm"}); // and Enter is not TAKE here
+  CHECK_FALSE(list->isVisible());
+  CHECK(tag->currentText() == QStringLiteral("calm"));
+
+  // Esc, and Enter on something that is no tag, go back.
+  for (const int key : {Qt::Key_Escape, Qt::Key_Return}) {
+    tag->showPopup();
+    type(tag, Qt::Key_Z, QStringLiteral("z"));
+    type(tag, Qt::Key_1, QStringLiteral("1"));
+    type(tag, key);
+    CHECK(tag->currentText() == QStringLiteral("calm"));
+    CHECK(sets().empty());
+    CHECK_FALSE(list->isVisible());
+  }
+
+  // A line marked with the arrows, and a click on one.
+  tag->showPopup();
+  CHECK(left().size() == 4);
+  list->setCurrentIndex(list->model()->index(1, 0));
+  type(tag, Qt::Key_Return);
+  CHECK(sets() == Sets{tag->itemText(1).toStdString()});
+  tag->showPopup();
+  emit list->clicked(list->model()->index(2, 0));
+  CHECK(sets() == Sets{tag->itemText(2).toStdString()});
+
+  // Emptied: any tag.
+  tag->showPopup();
+  type(tag, Qt::Key_Backspace);
+  type(tag, Qt::Key_Return);
+  CHECK(sets() == Sets{""});
+  CHECK(tag->currentText() == any);
 }
 
 TEST_CASE("A knob is named after what it does in the preset on screen, and one that does nothing is off", "[dock][macros]") {

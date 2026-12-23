@@ -5,9 +5,11 @@
 // pictures go to dock-shots, for people to look at. LibraryDockTests.cpp times it with a full pack.
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QAccessible>
 #include <QApplication>
 #include <QComboBox>
+#include <QCompleter>
 #include <QFile>
 #include <QKeyEvent>
 #include <QLabel>
@@ -270,6 +272,30 @@ TEST_CASE("folder names are switched off as tags in their panel", "[library][doc
   f.find("library.folders.done")->click();
   CHECK(f.tree().isVisible());
   CHECK(f.edits.empty()); // nothing is ever written to a preset
+}
+
+TEST_CASE("the library's tag box gets shorter while one types, and filters when a tag is chosen", "[library][dock]") {
+  Fixture f;
+  f.fill();
+  auto* tag = f.find<QComboBox>("library.tags");
+  auto* list = tag->completer()->popup();
+  const auto type = [&](int key, const QString& text) {
+    QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier, text);
+    QApplication::sendEvent(tag, &event);
+  };
+  tag->showPopup();
+  CHECK(list->model()->rowCount() == tag->count());
+  CHECK(list->grab().save(QStringLiteral(MILKDOBS_SHOT_DIR "/library-tag-list.png")));
+  for (const char letter : {'f', 'l', 'o', 'w'}) {
+    type(Qt::Key_A + (letter - 'a'), QString(QLatin1Char(letter)));
+  }
+  REQUIRE(list->model()->rowCount() == 1);
+  CHECK(list->model()->index(0, 0).data().toString() == "wire flower");
+  CHECK(f.widget->rows() == 18); // not yet
+  type(Qt::Key_Return, {});
+  CHECK(tag->currentData().toString() == "wire flower");
+  CHECK(f.widget->rows() == 5);
+  CHECK(f.cued.empty());
 }
 
 TEST_CASE("the line under the title says where a cue goes", "[library][dock]") {

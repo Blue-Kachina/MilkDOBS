@@ -106,6 +106,7 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 - They work like the library's search. The count says how many presets match. A closed row shows a funnel while a filter is on; it is amber when nothing matches.
 - **A pick by hand is never filtered:** the library, a drop, `cue`, Back and Previous.
 - When nothing matches, Next, Random and auto change nothing. The filter is not dropped behind the user's back.
+- **The tag boxes** (here and in the library) shorten their list while one types: the letters may be anywhere in the tag. Enter takes the marked line, the tag as typed, or else the first one left; a click takes that line. Nothing is sent before that. Esc, or leaving the box half typed, puts the old tag back; an emptied box means any tag.
 - A new filter also replaces a preset that auto had already chosen, if that one does not match. A cue somebody made stays.
 - The library's loader thread does the matching. A Next right after a change waits for the answer, 500 ms at most.
 
@@ -152,7 +153,7 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 | Shuffle | A toggle for how Next and auto pick a preset. Lit when `selection` is `shuffle` or `weighted`. On sets `shuffle`; off sets `sequential`. `weighted` is chosen in the properties dialog. | Settings (`selection`) |
 | TAKE / CUT | TAKE arms the cue for the next quantize boundary; pressing again while armed fires it now, so the button then reads "Take now" in amber. CUT fires immediately once READY, with no blend. Both are under More and only there while a cue made by somebody waits (D42); before that the place is a drop zone, which also opens the library when clicked. Cancel forgets the cue. | ControlBus |
 | HOLD, B/O | HOLD freezes auto-advance and keeps LIVE. B/O fades this strip to black or transparent over the blend time; it is a toggle that stays lit. | ControlBus |
-| Macros M1–M8 | Knobs. Double-click resets to the preset's default. **They belong to the preset** (D49): each one brings its own names and starting values, and a knob it does not use is off. A `.milk` gets its macros while it loads. | Snapshot (names, values, defaults) |
+| Macros M1–M8 | Knobs that work like the ones in a DAW (D53): hold and drag up or down, 150 px for the whole range, a tenth of that with Shift. A click alone changes nothing. Ctrl+click, double-click or Delete goes back to the preset's default. **They belong to the preset** (D49): each one brings its own names and starting values, and a knob it does not use is off. A `.milk` gets its macros while it loads. | Snapshot (names, values, defaults) |
 | Fade | The vertical or horizontal fader for this strip. It makes the strip transparent by default (lower layers show through) or fades it to black, set per source (`fade_mode`, D44). | Settings |
 
 ## The master section

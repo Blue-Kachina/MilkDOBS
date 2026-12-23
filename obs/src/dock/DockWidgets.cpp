@@ -6,11 +6,16 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
+#include <QCompleter>
 #include <QIconEngine>
 #include <QKeyEvent>
+#include <QLineEdit>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
+#include <QScreen>
+#include <QScrollBar>
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QStylePainter>
@@ -30,6 +35,8 @@ QColor mutedText(const QPalette& palette) {
 }
 
 namespace {
+constexpr double kDragPixels = 150.0; // a dial's whole range
+constexpr double kFineDrag = 0.1;     // with Shift
 constexpr int kEchoMs = 600; // how long a moved control ignores the source's older value
 constexpr const char* kInkWhenOn = "milkdobsInkWhenOn";
 
@@ -382,7 +389,9 @@ void PassingScrollArea::keyPressEvent(QKeyEvent* event) {
 }
 
 ResetDial::ResetDial(QWidget* parent, double fallback)
-    : QDial(parent), fallback_(static_cast<int>(std::lround(fallback * kSteps))) {}
+    : QDial(parent), fallback_(static_cast<int>(std::lround(fallback * kSteps))) {
+  setCursor(Qt::SizeVerCursor);
+}
 
 void ResetDial::setFallback(double fallback) { fallback_ = static_cast<int>(std::lround(fallback * kSteps)); }
 
@@ -410,11 +419,49 @@ void ResetDial::paintEvent(QPaintEvent*) {
   }
 }
 
-void ResetDial::mouseDoubleClickEvent(QMouseEvent*) {
-  setValue(fallback_);
+// QDial would jump to the angle under the mouse: none of these reach it.
+void ResetDial::mousePressEvent(QMouseEvent* event) {
+  if (event->button() != Qt::LeftButton) {
+    event->ignore();
+    return;
+  }
+  if (event->modifiers().testFlag(Qt::ControlModifier)) {
+    setValue(fallback_);
+    return;
+  }
+  dragged_ = value();
+  lastY_ = event->globalPosition().y();
+  setSliderDown(true); // the source's own value waits until the mouse lets go
+}
+
+void ResetDial::mouseMoveEvent(QMouseEvent* event) {
+  if (!isSliderDown()) {
+    return;
+  }
+  const double y = event->globalPosition().y();
+  const double fine = event->modifiers().testFlag(Qt::ShiftModifier) ? kFineDrag : 1.0;
+  dragged_ += (lastY_ - y) * fine * (maximum() - minimum()) / kDragPixels;
+  dragged_ = std::clamp(dragged_, static_cast<double>(minimum()), static_cast<double>(maximum()));
+  lastY_ = y;
+  setValue(static_cast<int>(std::lround(dragged_)));
+}
+
+void ResetDial::mouseReleaseEvent(QMouseEvent* event) {
+  if (event->button() == Qt::LeftButton) {
+    setSliderDown(false);
+  }
+}
+
+void ResetDial::mouseDoubleClickEvent(QMouseEvent* event) {
+  if (event->button() == Qt::LeftButton) {
+    setValue(fallback_);
+  }
 }
 
 bool ResetDial::event(QEvent* event) {
+  if (event->type() == QEvent::EnabledChange || event->type() == QEvent::Hide) {
+    setSliderDown(false); // it will not hear that the mouse lets go
+  }
   // OBS has Delete as a window shortcut ("remove source"), which must not have it while a dial has the focus.
   if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Delete) {
     event->accept();
@@ -429,6 +476,162 @@ void ResetDial::keyPressEvent(QKeyEvent* event) {
     return;
   }
   QDial::keyPressEvent(event);
+}
+
+// ---- PickBox --------------------------------------------------------------------------------------------------
+
+PickBox::PickBox(QWidget* parent) : QComboBox(parent) {
+  setEditable(true);
+  setInsertPolicy(QComboBox::NoInsert);
+  completer()->setCompletionMode(QCompleter::PopupCompletion);
+  completer()->setFilterMode(Qt::MatchContains);
+  completer()->setCaseSensitivity(Qt::CaseInsensitive);
+  completer()->setMaxVisibleItems(20);
+  lineEdit()->installEventFilter(this);
+  connect(lineEdit(), &QLineEdit::textEdited, this, [this] { typing_ = true; });
+  connect(this, &QComboBox::activated, this, [this] { // by Enter, or by a click in the list
+    settle();
+    if (byMouse_ && hasFocus()) {
+      for (QWidget* up = parentWidget(); up != nullptr; up = up->parentWidget()) {
+        if (up->focusPolicy() == Qt::StrongFocus) { // the rack, whose keys then mean what docs/06 says again
+          up->setFocus(Qt::OtherFocusReason);
+          break;
+        }
+      }
+    }
+  });
+}
+
+bool PickBox::choosing() const {
+  return typing_ || completer()->popup()->isVisible();
+}
+
+void PickBox::settle() {
+  typing_ = false;
+  completer()->popup()->hide();
+  const QString shown = currentIndex() < 0 ? QString() : itemText(currentIndex());
+  if (lineEdit()->text() != shown) {
+    lineEdit()->setText(shown);
+  }
+  lineEdit()->deselect();
+}
+
+void PickBox::choose(int index) {
+  if (index < 0) {
+    settle();
+    return;
+  }
+  setCurrentIndex(index);
+  emit activated(index);
+}
+
+/// What Enter means: the line that is marked in the list, the item that is written out, or the first one left.
+int PickBox::typedItem() const {
+  const auto* popup = completer()->popup();
+  if (popup->isVisible() && popup->currentIndex().isValid()) {
+    return findText(popup->currentIndex().data(completer()->completionRole()).toString(),
+                    Qt::MatchExactly | Qt::MatchCaseSensitive);
+  }
+  if (!typing_) {
+    return -1;
+  }
+  const QString typed = lineEdit()->text().trimmed();
+  if (typed.isEmpty()) {
+    return findData(QString());
+  }
+  for (const auto how : {Qt::MatchFlags(Qt::MatchExactly | Qt::MatchCaseSensitive), Qt::MatchFlags(Qt::MatchFixedString)}) {
+    if (const int index = findText(typed, how); index >= 0) {
+      return index;
+    }
+  }
+  for (int i = 0; i < count(); ++i) {
+    if (!itemData(i).toString().isEmpty() && itemText(i).contains(typed, Qt::CaseInsensitive)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+void PickBox::showPopup() {
+  setFocus(Qt::MouseFocusReason);
+  lineEdit()->selectAll(); // so that typing replaces it
+  completer()->setCompletionPrefix(QString());
+  completer()->complete();
+  auto* popup = completer()->popup();
+  const auto* items = completer()->completionModel();
+  if (currentIndex() >= 0 && currentIndex() < items->rowCount()) {
+    const QSignalBlocker quiet(popup->selectionModel()); // marking it is not writing it
+    popup->setCurrentIndex(items->index(currentIndex(), completer()->completionColumn()));
+    popup->scrollTo(popup->currentIndex());
+  }
+  fitList();
+}
+
+/// As wide as its longest line: the box itself has room for a few letters only.
+void PickBox::fitList() {
+  auto* popup = completer()->popup();
+  if (!popup->isVisible()) {
+    return;
+  }
+  QRect at = popup->geometry();
+  const int wanted = popup->sizeHintForColumn(completer()->completionColumn()) + 2 * popup->frameWidth() +
+                     popup->verticalScrollBar()->sizeHint().width() + 8;
+  at.setWidth(std::clamp(wanted, width(), std::max(width(), 320)));
+  if (const QScreen* on = screen(); on != nullptr && at.right() > on->availableGeometry().right()) {
+    at.moveRight(on->availableGeometry().right());
+  }
+  popup->setGeometry(at);
+}
+
+bool PickBox::event(QEvent* event) {
+  if (event->type() == QEvent::ShortcutOverride && choosing() &&
+      static_cast<QKeyEvent*>(event)->matches(QKeySequence::Cancel)) {
+    event->accept(); // before OBS or the rack takes it
+    return true;
+  }
+  return QComboBox::event(event);
+}
+
+bool PickBox::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == lineEdit() && event->type() == QEvent::MouseButtonPress && !choosing() &&
+      static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+    showPopup(); // a click anywhere on the box opens it
+    return true;
+  }
+  return QComboBox::eventFilter(watched, event);
+}
+
+void PickBox::keyPressEvent(QKeyEvent* event) {
+  if (event->matches(QKeySequence::Cancel) && choosing()) {
+    settle();
+  } else if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+    choose(typedItem());
+  } else {
+    QComboBox::keyPressEvent(event);
+    fitList();
+    if (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down || event->key() == Qt::Key_PageUp ||
+        event->key() == Qt::Key_PageDown || event->key() == Qt::Key_Escape) {
+      return; // the open list moves its mark by itself when this one leaves the key alone
+    }
+  }
+  event->accept(); // Enter must not reach the rack, where it is TAKE, nor a digit
+}
+
+void PickBox::focusInEvent(QFocusEvent* event) {
+  if (event->reason() != Qt::PopupFocusReason && event->reason() != Qt::ActiveWindowFocusReason) {
+    byMouse_ = event->reason() == Qt::MouseFocusReason;
+  }
+  QComboBox::focusInEvent(event);
+}
+
+void PickBox::focusOutEvent(QFocusEvent* event) {
+  if (typing_ && event->reason() != Qt::PopupFocusReason && event->reason() != Qt::ActiveWindowFocusReason) {
+    const QString typed = lineEdit()->text().trimmed();
+    byMouse_ = false; // the focus is on its way already
+    const int index = typed.isEmpty() ? findData(QString()) : findText(typed, Qt::MatchFixedString);
+    index == currentIndex() ? settle() : choose(index);
+  }
+  QComboBox::focusOutEvent(event);
 }
 
 // ---- Controls -------------------------------------------------------------------------------------------------
@@ -544,6 +747,9 @@ void Knob::refresh(double current) {
 void refreshCombo(QComboBox* combo, const std::vector<std::pair<QString, QString>>& items, const QString& current) {
   if (combo->view()->isVisible()) {
     return; // somebody is choosing
+  }
+  if (const auto* pick = dynamic_cast<PickBox*>(combo); pick != nullptr && pick->choosing()) {
+    return;
   }
   bool same = combo->count() == static_cast<int>(items.size());
   for (int i = 0; same && i < combo->count(); ++i) {

@@ -122,7 +122,7 @@ private:
   QLineEdit* filterText_ = nullptr;
   QTimer* filterTyped_ = nullptr; // runs from the last letter until the text is sent
   QComboBox* filterShow_ = nullptr;
-  QComboBox* filterTag_ = nullptr;
+  PickBox* filterTag_ = nullptr;
   ElidedLabel* filterCount_ = nullptr;
   QPushButton* filterClear_ = nullptr;
   std::string filterTextShown_;

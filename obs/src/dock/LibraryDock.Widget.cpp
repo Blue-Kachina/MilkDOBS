@@ -186,8 +186,7 @@ QWidget* LibraryWidget::buildHeader() {
 
   auto* filters = new QHBoxLayout;
   filters->setSpacing(6);
-  const auto combo = [&](const char* name, const char* key) {
-    auto* box = new QComboBox(card);
+  const auto combo = [&](QComboBox* box, const char* name, const char* key) {
     nameControl(box, QString::fromLatin1(name), text(key));
     box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     box->setMinimumContentsLength(4);
@@ -195,13 +194,15 @@ QWidget* LibraryWidget::buildHeader() {
     filters->addWidget(box, 1);
     return box;
   };
-  which_ = combo("library.tab", "Tabs");
+  which_ = combo(new QComboBox(card), "library.tab", "Tabs");
   for (const char* key :
        {"Tab.all", "Tab.favourites", "Tab.rated", "Tab.recent", "Tab.originals"}) { // LibraryTab's order
     which_->addItem(text(key));
   }
-  tag_ = combo("library.tags", "Tags");
-  sort_ = combo("library.sort", "Sort");
+  tag_ = combo(new PickBox(card), "library.tags", "Tags");
+  tag_->setFocusPolicy(Qt::StrongFocus); // for typing
+  tag_->setToolTip(text("Tags.Help"));
+  sort_ = combo(new QComboBox(card), "library.sort", "Sort");
   for (const auto sort : {core::LibrarySort::Name, core::LibrarySort::Rating, core::LibrarySort::PrepareTime}) {
     const std::string name(core::librarySortName(sort));
     sort_->addItem(text(("Sort." + name).c_str()), qs(name));

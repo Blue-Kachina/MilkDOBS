@@ -477,8 +477,7 @@ void RackRowWidget::buildFilters(QVBoxLayout* into) {
   connect(filterTyped_, &QTimer::timeout, this, [this] { sendFilterText(); });
   boxes->addWidget(filterText_, 3);
 
-  const auto combo = [&](const char* id, const char* key) {
-    auto* box = new QComboBox(drawer_);
+  const auto combo = [&](QComboBox* box, const char* id, const char* key) {
     nameControl(box, prefix_ + QString::fromLatin1(id), rack_.t(key));
     box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     box->setMinimumContentsLength(6);
@@ -486,7 +485,7 @@ void RackRowWidget::buildFilters(QVBoxLayout* into) {
     boxes->addWidget(box, 2);
     return box;
   };
-  filterShow_ = combo("filter.show", "Filter.show");
+  filterShow_ = combo(new QComboBox(drawer_), "filter.show", "Filter.show");
   for (const auto tab : {core::LibraryTab::All, core::LibraryTab::Favourites, core::LibraryTab::Rated,
                          core::LibraryTab::Recent, core::LibraryTab::Originals}) {
     const std::string id(core::libraryTabName(tab));
@@ -498,7 +497,10 @@ void RackRowWidget::buildFilters(QVBoxLayout* into) {
                {.text = filterShow_->currentData().toString().toStdString()},
                rack_.t("Filter"));
   });
-  filterTag_ = combo("filter.tag", "Filter.tag");
+  filterTag_ = new PickBox(drawer_);
+  combo(filterTag_, "filter.tag", "Filter.tag");
+  filterTag_->setFocusPolicy(Qt::StrongFocus); // for typing
+  filterTag_->setToolTip(rack_.t("Filter.tag.Help"));
   filterTag_->addItem(rack_.t("Filter.tag.any"), QString());
   connect(filterTag_, &QComboBox::activated, this, [this] {
     rack_.send(core::RackAction::FilterTag,
@@ -534,7 +536,7 @@ void RackRowWidget::showFilters(const core::RackRow& row) {
   if (!filterShow_->view()->isVisible()) {
     filterShow_->setCurrentIndex(static_cast<int>(row.filterShow));
   }
-  if (!filterTag_->view()->isVisible()) {
+  if (!filterTag_->choosing()) {
     if (filterTag_->findData(qs(row.filterTag)) < 0) { // one that no preset has, or not read yet
       filterTag_->addItem(qs(row.filterTag), qs(row.filterTag));
     }
@@ -666,6 +668,7 @@ void RackRowWidget::nameMacro(std::size_t index, const core::RackRow& row) {
   if (dial->toolTip() == help) {
     return;
   }
+  dial->setSliderDown(false); // a drag ends with its preset: it must not carry the old value into the new one
   dial->setAccessibleName(name);
   dial->setAccessibleDescription(rack_.t(used ? "Macro.Help" : "Macro.Unused"));
   dial->setToolTip(help);

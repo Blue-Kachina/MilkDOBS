@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QAbstractSlider>
+#include <QComboBox>
 #include <QDial>
 #include <QElapsedTimer>
 #include <QFrame>
@@ -17,7 +18,6 @@
 #include <functional>
 #include <string_view>
 
-class QComboBox;
 class QPainter;
 class QRectF;
 
@@ -148,20 +148,52 @@ protected:
   void keyPressEvent(QKeyEvent* event) override;
 };
 
-/// A dial that draws its value as an arc and goes back to its default on a double-click, or on Delete.
+/// A dial that works like the ones in a DAW: hold it and drag up or down, slower with Shift. A click alone changes
+/// nothing. Ctrl+click, a double-click and Delete go back to the default. It draws its value as an arc.
 class ResetDial final : public QDial {
 public:
   ResetDial(QWidget* parent, double fallback);
-  void setFallback(double fallback); ///< Where Delete and a double-click go.
+  void setFallback(double fallback); ///< The default.
 
 protected:
   bool event(QEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
   void paintEvent(QPaintEvent* event) override;
+  void mousePressEvent(QMouseEvent* event) override;
+  void mouseMoveEvent(QMouseEvent* event) override;
+  void mouseReleaseEvent(QMouseEvent* event) override;
   void mouseDoubleClickEvent(QMouseEvent* event) override;
 
 private:
   int fallback_;
+  double dragged_ = 0.0; ///< The value under the drag, unrounded.
+  double lastY_ = 0.0;
+};
+
+/// A drop-down whose list gets shorter while one types: what is left has the typed letters anywhere in it. Its first
+/// item, with empty data, is "any". Enter or a click chooses, Esc goes back, and so does leaving it half typed.
+class PickBox final : public QComboBox {
+public:
+  explicit PickBox(QWidget* parent);
+  /// Somebody is typing or has the list open: its items and its text must stay as they are.
+  [[nodiscard]] bool choosing() const;
+  void showPopup() override; ///< The whole list, in the same place as the shortened one.
+
+protected:
+  bool event(QEvent* event) override;
+  bool eventFilter(QObject* watched, QEvent* event) override;
+  void keyPressEvent(QKeyEvent* event) override;
+  void focusInEvent(QFocusEvent* event) override;
+  void focusOutEvent(QFocusEvent* event) override;
+
+private:
+  void choose(int index);
+  void settle(); ///< Back to showing the current item.
+  void fitList();
+  [[nodiscard]] int typedItem() const;
+
+  bool typing_ = false;
+  bool byMouse_ = false; ///< The focus came with a click, so it goes back to the dock's keys afterwards.
 };
 
 /// A button of kButtonHeight (setLook changes that) with a name for screen readers. `lights`: it stays lit while what it controls is on.

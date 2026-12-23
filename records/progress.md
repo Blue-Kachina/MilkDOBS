@@ -3,7 +3,7 @@
 [Start](../README.md) / [Milestones](../docs/10-delivery.md) / [Trial form](trial-template.md)
 
 **Next action (23 Dec 2026):** the checks that need the user.
-1. Install `build-night-release/package-28` over the current install (session 28: macros, filters, presets, quieter dock). Check that the scene collection opens as it was, that OBS no longer says "Legacy", and that the dock looks right.
+1. Install `build-night-release/package-29` over the current install (sessions 28 and 29: macros, filters, presets, quieter dock, DAW-style knobs). Check that the scene collection opens as it was, that OBS no longer says "Legacy", and that the dock looks right.
 2. Play the 20-minute VJ set and fill in the [trial form](trial-template.md); try the dock with Narrator (T36). This is what M6 still needs.
 3. Judge the look effects on presets with detail.
 4. Before a release: a full T20 (rendering code changed in session 28) and a release dry run, which runs T70 with the presets for the first time.
@@ -1187,6 +1187,24 @@ The next action and the status table at the top now reflect sessions 25 and 26. 
 **Slip:** old test screenshots (`*.png`) in `hosts/obs-33.0.3-m3/captures/` were deleted without looking at them first. They were in the ignored test folder.
 
 **Not run:** a full T20; T70 with the presets (needs a CI runner); the real installer on any PC; the word "Legacy" in OBS's plugin manager; loading the original when a converted preset does not compile (`retryPlain`) in a host; Narrator on the popover; Linux and macOS builds of these changes.
+
+---
+
+## Session 29 · 23 December 2026 · DAW-style knobs, tag boxes that narrow while typing
+
+**Intended outcome:** two refinements the user asked for after trying session 28 ("All the new functionality seems to be working well"). Decision D53. Session 28 was committed and pushed to main first (`0d788ee`).
+
+**Built**
+- **Knobs** (`ResetDial`): hold and drag up or down, 150 px for the whole range, a tenth with Shift; Ctrl+click resets. A click alone changes nothing. A take, or the knob going off, ends the drag.
+- **Tag boxes** (`PickBox`, in the row's filters and in the library): the list shortens while one types; Enter or a click chooses, Esc or leaving it puts the old tag back. The refresh timer leaves the box alone meanwhile, and Enter and digits do not reach the rack.
+
+| Check | Result |
+|---|---|
+| Release and Debug builds, full ctest, projectM set | 527 and 476 tests; all passed except the pack test, skipped in both; two new cases in `RackWidgetTests`, one in `LibraryWidgetTests` |
+| Portable OBS 33.0.3 (`f29-dock`), test hooks | dock opens, knob and tag set through the hooks, clean exit |
+| `New-Package.ps1` to `build-night-release/package-29` | setup `84668870...0af0`, zip `60b36817...4077`, T71 static pass |
+
+**Not run:** dragging and typing by hand in OBS. The tests hand the events to the widgets; no input is sent to the desktop. The gates left open in session 28 are still open.
 
 ---
 

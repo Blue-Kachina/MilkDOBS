@@ -73,8 +73,8 @@ There is one row per MilkDOBS source, showing the live preset, the preset you cu
 
 - **Drop a preset** there to cue it, or click to open the library. While your cue waits you get a preview picture, **Take**, **Cut** (no blend, no waiting for the beat) and **Cancel**, along with Back and Random.
 - **Fade** and the crossfader side **A** or **B**.
-- **Macros:** eight knobs that change the look of this preset. Every preset has its own, with its own names; a knob it does not use is grey. Double-click one to put it back.
-- **Filters:** words, a list (for example Favourites) and a tag. Next, Random and automatic changes then pick only from the presets that match. What you pick yourself always works. A funnel on the closed row reminds you that a filter is on.
+- **Macros:** eight knobs that change the look of this preset. Every preset has its own, with its own names; a knob it does not use is grey. Hold a knob and drag up or down to turn it (with Shift for fine steps); Ctrl+click puts it back.
+- **Filters:** words, a list (for example Favourites) and a tag (type a few letters to shorten its list, Enter picks). Next, Random and automatic changes then pick only from the presets that match. What you pick yourself always works. A funnel on the closed row reminds you that a filter is on.
 - **Settings:** audio input, auto mode, Ignore master, Link and Follow.
 
 The bar at the bottom acts on all sources: Previous, Next, Random, Take all, Shuffle, Hold, Blackout, **PANIC**, the quantize setting, the **A/B crossfader** and the tempo. Click the tempo to choose the clock leader, tap a tempo, or halve or double it. **All** or **On air** at the top sets whether the bar reaches every source or only those on Program.
