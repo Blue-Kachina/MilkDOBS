@@ -15,6 +15,7 @@
 add_library(milkdobs_obs_logic STATIC
   src/logic/AdapterLogic.h
   src/logic/AdapterLogic.cpp
+  src/logic/AtomicPointer.h
   src/logic/DisplayLogic.h
   src/logic/FollowDriver.h
   src/logic/FollowDriver.cpp
@@ -27,7 +28,7 @@ target_link_libraries(milkdobs_obs_logic PUBLIC milkdobs_core PRIVATE milkdobs_w
 if(BUILD_TESTING)
   include(${PROJECT_SOURCE_DIR}/cmake/FetchCatch2.cmake)
   add_executable(milkdobs_obs_tests tests/AdapterLogicTests.cpp tests/DisplayLogicTests.cpp tests/FollowDriverTests.cpp
-                                    tests/LibraryStoreTests.cpp)
+                                    tests/LibraryStoreTests.cpp tests/AtomicPointerTests.cpp)
   milkdobs_test_no_crash_dialogs(milkdobs_obs_tests)
   target_link_libraries(milkdobs_obs_tests PRIVATE milkdobs_obs_logic milkdobs_core milkdobs_warnings
                                                    milkdobs_sanitizers Catch2::Catch2WithMain)

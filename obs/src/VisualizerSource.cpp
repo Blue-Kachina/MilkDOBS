@@ -45,6 +45,7 @@
 #include "TextureInput.h"
 #include "dock/LibraryDock.Store.h"
 #include "logic/AdapterLogic.h"
+#include "logic/AtomicPointer.h"
 #include "logic/DisplayLogic.h"
 #include "milkdobs/core/AudioRing.h"
 #include "milkdobs/core/Fft.h"
@@ -144,6 +145,13 @@ struct Holder {
   std::shared_ptr<VisualizerSource> self;
 };
 
+/// What the decks read for each frame besides the beat. Not nested in the class: GCC and Clang only count a nested struct's
+/// default values once the outer class is complete, and SeqlockSnapshot needs them inside it.
+struct Knobs {
+  std::array<double, 8> macros{};
+  float speed = 1.0F;
+};
+
 class VisualizerSource final : public StripEndpoint, public CuePicture {
 public:
   VisualizerSource(obs_data_t* settings, obs_source_t* source);
@@ -203,11 +211,6 @@ private:
     std::int64_t fireV = 0; // the frame it should start on
   };
   enum class Preroll : std::uint8_t { None, Snapshot, Rendering };
-  /// What the decks read for each frame besides the beat.
-  struct Knobs {
-    std::array<double, 8> macros{};
-    float speed = 1.0F;
-  };
   struct HotkeyBinding {
     Holder* holder = nullptr;
     core::HotkeyAction action;
@@ -285,7 +288,7 @@ private:
   TextureInput textureInput_;
 
   // UI -> worker
-  std::atomic<std::shared_ptr<const core::Settings>> pendingSettings_;
+  AtomicPointer<std::shared_ptr<const core::Settings>> pendingSettings_;
   std::atomic<std::uint32_t> outWidth_{1920};
   std::atomic<std::uint32_t> outHeight_{1080};
   std::atomic<float> fade_{1.0F};
