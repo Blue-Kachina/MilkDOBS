@@ -31,6 +31,11 @@ void writePackets(core::AudioRing& ring, std::size_t first, std::size_t packets,
 
 } // namespace
 
+TEST_CASE("Only a test run keeps frame traces, enough for a 2-hour soak", "[obs]") {
+  CHECK(obs::deckTraceCapacity(false) == 0);      // a normal user pays nothing
+  CHECK(obs::deckTraceCapacity(true) >= 230'000); // what T80 needs a deck (2 h at 60 fps over two decks, and blends)
+}
+
 TEST_CASE("pullPcm feeds nothing before any audio and resets the cursor", "[obs][pcm]") {
   core::AudioRing ring(65536, 2);
   PcmCursor cursor;

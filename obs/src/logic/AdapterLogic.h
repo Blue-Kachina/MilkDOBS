@@ -141,6 +141,11 @@ private:
 /// Percentiles of a copy of `values` (nearest rank). Empty input gives zeros.
 [[nodiscard]] SampleRing::Summary summarizeValues(std::vector<std::uint32_t> values);
 
+/// The frames each deck keeps a trace of (engine::Deck::Config::traceCapacity, allocated whole when the deck is made).
+/// Only a test run reads them, for the deck summary and the repeat report that the judges parse, so only it pays for
+/// them: about 16 MB a deck. 260,000 covers the 2-hour soak at 60 fps (T80), which needs about 230,000 a deck.
+[[nodiscard]] constexpr std::size_t deckTraceCapacity(bool testRun) noexcept { return testRun ? 260'000 : 0; }
+
 // ---- The test hook's script (CLAUDE.md: drive OBS through launch arguments or the plugin's own hooks) --
 
 /// One line of a MILKDOBS_TEST_SCRIPT file.

@@ -78,6 +78,15 @@ std::uint32_t testSeed() {
   return seed;
 }
 
+/// Whether MILKDOBS_TEST_SCRIPT is set: a test run, whose frame traces somebody will read.
+bool isTestRun() {
+  static const bool set = [] {
+    std::size_t length = 0;
+    return getenv_s(&length, nullptr, 0, "MILKDOBS_TEST_SCRIPT") == 0 && length > 1;
+  }();
+  return set;
+}
+
 /// MILKDOBS_TEST_INTEROP_FAIL (a test hook for T24): makes zero-copy fail at the named step.
 struct InteropTestFault {
   engine::InteropFault engine = engine::InteropFault::None;
@@ -996,7 +1005,7 @@ engine::Deck::Config VisualizerSource::deckConfig(int index) {
   c.maxFramesInFlight = 2;
   c.deliverySlackFrames = static_cast<int>(settings_.integer("delivery_slack_frames")); // 1 by default: D16
   c.threadPriority = index == live_ ? 1 : -1; // docs/02 "Thread priorities"
-  c.traceCapacity = 150000;                   // 40 minutes at 60 fps (T20 runs 17), for the deck frame-time summary
+  c.traceCapacity = deckTraceCapacity(isTestRun());
   c.textureSearchPaths = textureDirs_;
   c.inputs = [this](std::int64_t v) {
     const core::MusicView music = music_.read();
@@ -1248,12 +1257,18 @@ void VisualizerSource::destroyDecks() {
       }
     }
     const auto s = summarizeValues(std::move(us));
-    blog(LOG_INFO,
-         "[milkdobs] %s deck %c: frames %llu, gpu-throttled ticks %llu, skipped ticks %llu, frame us p50 %u p99 %u max %u "
-         "(traced %zu, >= 0.9 interval: %zu so far)",
-         name_.c_str(), i == 0 ? 'A' : 'B', static_cast<unsigned long long>(deck->framesRendered()),
-         static_cast<unsigned long long>(deck->gpuThrottledTicks()), static_cast<unsigned long long>(deck->ticksSkipped()),
-         s.p50, s.p99, s.max, n, heavy.size());
+    if (isTestRun()) {
+      blog(LOG_INFO,
+           "[milkdobs] %s deck %c: frames %llu, gpu-throttled ticks %llu, skipped ticks %llu, frame us p50 %u p99 %u max %u "
+           "(traced %zu, >= 0.9 interval: %zu so far)",
+           name_.c_str(), i == 0 ? 'A' : 'B', static_cast<unsigned long long>(deck->framesRendered()),
+           static_cast<unsigned long long>(deck->gpuThrottledTicks()), static_cast<unsigned long long>(deck->ticksSkipped()),
+           s.p50, s.p99, s.max, n, heavy.size());
+    } else { // no traces: the heavy= and gpuheavy= of the repeat lines below say nothing
+      blog(LOG_INFO, "[milkdobs] %s deck %c: frames %llu, gpu-throttled ticks %llu, skipped ticks %llu (frame times not traced)",
+           name_.c_str(), i == 0 ? 'A' : 'B', static_cast<unsigned long long>(deck->framesRendered()),
+           static_cast<unsigned long long>(deck->gpuThrottledTicks()), static_cast<unsigned long long>(deck->ticksSkipped()));
+    }
     deck.reset();
   }
   // One line per repeat: "heavy=1" when a frame of either deck that took 0.9 x the interval or more overlapped the
