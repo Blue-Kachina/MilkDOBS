@@ -28,7 +28,9 @@ param(
   [int]$Sources = 1,           # T21, T50: MilkDOBS sources 1..N, tiled; 2..N listen to their own media source
   [int]$SyncOffsetMs = 0,      # T15: the Music source's sync offset (Advanced Audio Properties)
   [switch]$Clap,               # T15: MilkDOBS on the left half, the media source's own video on the right half
-  [string]$CollectionFile      # T52: open this scene collection file instead ({PRESETS} and {WAV} are filled in)
+  [string]$CollectionFile,     # T52: open this scene collection file instead ({PRESETS} and {WAV} are filled in)
+  [switch]$MissingFilesCheck   # T30: leave OBS's missing-files check on. Turned off, OBS leaks one allocation for each
+                               # scene collection it loads (OBSBasic::LoadData frees the list only in the dialog's code)
 )
 $ErrorActionPreference = 'Stop'
 # Absolute paths only: OBS stores the recording folder verbatim, and a relative one is a 'bad output path' (a modal box).
@@ -166,9 +168,10 @@ foreach ($k in $ExtraEnv.Keys) { Set-Item -Path "env:$k" -Value $ExtraEnv[$k] }
 $logDir = Join-Path $cfg 'logs'
 $before = @(Get-ChildItem $logDir -ErrorAction SilentlyContinue | ForEach-Object FullName)
 $start = Get-Date
-$p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru -ArgumentList @(
-  '--portable', '--multi', '--unfiltered_log', '--disable-shutdown-check', '--disable-missing-files-check', '--disable-updater',
+$arguments = @('--portable', '--multi', '--unfiltered_log', '--disable-shutdown-check', '--disable-updater',
   '--profile', 'M3', '--collection', 'M3', '--scene', 'M3')
+if (-not $MissingFilesCheck) { $arguments += '--disable-missing-files-check' }
+$p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru -ArgumentList $arguments
 Remove-Item env:MILKDOBS_TEST_SCRIPT
 # Windows 11 ignores timeBeginPeriod(1) for a process whose windows nobody can see (covered, minimised, display asleep).
 # OBS paces its graphics thread with Sleep(), so its ticks then come 15.6 or 31 ms apart and every source stutters.
