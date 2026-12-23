@@ -201,6 +201,7 @@ try {
   Test-Inventory 'before' 'removed' 'uninstall' -HostRan
 
   Write-Output 'T70: PASS. T71: PASS (static at packaging; loaded in an installed OBS here).'
+  $passed = $true
 } catch {
   foreach ($file in Get-ChildItem -LiteralPath $logs -File -Filter *.txt) {
     Write-Output "======== $($file.Name) (last 120 lines)"
@@ -208,3 +209,5 @@ try {
   }
   throw
 }
+# The last judge may have exited 2 (REVIEW), and an Actions step ends with whatever $LASTEXITCODE holds.
+if ($passed) { exit 0 }
