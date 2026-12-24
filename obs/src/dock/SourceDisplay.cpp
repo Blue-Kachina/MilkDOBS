@@ -21,6 +21,7 @@
 
 #include <QAbstractScrollArea>
 #include <QEvent>
+#include <QImage>
 #include <QPlatformSurfaceEvent>
 #include <QTimer>
 #include <QVariant>
@@ -34,6 +35,7 @@
 #endif
 
 #include <algorithm>
+#include <mutex>
 
 #include "logic/DisplayLogic.h"
 
@@ -112,7 +114,14 @@ protected:
     if (event->type() == QEvent::WinIdChange) {
       stop(); // the display belongs to the old window; the next step makes a new one
     } else if (event->type() == QEvent::DynamicPropertyChange) {
-      timer_.setInterval(1000 / clampDisplayFps(property(kFpsProperty).toInt()));
+      if (static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == kTagProperty) {
+        const QImage tag = property(kTagProperty).value<QImage>();
+        const std::scoped_lock lock(tagMutex_);
+        tag_ = tag;
+        tagNew_ = true;
+      } else {
+        timer_.setInterval(1000 / clampDisplayFps(property(kFpsProperty).toInt()));
+      }
     }
     return QWidget::event(event);
   }
@@ -198,6 +207,50 @@ private:
     obs_display_destroy(display_);
     display_ = nullptr;
     displayCounters.alive.fetch_sub(1, std::memory_order_relaxed);
+    if (tagTexture_ != nullptr) { // nothing draws it any more
+      obs_enter_graphics();
+      gs_texture_destroy(tagTexture_);
+      obs_leave_graphics();
+      tagTexture_ = nullptr;
+    }
+    const std::scoped_lock lock(tagMutex_);
+    tagNew_ = true; // the next display makes its own
+  }
+
+  /// OBS graphics thread. A few hundred pixels, made once for each change; it never waits for the dock.
+  void drawTag(std::uint32_t cx, std::uint32_t cy) {
+    if (const std::unique_lock lock(tagMutex_, std::try_to_lock); lock.owns_lock() && tagNew_) {
+      tagNew_ = false;
+      gs_texture_destroy(tagTexture_);
+      tagTexture_ = nullptr;
+      if (!tag_.isNull()) {
+        const std::uint8_t* bits = tag_.constBits();
+        tagTexture_ = gs_texture_create(
+            static_cast<std::uint32_t>(tag_.width()), static_cast<std::uint32_t>(tag_.height()), GS_BGRA, 1, &bits, 0);
+        tagInset_ = static_cast<float>(kTagInset * tag_.devicePixelRatio());
+      }
+    }
+    if (tagTexture_ == nullptr) {
+      return;
+    }
+    gs_viewport_push();
+    gs_projection_push();
+    gs_matrix_push();
+    gs_blend_state_push();
+    gs_set_viewport(0, 0, static_cast<int>(cx), static_cast<int>(cy));
+    gs_ortho(0.0F, static_cast<float>(cx), 0.0F, static_cast<float>(cy), -100.0F, 100.0F);
+    gs_matrix_identity();
+    gs_matrix_translate3f(tagInset_, tagInset_, 0.0F);
+    gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA); // premultiplied
+    gs_effect_t* effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
+    gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), tagTexture_);
+    while (gs_effect_loop(effect, "Draw")) {
+      gs_draw_sprite(tagTexture_, 0, 0, 0);
+    }
+    gs_blend_state_pop();
+    gs_matrix_pop();
+    gs_projection_pop();
+    gs_viewport_pop();
   }
 
   /// OBS graphics thread.
@@ -220,6 +273,7 @@ private:
       }
       obs_source_release(source);
     }
+    self->drawTag(cx, cy);
     displayCounters.drawn.fetch_add(1, std::memory_order_relaxed);
     obs_display_set_enabled(self->display_, false); // until the timer asks again
   }
@@ -227,6 +281,11 @@ private:
   obs_weak_source_t* source_; ///< Weak: a thumbnail must not keep a removed source alive.
   obs_display_t* display_ = nullptr;
   bool native_ = false;
+  std::mutex tagMutex_;
+  QImage tag_;          // under tagMutex_, with tagNew_
+  bool tagNew_ = false; // not a texture yet
+  gs_texture_t* tagTexture_ = nullptr; // the graphics thread's while there is a display
+  float tagInset_ = 0.0F;
   QTimer timer_;
 };
 

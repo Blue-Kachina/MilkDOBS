@@ -197,6 +197,9 @@ TEST_CASE("every request type gives its documented reply", "[core][remote][t41]"
 
   const JsonValue master = host.ask("GetMaster");
   CHECK(textAt(master, "reach") == "all");
+  CHECK(textAt(master, "side") == "any");
+  CHECK(numberAt(master, "on_side_a") == 2.0);
+  CHECK(numberAt(master, "on_side_b") == 2.0);
   CHECK(numberAt(master, "crossfade") == 0.5);
   CHECK(numberAt(master, "strips") == 2.0);
   CHECK(numberAt(master, "reached") == 2.0);
@@ -313,6 +316,7 @@ TEST_CASE("unknown verbs, unknown fields and bad arguments are refused", "[core]
       R"({"verb":"set","target":"all","args":{"key":"fade","value":{}}})",
       R"({"verb":"set_leader"})",
       R"({"verb":"master_reach","args":{"reach":"preview"}})",
+      R"({"verb":"master_side","args":{"side":"c"}})",
       R"({"verb":"crossfade","args":{"value":2}})",
       R"({"verb":"group","target":"all","args":{"group":"c"}})",
       R"({"verb":"tempo_scale","args":{"factor":3}})",
@@ -394,6 +398,9 @@ TEST_CASE("Command maps every verb's arguments", "[core][remote][t41]") {
 
   CHECK(textAt(host.ask("Command", R"({"verb":"master_reach","args":{"reach":"all"}})"),
                "result") == "accepted");
+  CHECK(textAt(host.ask("Command", R"({"verb":"master_side","args":{"side":"b"}})"), "result") ==
+        "accepted");
+  CHECK(host.bus.master().side == CrossfadeGroup::B);
   CHECK(textAt(host.ask("Command", R"({"verb":"crossfade","args":{"value":1}})"), "result") ==
         "accepted");
   CHECK(host.bus.master().crossfade == 1.0);

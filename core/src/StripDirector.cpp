@@ -425,6 +425,7 @@ void StripDirector::apply(const AppliedCommand& applied) {
   case Verb::Crossfade:   // the compositor's business, not the schedule's
   case Verb::Group:       // kept by the bus
   case Verb::MasterReach: // handled by the bus
+  case Verb::MasterSide:  // handled by the bus
   case Verb::Link:        // kept by the bus
   case Verb::IgnoreMaster: // kept by the bus
   case Verb::Follow:      // kept by the bus; FollowPlanner sends the copies

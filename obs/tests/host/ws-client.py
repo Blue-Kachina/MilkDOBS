@@ -268,7 +268,7 @@ def t41(obs, check):
     clock = expect("GetClock", None, "accepted")
     check(all(k in clock for k in ("leader", "valid", "bpm", "beat", "bar")), "T41 GetClock keys", json.dumps(clock))
     master = expect("GetMaster", None, "accepted")
-    check(all(k in master for k in ("reach", "crossfade", "strips", "on_program", "reached", "leader", "bpm")),
+    check(all(k in master for k in ("reach", "side", "crossfade", "strips", "on_program", "on_side_a", "on_side_b", "reached", "leader", "bpm")),
           "T41 GetMaster keys", json.dumps(master))
     presets = expect("ListPresets", {"limit": 5}, "accepted")
     check(presets.get("total", 0) > 0 and 0 < len(presets.get("presets", [])) <= 5, "T41 ListPresets has a page",

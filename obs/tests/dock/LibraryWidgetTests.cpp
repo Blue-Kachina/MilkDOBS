@@ -298,11 +298,82 @@ TEST_CASE("the library's tag box gets shorter while one types, and filters when 
   CHECK(f.cued.empty());
 }
 
+TEST_CASE("the library takes the filters of a source, and clears them", "[library][dock]") {
+  Fixture f;
+  f.fill();
+  auto* search = f.find<QLineEdit>("library.search");
+  auto* tag = f.find<QComboBox>("library.tags");
+  auto* clear = f.find("library.filters.clear");
+  CHECK_FALSE(clear->isEnabled());
+
+  f.widget->showFolders(true);
+  f.widget->setFilter({.text = "geiss", .show = core::LibraryTab::Favourites, .tag = "wire flower"});
+  CHECK(f.tree().isVisible()); // the presets, not the folder names
+  CHECK(search->text() == "geiss");
+  CHECK(tag->currentText() == "wire flower");
+  CHECK(f.widget->rows() == 1);
+  CHECK(clear->isEnabled());
+  f.shot("library-filtered");
+
+  f.widget->setFilter({.tag = "crystal"}); // in place of the earlier ones, not on top of them
+  CHECK(search->text().isEmpty());
+  CHECK(f.widget->rows() == 2);
+
+  // A source can name several tags, or one that no preset has. The box shows what filters, also after an edit.
+  f.widget->setFilter({.tag = "particles, blobby"});
+  CHECK(f.widget->rows() == 13); // either of them, as the source does
+  CHECK(tag->currentText() == "particles, blobby");
+  f.widget->setFilter({.tag = "gone"});
+  CHECK(f.widget->rows() == 0);
+  obs::LibraryChanges changes; // new facts: the tags are listed again
+  auto& update = changes.updates.emplace_back();
+  update.kind = obs::LibraryUpdate::Kind::Metadata;
+  update.metadata = f.metadata;
+  f.widget->apply(std::move(changes));
+  CHECK(tag->currentText() == "gone");
+  CHECK(f.widget->rows() == 0);
+
+  search->setText("x");
+  clear->click();
+  CHECK(search->text().isEmpty());
+  CHECK(tag->currentIndex() == 0);
+  CHECK(f.widget->rows() == 18);
+  CHECK_FALSE(clear->isEnabled());
+
+  // Half a tag typed is cleared with the rest.
+  search->setText("geiss");
+  tag->lineEdit()->setText("flo");
+  clear->click();
+  CHECK(tag->currentText() == tag->itemText(0));
+}
+
+TEST_CASE("the groups' names keep apart, also in the narrowest dock", "[library][dock]") {
+  Fixture f;
+  f.fill();
+  for (const int width : {380, 420}) {
+    f.widget->resize(width, 960);
+    f.shot(width == 380 ? "library-380" : "library-420");
+    for (const char* name : {"folder", "author", "tag", "rating", "none"}) {
+      auto* b = f.find(("library.group." + std::string(name)).c_str());
+      INFO(width << " " << name << " " << b->width());
+      CHECK(b->fontMetrics().horizontalAdvance(b->text()) + 16 <= b->width());
+      CHECK(f.widget->rect().contains(QRect(b->mapTo(f.widget, QPoint()), b->size())));
+    }
+  }
+}
+
 TEST_CASE("the line under the title says where a cue goes", "[library][dock]") {
   Fixture f;
   f.fill();
   auto* status = f.find<QLabel>("library.status");
-  CHECK(f.find("library.reach.selected")->text() == "Selected 2");
+  auto* selected = f.find("library.reach.selected");
+  auto* cursor = f.find("library.reach.cursor");
+  CHECK(selected->text() == "Selected"); // the number is a badge
+  CHECK_FALSE(selected->icon().isNull());
+  CHECK(selected->accessibleDescription() == "2 rows");
+  CHECK(cursor->accessibleDescription() == "0 rows");
+  f.widget->setReach({0, {}, QStringLiteral("2 Overlay")});
+  CHECK(cursor->accessibleDescription() == "1 row");
   f.widget->setReach({});
   CHECK(status->text() == "Select a row in the controller first");
   f.find("library.reach.cursor")->click();

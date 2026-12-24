@@ -67,23 +67,29 @@ The source's properties have **Prev**, **Next**, **Random** and **Back**.
 
 ## The controller dock
 
-Open **Docks → MilkDOBS Controller**. The first time it opens as a floating window; **⋯ → Floating window** docks and floats it, also while OBS's docks are locked.
+Open **Docks → MilkDOBS Controller**. The first time it opens as a floating window; **⋮ → Floating window** docks and floats it, also while OBS's docks are locked.
 
 There is one row per MilkDOBS source, showing the live preset, the preset you cued, the audio level and a dot: red when viewers can see the source, green when it is only in the preview. The **ⓘ** beside the name tells you more about the preset (author, folders, file) and is where you **rate** it, make it a **favourite** and give it **tags**. Each row has Previous, Next, Shuffle, Hold, Blackout and **More**. More opens the row:
 
 - **Drop a preset** there to cue it, or click to open the library. While your cue waits you get a preview picture, **Take**, **Cut** (no blend, no waiting for the beat) and **Cancel**, along with Back and Random.
-- **Fade** and the crossfader side **A** or **B**.
+- **Fade** (Ctrl+click: back to 100%) and the crossfader side **A** or **B**.
 - **Macros:** eight knobs that change the look of this preset. Every preset has its own, with its own names; a knob it does not use is grey. Hold a knob and drag up or down to turn it (with Shift for fine steps); Ctrl+click puts it back.
-- **Filters:** words, a list (for example Favourites) and a tag (type a few letters to shorten its list, Enter picks). Next, Random and automatic changes then pick only from the presets that match. What you pick yourself always works. A funnel on the closed row reminds you that a filter is on.
+- **Filters:** words, a list (for example Favourites) and a tag (type a few letters to shorten its list, Enter picks). Next, Random and automatic changes then pick only from the presets that match. What you pick yourself always works. A funnel on the closed row reminds you that a filter is on. Click the word **Filters** to see those presets in the library.
 - **Settings:** audio input, auto mode, Ignore master, Link and Follow.
 
-The bar at the bottom acts on all sources: Previous, Next, Random, Take all, Shuffle, Hold, Blackout, **PANIC**, the quantize setting, the **A/B crossfader** and the tempo. Click the tempo to choose the clock leader, tap a tempo, or halve or double it. **All** or **On air** at the top sets whether the bar reaches every source or only those on Program.
+The bar at the bottom acts on all sources: Previous, Next, Random, Take all, Shuffle, Hold (the pause icon), Blackout, the quantize setting, the **A/B crossfader** and the tempo. Click the tempo to choose the clock leader, tap a tempo, or halve or double it.
+
+Above the rows, two filters. Each one hides the other sources and keeps the bar off them:
+- **A**, **Both** or **B:** the sources on that side of the crossfader and those without a side.
+- **On air:** the sources on Program.
+
+"Showing 1 of 3" says how many are left. **Panic** (Shift+Esc) always reaches all of them.
 
 **Links.** Choose Link 1 to 4 on the rows that should act as one.
 
 **Follow.** A source can copy another's preset choices, 0 or more bars later, with its own audio. Set the follower to **Manual**, or its own auto mode keeps picking. A follow can occasionally land a beat early (see [known issues](14-support-matrix.md)).
 
-**Crossfader.** Give sources side A or B; the crossfader multiplies their Fade without changing it. With two full-size sources on top of each other, the ends show only one side; in between, the top one hides part of the lower one.
+**Crossfader.** Give sources side A or B; the crossfader multiplies their Fade without changing it. Ctrl+click puts it back in the centre, at the mark. With two full-size sources on top of each other, the ends show only one side; in between, the top one hides part of the lower one.
 
 **Keyboard**, while the dock has focus: the keys are listed in [06](06-vj-dock.md#keyboard-only-while-the-dock-has-focus).
 
@@ -91,7 +97,7 @@ The bar at the bottom acts on all sources: Previous, Next, Random, Take all, Shu
 
 Open **Docks → MilkDOBS Library**. It lists the presets in your sources' presets folders.
 
-- **Search**, or narrow the list to **Favourites**, **Rated**, **Recent** or a tag. **Group by** folder, author, tag or rating.
+- **Search**, or narrow the list to **Favourites**, **Rated**, **Recent** or a tag; **Clear** takes all of that off again. **Group by** folder, author, tag or rating.
 - To cue, **drag** a preset onto a controller row, or double-click it or press **Cue** to send it to the rows named at the top (**Selected** or **Under cursor**).
 - For the chosen preset: the heart marks a **favourite**, the stars **rate** it (click the same star again to clear), and the tag box holds your own tags, separated by commas.
 - Each preset also gets the names of its two nearest folders as tags. The folder button switches off names that say nothing. Your files are not changed.
@@ -105,7 +111,7 @@ Ratings, favourites and tags are kept in `preset-metadata.txt` in the plugin's c
 - **MilkDOBS strip N: …** acts on the Nth visual: next, previous, take, cut, hold, blackout, shuffle.
 - Each source also has its own hotkeys.
 
-**Hold** pauses automatic changes. **Panic** cancels everything that is about to happen and holds every visual, without changing the picture. In the controller dock it is also Shift+Esc.
+**Hold** pauses automatic changes. **Panic** cancels everything that is about to happen and holds every visual, without changing the picture. In the controller dock it is Shift+Esc; it has no button there.
 
 **Linked visuals act as one.** A hotkey, button or remote command for one of them reaches all of them. To change one alone, unlink it first.
 

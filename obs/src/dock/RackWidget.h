@@ -136,6 +136,7 @@ protected:
 
 private:
   void buildHeader(QVBoxLayout* into);
+  void clearFilters();
   void buildBar(QVBoxLayout* into);
   void buildTempo();
   void openTempo();
@@ -154,7 +155,7 @@ private:
   void layoutRows(const std::vector<core::StripId>& order);
   /// Tab goes through the header, the rows as laid out, then the transport; Qt's own order is that of creation.
   void orderTabs();
-  void refreshMaster(std::int64_t nowNs);
+  void refreshMaster(const core::MasterState& m, std::int64_t nowNs);
   void report(const core::Result& result, const QString& label);
   void dropRows();
 
@@ -191,8 +192,11 @@ private:
   QPushButton* shuffle_ = nullptr;
   QPushButton* hold_ = nullptr;
   QPushButton* blackout_ = nullptr;
-  QPushButton* reachAll_ = nullptr;
   QPushButton* reachProgram_ = nullptr;
+  std::uint32_t shown_ = 0; // rows, without those of removed sources
+  std::uint32_t inRack_ = 0; // filtered out or not
+  std::array<QPushButton*, 3> sides_{}; // A, both, B
+  QPushButton* showAll_ = nullptr;
   QComboBox* quantize_ = nullptr;
   QMenu* menu_ = nullptr;
   std::vector<std::pair<core::ViewFilter, QAction*>> menuFilter_;

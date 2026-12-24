@@ -59,6 +59,7 @@ enum class Verb : std::uint8_t {
   Follow, ///< Strips copy another strip's preset choices.
   IgnoreMaster, ///< The master skips these strips; panic does not (D37).
   Favourite,    ///< Mark a preset as a favourite: the one in `text`, or else each strip's LIVE one.
+  MasterSide,   ///< Which side of the crossfader the master reaches; strips on neither side belong to both.
 };
 [[nodiscard]] std::string_view verbName(Verb verb) noexcept;
 [[nodiscard]] std::optional<Verb> parseVerb(std::string_view name) noexcept;
@@ -75,7 +76,7 @@ enum class Toggle : std::uint8_t { Off, On, Toggle };
 /// (docs/07's table). Unused fields stay default.
 struct Args {
   std::string text;  ///< cue: preset id. cue_*: tag filter. set: key. tag: the tag. set_leader: strip id or "tap".
-                     ///< master_reach: "all" or "program". group: "a", "b" or "none".
+                     ///< master_reach: "all" or "program". master_side: "any", "a" or "b". group: "a", "b" or "none".
                      ///< follow: the strip to follow, or "none". favourite, rate: a preset id, or empty for LIVE.
   std::string value; ///< set: the value as text. blackout: mode ("alpha" or "black").
                      ///< tag: a preset id, or empty for LIVE.
@@ -98,7 +99,7 @@ struct TargetLink {
 };
 struct TargetAll {};
 struct TargetLeader {};
-/// The dock's master section: every strip within `master_reach` that does not ignore the master. `panic` reaches every strip even so.
+/// The dock's master section: every strip within `master_reach` and `master_side` that does not ignore the master. `panic` reaches every strip even so.
 struct TargetMaster {};
 /// A command to one strip or a selection also reaches the strips linked to it, when actsOnLink(verb), from every front
 /// end (D34). Origin::Auto is the exception: a restored state or a follower's copy is meant for that strip alone.
@@ -196,9 +197,18 @@ struct LeaderChanged {
 
 enum class MasterReach : std::uint8_t { All, Program }; ///< Persisted by name: "all", "program".
 [[nodiscard]] std::string_view masterReachName(MasterReach reach) noexcept;
+enum class CrossfadeGroup : std::uint8_t { None, A, B }; ///< Persisted by name: "none", "a", "b".
+[[nodiscard]] std::string_view crossfadeGroupName(CrossfadeGroup group) noexcept;
+/// The master's side: persisted by name as "any" (None), "a" or "b".
+[[nodiscard]] std::string_view masterSideName(CrossfadeGroup side) noexcept;
+/// Whether a strip in `group` can be seen with the crossfader at `side`: one on neither side is there with both.
+[[nodiscard]] constexpr bool belongsToSide(CrossfadeGroup group, CrossfadeGroup side) noexcept {
+  return side == CrossfadeGroup::None || group == CrossfadeGroup::None || group == side;
+}
 struct MasterChanged {
   MasterReach reach = MasterReach::All;
   double crossfade = 0.5;
+  CrossfadeGroup side = CrossfadeGroup::None;
 };
 
 using EventPayload = std::variant<PresetChanged, CueState, TakeArmed, TakeFired, BeatEvent, DropEvent, StatusEvent,
@@ -211,8 +221,6 @@ struct Event {
 };
 
 // --- Strips ------------------------------------------------------------------
-enum class CrossfadeGroup : std::uint8_t { None, A, B }; ///< Persisted by name: "none", "a", "b".
-[[nodiscard]] std::string_view crossfadeGroupName(CrossfadeGroup group) noexcept;
 /// Equal-power gain of a strip for crossfader position `x` (0: all A, 1: all B). A strip in no group is not touched: 1.
 [[nodiscard]] double crossfadeGain(CrossfadeGroup group, double x) noexcept;
 /// How bright a strip is drawn, in linear light: its own Fade, times the crossfader's gain, times the blackout (`dark`:
@@ -258,8 +266,11 @@ struct StripSync {
 struct MasterState {
   MasterReach reach = MasterReach::All;
   double crossfade = 0.5;
-  std::uint32_t strips = 0;     ///< What "All" reaches: every strip that does not ignore the master.
-  std::uint32_t onProgram = 0;  ///< What "On air" reaches.
+  CrossfadeGroup side = CrossfadeGroup::None; ///< None: both sides.
+  std::uint32_t strips = 0;     ///< Every strip that does not ignore the master, whatever the reach and side.
+  std::uint32_t onProgram = 0;  ///< What reach "program" gives with this side.
+  std::uint32_t onSideA = 0;    ///< What side A gives with this reach; strips on neither side count.
+  std::uint32_t onSideB = 0;
   std::uint32_t reached = 0;    ///< What the master reaches now; the counts below are out of this.
   std::uint32_t holdOn = 0;
   std::uint32_t blackoutOn = 0;
@@ -419,6 +430,7 @@ private:
   std::vector<StripInfo> strips_; // kept sorted by position, then id
   Leader leader_;
   MasterReach reach_ = MasterReach::All;
+  CrossfadeGroup side_ = CrossfadeGroup::None;
   double crossfade_ = 0.5;
   std::uint64_t nextOrder_ = 1;
   std::uint64_t nextBoundaryId_ = 1;

@@ -17,7 +17,7 @@ Target  = Strip(uuid) | Strips([uuid…]) | Link(n) | All | Master | Leader
 
 **A strip or a selection brings its links along** (D34) for `cue_next`, `cue_prev`, `cue_random`, `take`, `cut`, `back`, `cancel`, `hold` and `blackout`, whichever front end sends the command; `targets` in the reply lists every strip reached. Origin `auto` never does.
 
-**`Master` and `All` differ.** `All` is always every strip. `Master` is what the dock's master section uses: the strips within the current `master_reach`, minus any strip with `ignore_master` on (D37).
+**`Master` and `All` differ.** `All` is always every strip. `Master` is what the dock's master section uses: the strips within the current `master_reach` and `master_side`, minus any strip with `ignore_master` on (D37).
 
 **A `toggle` sent to several strips is resolved once, by the bus.** If every target is on, it becomes *off*; otherwise it becomes *on*. The strips receive that explicit value, so a mixed set never swaps. This applies to `hold`, `blackout`, `shuffle`, `ignore_master` and `favourite`.
 
@@ -41,7 +41,8 @@ Target  = Strip(uuid) | Strips([uuid…]) | Link(n) | All | Master | Leader
 | `panic` | — | See [06](06-vj-dock.md) |
 | `take_all` | — | Take every armed or READY cue on the leader boundary |
 | `shuffle` | on / off / toggle | On sets `selection` to `shuffle`; off sets `sequential`. `weighted` counts as on. |
-| `master_reach` | `all` or `program` | Choose which strips `Master` reaches. No strip target. Kept in the Runtime, stored per scene collection. |
+| `master_reach` | `all` or `program` | Choose which strips `Master` reaches, and which rows the dock shows. No strip target. Kept in the Runtime, stored per scene collection. |
+| `master_side` | `any`, `a` or `b` | Narrow `Master` (and the rows the dock shows) to the strips on one side of the crossfader and those without a side (D54). No strip target. Kept and stored like `master_reach`; both apply together. |
 | `crossfade` | 0–1 | Move the A/B crossfader: 0 is all A, 1 is all B. No strip target. Equal-power gain that multiplies each strip's `fade` and never writes it ([06](06-vj-dock.md), D27). |
 | `group` | `a`, `b` or `none` | Assign the strip to a side of the crossfader |
 | `tempo_scale` | 0.5 or 2 | Halve or double the leader's tempo, to fix an octave error. Target `Leader`. |
@@ -53,7 +54,7 @@ Target  = Strip(uuid) | Strips([uuid…]) | Link(n) | All | Master | Leader
 **Remote replies (proposed until shipped).**
 - A reply has `result`: `accepted`, `queued` or `rejected`, and on rejection `reason`: `invalid_json`, `too_large` (over 8192 bytes), `invalid_args`, `invalid_target`, `unknown_verb`, `unknown_strip`, `unknown_link`, `no_targets`, `no_leader`, `no_clock`, `internal_error`.
 - obs_data keeps only arrays of objects, so lists are sent as `[{"uuid":..}]`, `[{"tag":..}]` or `"a,b"`.
-- Argument names: `preset`; `tag`; `quantize`, `style`; `state`, `mode`; `state`, `preset` (favourite); `key`, `value`; `rating`, `preset`; `op` + `tag`, `preset`; `leader`; `reach`; `group`; `value` (crossfade); `factor`; `subscribe_beats {enabled}`.
+- Argument names: `preset`; `tag`; `quantize`, `style`; `state`, `mode`; `state`, `preset` (favourite); `key`, `value`; `rating`, `preset`; `op` + `tag`, `preset`; `leader`; `reach`; `side`; `group`; `value` (crossfade); `factor`; `subscribe_beats {enabled}`.
 - `GetStrips {strips}`, `GetStrip {strip}`, `ListPresets {total, offset, presets}`; `GetClock` and `GetMaster` give `leader`, `valid`, `bpm`, `beat`, `bar`, `beats_per_bar`.
 - OSC: a preset follows the other arguments of `rate`, `tag` and `favourite`, as a string. A number there is ignored.
 - `seq` is remembered per origin, and all websocket clients share one origin.
@@ -73,7 +74,7 @@ These are M5 tasks ([10](10-delivery.md)). Verb names are persisted contracts fr
 - `status` (strip, status, text)
 - `strip_added` and `strip_removed`
 - `leader_changed`
-- `master_changed` (reach, crossfade position), new
+- `master_changed` (reach, side, crossfade position), new
 
 ### Snapshot (one for each strip, a seqlock)
 
@@ -92,7 +93,7 @@ Contains:
 - macros 1–8 of the LIVE preset: name, value and default;
 - repeats and last load time.
 
-**Master snapshot (one per Runtime, new):** `master_reach`, the crossfader position, the number of strips each reach covers, and the clock leader's BPM, beat and bar.
+**Master snapshot (one per Runtime, new):** `master_reach`, `master_side`, the crossfader position, the number of strips each reach covers, and the clock leader's BPM, beat and bar.
 
 **Command semantics:**
 - Commands are idempotent where it makes sense.

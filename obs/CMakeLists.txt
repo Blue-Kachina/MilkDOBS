@@ -100,6 +100,10 @@ if(MILKDOBS_QT_DIR OR NOT WIN32)
   if(NOT WIN32 AND NOT APPLE AND NOT TARGET Qt6::GuiPrivate) # Qt 6.10 made it a package of its own
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
   endif()
+  # The dock's pictures are compiled in. On their own: rcc's code is not held to our warnings.
+  add_library(milkdobs_dock_images STATIC src/dock/images/images.qrc)
+  set_target_properties(milkdobs_dock_images PROPERTIES AUTORCC ON LINKER_LANGUAGE CXX POSITION_INDEPENDENT_CODE ON)
+  target_link_libraries(milkdobs_dock_images PRIVATE Qt6::Core)
   # The docks' widgets know nothing of OBS (DockHost.h; the library's Hooks), so they are a library that their tests link too.
   add_library(milkdobs_dock_widgets STATIC
     src/dock/DockHost.h
@@ -120,7 +124,7 @@ if(MILKDOBS_QT_DIR OR NOT WIN32)
     src/dock/RackWidget.cpp
   )
   target_include_directories(milkdobs_dock_widgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-  target_link_libraries(milkdobs_dock_widgets PUBLIC milkdobs_obs_logic milkdobs_core Qt6::Widgets PRIVATE milkdobs_warnings)
+  target_link_libraries(milkdobs_dock_widgets PUBLIC milkdobs_obs_logic milkdobs_core Qt6::Widgets PRIVATE milkdobs_dock_images milkdobs_warnings)
   set_target_properties(milkdobs_dock_widgets PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/ControllerDock.cpp
                                   src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp

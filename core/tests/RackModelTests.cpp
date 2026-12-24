@@ -100,6 +100,9 @@ TEST_CASE("commonQuantize looks only at the strips the master reaches", "[rack]"
   CHECK_FALSE(commonQuantize({}, MasterReach::All));
   CHECK_FALSE(commonQuantize({a, b}, MasterReach::All));
   CHECK(commonQuantize({a, b}, MasterReach::Program) == Quantize::Bar);
+  a.group = CrossfadeGroup::A;
+  b.group = CrossfadeGroup::B;
+  CHECK(commonQuantize({a, b}, MasterReach::All, CrossfadeGroup::B) == Quantize::Beat);
   b.ignoreMaster = true;
   CHECK(commonQuantize({a, b}, MasterReach::All) == Quantize::Bar);
 }
@@ -191,6 +194,7 @@ TEST_CASE("every control of docs/06 sends a command the bus takes", "[rack][bus]
       {RackAction::FilterShow, {0.0, "rated", 0}, {Verb::Set}},
       {RackAction::FilterTag, {0.0, "calm", 0}, {Verb::Set}},
       {RackAction::FilterClear, {}, {Verb::Set, Verb::Set, Verb::Set}},
+      {RackAction::ReachSide, {0.0, "b", 0}, {Verb::MasterSide}},
   };
   REQUIRE(controls.size() ==
           static_cast<std::size_t>(kLastRackAction) + 1); // a new action needs a row here
@@ -232,6 +236,41 @@ TEST_CASE("rack controls with a value carry it", "[rack]") {
   CHECK(first(RackAction::FilterShow, {0.0, "rated", 0}).args.value == "rated");
   CHECK(first(RackAction::FilterTag, {0.0, "calm", 0}).args.text == "tag_filter");
   CHECK(rackCommands(RackAction::FilterClear, one).at(1).args.value == "all");
+}
+
+TEST_CASE("one side of the rack: its strips and those without a side, and no selection that nobody sees", "[rack]") {
+  RackList rack;
+  auto live = strips(3);
+  live[0].info.group = CrossfadeGroup::A;
+  live[1].info.group = CrossfadeGroup::B;
+  rack.update(live, 0);
+  rack.click("s1", SelectMode::Replace);
+  rack.click("s3", SelectMode::Toggle);
+  rack.setMaster(MasterReach::All, CrossfadeGroup::B);
+  rack.update(live, kSecond);
+  RackView view = rack.view(kSecond);
+  CHECK(shown(view) == Ids{"s2", "s3"});
+  CHECK(view.rows[1].selected);
+  rack.setMaster(MasterReach::All, CrossfadeGroup::None);
+  rack.update(live, 2 * kSecond);
+  view = rack.view(2 * kSecond);
+  CHECK(shown(view) == Ids{"s1", "s2", "s3"});
+  CHECK_FALSE(view.rows[0].selected);
+
+  // On air only hides rows in the same way, and both filters apply together.
+  for (auto& strip : live) {
+    strip.info.onProgram = strip.info.id != "s3";
+  }
+  rack.setMaster(MasterReach::Program, CrossfadeGroup::None);
+  rack.update(live, 3 * kSecond);
+  view = rack.view(3 * kSecond);
+  CHECK(shown(view) == Ids{"s1", "s2"});
+  CHECK(view.visible == 2);
+  CHECK(view.strips == 3);
+  CHECK(rack.selection().empty()); // s3 was selected
+  rack.setMaster(MasterReach::Program, CrossfadeGroup::A);
+  rack.update(live, 4 * kSecond);
+  CHECK(shown(rack.view(4 * kSecond)) == Ids{"s1"});
 }
 
 TEST_CASE(

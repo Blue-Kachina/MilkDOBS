@@ -80,7 +80,7 @@ TEST_CASE("verb and origin names are the persisted ones", "[core][controlbus]") 
       {Verb::TakeAll, "take_all"}, {Verb::Shuffle, "shuffle"}, {Verb::MasterReach, "master_reach"},
       {Verb::Crossfade, "crossfade"}, {Verb::Group, "group"}, {Verb::TempoScale, "tempo_scale"},
       {Verb::Link, "link"},       {Verb::Follow, "follow"},
-      {Verb::IgnoreMaster, "ignore_master"}, {Verb::Favourite, "favourite"}};
+      {Verb::IgnoreMaster, "ignore_master"}, {Verb::Favourite, "favourite"}, {Verb::MasterSide, "master_side"}};
   for (const auto& [verb, name] : expected) {
     CHECK(verbName(verb) == name);
     CHECK(parseVerb(name) == std::optional<Verb>(verb));
@@ -494,6 +494,49 @@ TEST_CASE("the master reaches every strip, or only those on Program; panic reach
   rig.bus.setOnProgram("uuid-3", false);
   CHECK(rig.bus.submit(make(TargetMaster{}, Verb::Hold)).reason == Reason::NoTargets);
   CHECK(rig.bus.submit(withText(TargetAll{}, Verb::MasterReach, "some")).reason == Reason::InvalidArgs);
+}
+
+TEST_CASE("one side of the master: its strips and those without a side; panic reaches all either way",
+          "[core][controlbus][t37]") {
+  Rig rig;
+  rig.addStrips(4);
+  CHECK(rig.bus.submit(withText(TargetStrip{"uuid-1"}, Verb::Group, "a")).outcome == Outcome::Accepted);
+  CHECK(rig.bus.submit(withText(TargetStrip{"uuid-2"}, Verb::Group, "b")).outcome == Outcome::Accepted);
+  CHECK(rig.bus.setOnProgram("uuid-2", true));
+  CHECK(rig.bus.setOnProgram("uuid-3", true));
+  MasterState m = rig.bus.master();
+  CHECK(m.side == CrossfadeGroup::None);
+  CHECK(m.strips == 4);
+  CHECK(m.onSideA == 3); // 1, and the two without a side
+  CHECK(m.onSideB == 3);
+  CHECK(m.onProgram == 2);
+
+  (void)rig.bus.drainLog();
+  CHECK(rig.bus.submit(withText(TargetAll{}, Verb::MasterSide, "a")).outcome == Outcome::Accepted);
+  const auto events = rig.bus.drainLog();
+  REQUIRE(events.size() == 1);
+  CHECK(std::get<MasterChanged>(events[0].payload).side == CrossfadeGroup::A);
+  const auto reached = [&](Verb verb) { return rig.bus.submit(make(TargetMaster{}, verb)).targets; };
+  for (const Verb verb : {Verb::CueNext, Verb::Take, Verb::TakeAll, Verb::Hold, Verb::Blackout}) {
+    CHECK(reached(verb) == std::vector<StripId>{"uuid-1", "uuid-3", "uuid-4"});
+  }
+  CHECK(reached(Verb::Panic).size() == 4);
+  CHECK(rig.bus.submit(make(TargetAll{}, Verb::TakeAll)).targets.size() == 4);
+
+  // Both at once: on Program and on the side.
+  CHECK(rig.bus.submit(withText(TargetAll{}, Verb::MasterReach, "program")).outcome == Outcome::Accepted);
+  CHECK(reached(Verb::Hold) == std::vector<StripId>{"uuid-3"});
+  m = rig.bus.master();
+  CHECK(m.reached == 1);
+  CHECK(m.onProgram == 1);
+  CHECK(m.onSideA == 1);
+  CHECK(m.onSideB == 2);
+
+  CHECK(rig.bus.submit(withText(TargetAll{}, Verb::Crossfade, "")).outcome != Outcome::Rejected);
+  CHECK(rig.bus.master().side == CrossfadeGroup::A); // the fader leaves it alone
+  CHECK(rig.bus.submit(withText(TargetAll{}, Verb::MasterSide, "none")).reason == Reason::InvalidArgs);
+  CHECK(rig.bus.submit(withText(TargetAll{}, Verb::MasterSide, "any")).outcome == Outcome::Accepted);
+  CHECK(reached(Verb::Hold).size() == 2);
 }
 
 TEST_CASE("favourite marks the live preset of its strips, or one preset by name", "[core][controlbus]") {

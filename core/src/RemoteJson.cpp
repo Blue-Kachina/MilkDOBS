@@ -806,6 +806,8 @@ std::optional<Error> readArgs(Verb verb, const JsonValue& args, Args& out) {
       return required("leader", 64, out.text);
     case Verb::MasterReach:
       return required("reach", 16, out.text);
+    case Verb::MasterSide:
+      return required("side", 8, out.text);
     case Verb::Group:
       return required("group", 8, out.text);
     case Verb::Crossfade:
@@ -846,6 +848,7 @@ std::optional<Error> readArgs(Verb verb, const JsonValue& args, Args& out) {
 std::optional<Target> defaultTarget(Verb verb) {
   switch (verb) {
     case Verb::MasterReach:
+    case Verb::MasterSide:
     case Verb::Crossfade:
     case Verb::SetLeader:
     case Verb::TakeAll:
@@ -1197,9 +1200,12 @@ Object getMaster(RemoteHost& host) {
   const MasterState m = host.master();
   Object out = accepted();
   add(out, "reach", masterReachName(m.reach));
+  add(out, "side", masterSideName(m.side));
   add(out, "crossfade", m.crossfade);
   addInt(out, "strips", m.strips);
   addInt(out, "on_program", m.onProgram);
+  addInt(out, "on_side_a", m.onSideA);
+  addInt(out, "on_side_b", m.onSideB);
   addInt(out, "reached", m.reached);
   addInt(out, "hold_on", m.holdOn);
   addInt(out, "blackout_on", m.blackoutOn);
@@ -1354,6 +1360,7 @@ std::optional<RemoteEvent> remoteEvent(const Event& event, const std::vector<Str
   } else if (const auto* master = std::get_if<MasterChanged>(&event.payload)) {
     name = "MasterChanged";
     add(data, "reach", masterReachName(master->reach));
+    add(data, "side", masterSideName(master->side));
     add(data, "crossfade", master->crossfade);
   } else {
     return std::nullopt; // TakeArmed and LeaderChanged are not in docs/07's websocket list

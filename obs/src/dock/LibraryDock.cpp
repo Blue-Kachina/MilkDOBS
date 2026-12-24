@@ -155,8 +155,11 @@ void refreshSources() {
       }
     }
   }
+  if (names.isEmpty() && strips.size() == 1) {
+    names += only; // as cue() does
+  }
   reach.selected = static_cast<int>(names.size());
-  reach.selectedNames = names.isEmpty() && strips.size() == 1 ? only : names.join(QStringLiteral(", ")); // as cue() does
+  reach.selectedNames = names.join(QStringLiteral(", "));
   if (reach.cursorName.isEmpty() && strips.size() == 1) {
     reach.cursorName = only;
   }
@@ -224,9 +227,9 @@ void runTest(const std::string& verb, const std::string& text) {
     ok = gLibrary->toggleFolder(folder);
   } else if (verb == "press" &&
              (name.starts_with("library.reach.") || name.starts_with("library.group.") ||
-              name.starts_with("library.folders.") || name == "library.foldall")) {
+              name.starts_with("library.folders.") || name == "library.foldall" || name == "library.filters.clear")) {
     auto* button = gLibrary->findChild<QAbstractButton*>(QString::fromStdString(name));
-    ok = button != nullptr;
+    ok = button != nullptr && button->isEnabled();
     if (ok) {
       button->click();
     }
@@ -322,6 +325,11 @@ void setLibrarySelection(std::vector<core::StripId> selected) {
 }
 void setLibraryCursorStrip(core::StripId strip) {
   gCursor = std::move(strip);
+}
+void setLibraryFilter(const core::PresetFilter& filter) {
+  if (gLibrary != nullptr) {
+    gLibrary->setFilter(filter);
+  }
 }
 void focusLibrarySearch() {
   if (gLibrary != nullptr) {

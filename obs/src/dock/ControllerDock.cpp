@@ -24,6 +24,7 @@
 #include "CuePreviewSource.h"
 #include "Runtime.h"
 #include "dock/LibraryDock.Store.h"
+#include "dock/LibraryDock.h"
 #include "dock/RackWidget.h"
 #include "dock/SourceDisplay.h"
 #include "dock/TallyWatch.h"
@@ -192,19 +193,15 @@ public:
   }
 
   void focusLibrary() override {
-    auto* window = static_cast<QWidget*>(obs_frontend_get_main_window());
-    auto* dock = window != nullptr ? window->findChild<QDockWidget*>(QStringLiteral("milkdobs_library")) : nullptr;
-    if (dock == nullptr) {
-      return;
-    }
-    dock->show();
-    dock->raise();
-    if (dock->isFloating()) {
-      dock->activateWindow();
-    }
-    if (auto* search = dock->findChild<QLineEdit*>()) {
+    auto* dock = showLibraryDock();
+    if (auto* search = dock != nullptr ? dock->findChild<QLineEdit*>() : nullptr) {
       search->setFocus(Qt::ShortcutFocusReason);
     }
+  }
+
+  void showInLibrary(const core::PresetFilter& filter) override {
+    setLibraryFilter(filter);
+    showLibraryDock();
   }
 
   [[nodiscard]] bool floating() override {
@@ -230,6 +227,19 @@ public:
   }
 
 private:
+  static QDockWidget* showLibraryDock() {
+    auto* window = static_cast<QWidget*>(obs_frontend_get_main_window());
+    auto* dock = window != nullptr ? window->findChild<QDockWidget*>(QStringLiteral("milkdobs_library")) : nullptr;
+    if (dock != nullptr) {
+      dock->show();
+      dock->raise(); // in front of the docks it shares a tab bar with
+      if (dock->isFloating()) {
+        dock->activateWindow();
+      }
+    }
+    return dock;
+  }
+
   std::string cueUuid_; // of the newest cue preview
 };
 

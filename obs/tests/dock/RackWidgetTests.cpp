@@ -207,6 +207,7 @@ public:
     return new FakePicture(parent, cuesAlive, fps);
   }
   void focusLibrary() override { ++libraryFocus; }
+  void showInLibrary(const core::PresetFilter& filter) override { inLibrary.push_back(filter); }
   [[nodiscard]] bool floating() override { return floats; }
   void setFloating(bool on) override { floats = on; }
 
@@ -223,6 +224,7 @@ public:
   int displaysAlive = 0;
   int lastFps = 0;
   int libraryFocus = 0;
+  std::vector<core::PresetFilter> inLibrary;
   bool floats = true;
   int cuesMade = 0;
   int cuesAlive = 0;
@@ -417,7 +419,7 @@ TEST_CASE("Controls are drawn at least 28 px high in OBS's theme, also when the 
   CHECK(seen > 40);
   // docs/06 "Safe under pressure": what is pressed in a hurry is larger than the minimum.
   for (const char* name : {"strip1.take", "strip1.cut", "strip1.hold", "strip1.blackout", "strip2.next", "master.hold",
-                           "master.blackout", "master.panic"}) {
+                           "master.blackout"}) {
     INFO(name);
     CHECK(drawnHeight(*button(rack, name)) >= 36);
   }
@@ -470,7 +472,7 @@ TEST_CASE("A row is a surface of its own and says when it is blacked out; the la
   const QPoint gap = row->mapTo(&rack, QPoint(row->width() / 2, row->height() + 3));
   CHECK(image.pixelColor(corner) != image.pixelColor(gap));
 
-  CHECK(allText(rack).contains(QStringLiteral("Transport: 2 of 2 sources")));
+  CHECK(allText(rack).contains(QStringLiteral("Showing 2 of 2")));
   const auto blacked = [&] {
     int badges = 0;
     for (const auto* label : row->findChildren<QLabel*>()) {
@@ -487,10 +489,10 @@ TEST_CASE("A row is a surface of its own and says when it is blacked out; the la
   CHECK(allText(rack).contains(QStringLiteral("Blackout: sent to 1")));
   host.now += 7'000'000'000;
   settle(rack);
-  CHECK(allText(rack).contains(QStringLiteral("Transport: 2 of 2 sources")));
+  CHECK(allText(rack).contains(QStringLiteral("Showing 2 of 2")));
 }
 
-TEST_CASE("Hold, Blackout, Panic and an armed take have colours of their own", "[dock][theme]") {
+TEST_CASE("Hold, Blackout and an armed take have colours of their own", "[dock][theme]") {
   const ObsTheme theme;
   FakeHost host;
   const auto first = host.add("Background", 1);
@@ -502,7 +504,6 @@ TEST_CASE("Hold, Blackout, Panic and an armed take have colours of their own", "
   const std::string plain = "#3c404d";
   const std::string amber = "#f2b544";
   const std::string white = "#f2f3f6";
-  CHECK(face(button(rack, "master.panic")) == "#7d1f27");
   CHECK(face(button(rack, "strip1.hold")) == plain);
   CHECK(face(button(rack, "master.hold"), true) == plain);
 
@@ -625,8 +626,7 @@ TEST_CASE("Row and master controls send the commands of docs/06", "[dock]") {
   REQUIRE(rack.set("master.quantize", 1));
   settle(rack);
   CHECK(host.took() == std::vector<std::string>{"1:set", "2:set"});
-  REQUIRE(rack.press("master.panic"));
-  CHECK(host.took() == std::vector<std::string>{"1:panic", "2:panic"});
+  CHECK_FALSE(rack.press("master.panic")); // no button (D56); Shift+Esc is tested below
   REQUIRE(rack.press("master.reach.program"));
   settle(rack);
   CHECK(host.bus.master().reach == core::MasterReach::Program);
@@ -642,6 +642,199 @@ TEST_CASE("Row and master controls send the commands of docs/06", "[dock]") {
   REQUIRE(rack.press("strip1.cut"));
   REQUIRE(rack.press("strip1.cancel"));
   CHECK(host.took() == std::vector<std::string>{"1:take", "1:cut", "1:cancel"});
+}
+
+TEST_CASE("The logo's word fills the header; the line under it filters the rows and the transport", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  const auto first = host.add("Background", 1);
+  host.add("Overlay", 2);
+  host.add("Titles", 3);
+  RackWidget rack(host);
+  open(rack, 420, 700);
+  const auto group = [&](const core::StripId& id, const char* side) {
+    core::Command c;
+    c.verb = core::Verb::Group;
+    c.target = core::TargetStrip{id};
+    c.args.text = side;
+    REQUIRE(host.bus.submit(c).outcome == core::Outcome::Accepted);
+  };
+  group(first, "a");
+  group(host.bus.strips()[1].id, "b");
+  for (const auto& info : host.bus.strips()) {
+    host.bus.setOnProgram(info.id, info.id == first);
+  }
+  settle(rack);
+
+  auto* logo = rack.findChild<QWidget*>(QStringLiteral("master.logo"));
+  REQUIRE(logo != nullptr);
+  CHECK(logo->accessibleName() == QStringLiteral("MilkDOBS"));
+  const QImage picture = rack.grab().toImage();
+  const QRect header = logo->geometry();
+  int left = header.right();
+  int right = header.left();
+  for (int y = header.top(); y <= header.bottom(); ++y) {
+    for (int x = header.left(); x <= header.right(); ++x) {
+      if (picture.pixelColor(x, y).lightness() > 180) {
+        left = std::min(left, x);
+        right = std::max(right, x);
+      }
+    }
+  }
+  CHECK(right - left > header.width() * 3 / 4); // the picture is in the library, was found, and is this large
+  { // It stays in its band: nothing of it is where the rows were.
+    const QColor plain = QApplication::palette().color(QPalette::Window);
+    auto* bar = rack.findChild<QWidget*>(QStringLiteral("master.tempo"));
+    RackWidget none(host);
+    host.bus.setOnProgram(first, false);
+    open(none, 420, 700);
+    REQUIRE(none.press("master.reach.program"));
+    settle(none);
+    const QImage empty = none.grab().toImage();
+    int lines = 0;
+    for (int y = 140; y < bar->mapTo(&rack, QPoint()).y() - 20; ++y) {
+      lines += empty.pixelColor(60, y) != plain ? 1 : 0;
+    }
+    CHECK(lines == 0);
+    CHECK(allText(none).contains(QStringLiteral("Showing 0 of 3")));
+    CHECK(shot(none, "rack-none"));
+    REQUIRE(none.press("master.showall")); // the way back is where the rows were
+    settle(none);
+    CHECK(host.bus.master().reach == core::MasterReach::All);
+    CHECK(allText(none).contains(QStringLiteral("Showing 3 of 3")));
+    host.bus.setOnProgram(first, true);
+    settle(rack);
+  }
+
+  auto* air = button(rack, "master.reach.program");
+  auto* a = button(rack, "master.side.a");
+  auto* b = button(rack, "master.side.b");
+  auto* both = button(rack, "master.side.any");
+  CHECK(both->isChecked());
+  CHECK(both->accessibleDescription() == QStringLiteral("3 sources"));
+  CHECK(air->text() == host.text("MilkDOBS.Dock.OnAir")); // no number in the text
+  CHECK(air->accessibleDescription() == QStringLiteral("1 source"));
+  CHECK(a->accessibleDescription() == QStringLiteral("2 sources"));
+  CHECK(b->accessibleDescription() == QStringLiteral("2 sources"));
+  CHECK(shot(rack, "rack-header"));
+  CHECK(allText(rack).contains(QStringLiteral("Showing 3 of 3")));
+
+  REQUIRE(rack.press("master.side.b"));
+  settle(rack);
+  CHECK(host.bus.master().side == core::CrossfadeGroup::B);
+  CHECK(b->isChecked());
+  CHECK_FALSE(a->isChecked());
+  host.took();
+  CHECK_FALSE(rack.press("strip1.next")); // not shown
+  REQUIRE(rack.press("master.hold"));
+  CHECK(host.took() == std::vector<std::string>{"2:hold", "3:hold"}); // what is shown is what is controlled
+  CHECK(air->accessibleDescription() == QStringLiteral("0 sources"));
+  CHECK(shot(rack, "rack-side-b"));
+  REQUIRE(rack.press("master.side.a")); // straight to the other
+  settle(rack);
+  CHECK(a->isChecked());
+  CHECK_FALSE(b->isChecked());
+  CHECK(allText(rack).contains(QStringLiteral("Showing 2 of 3"))); // at once, not after the last action
+  REQUIRE(rack.press("master.side.any"));
+  settle(rack);
+  CHECK(host.bus.master().side == core::CrossfadeGroup::None);
+  CHECK_FALSE(a->isChecked());
+  CHECK(both->isChecked());
+  REQUIRE(rack.press("strip1.next"));
+
+  REQUIRE(rack.press("master.reach.program"));
+  settle(rack);
+  CHECK(air->isChecked());
+  CHECK(shot(rack, "rack-onair"));
+  CHECK(allText(rack).contains(QStringLiteral("Showing 1 of 3")));
+  CHECK_FALSE(rack.press("strip2.next")); // not on Program: not shown
+  REQUIRE(rack.press("master.reach.program"));
+  settle(rack);
+  REQUIRE(host.bus.master().side == core::CrossfadeGroup::None);
+  group(first, "b"); // now two on B and one without a side
+  core::Command only;
+  only.verb = core::Verb::MasterSide;
+  only.args.text = "a";
+  REQUIRE(host.bus.submit(only).outcome == core::Outcome::Accepted);
+  settle(rack);
+  CHECK(allText(rack).contains(QStringLiteral("Showing 1 of 3")));
+  CHECK_FALSE(air->isChecked());
+  CHECK(host.bus.master().reach == core::MasterReach::All);
+}
+
+TEST_CASE("Ctrl+click and Delete put the crossfader in the middle and a fade at 100%", "[dock]") {
+  Opened o;
+  const auto click = [](QWidget* to, Qt::KeyboardModifiers keys) {
+    const QPointF at(4, to->height() / 2.0);
+    QMouseEvent down(QEvent::MouseButtonPress, at, to->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, keys);
+    QApplication::sendEvent(to, &down);
+    QMouseEvent up(QEvent::MouseButtonRelease, at, to->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, keys);
+    QApplication::sendEvent(to, &up);
+    QMouseEvent rest(QEvent::MouseMove, at, to->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(to, &rest); // Qt keeps the modifiers of a sent event
+  };
+  auto* cross = o.rack.findChild<QSlider*>(QStringLiteral("master.crossfade"));
+  auto* fade = o.rack.findChild<QSlider*>(QStringLiteral("strip1.fade"));
+  REQUIRE((cross != nullptr && fade != nullptr));
+  const int middle = (cross->minimum() + cross->maximum()) / 2;
+  for (const bool byKey : {false, true}) {
+    cross->setValue(cross->maximum());
+    fade->setValue(fade->maximum() / 4);
+    settle(o.rack);
+    CHECK(o.host.bus.master().crossfade == 1.0);
+    o.host.sent.clear();
+    for (auto* slider : {cross, fade}) {
+      if (byKey) {
+        QKeyEvent ask(QEvent::ShortcutOverride, Qt::Key_Delete, Qt::NoModifier);
+        ask.ignore();
+        QApplication::sendEvent(slider, &ask);
+        CHECK(ask.isAccepted()); // or OBS removes the selected source
+        type(slider, Qt::Key_Delete);
+      } else {
+        click(slider, Qt::ControlModifier);
+      }
+      CHECK_FALSE(slider->isSliderDown());
+    }
+    settle(o.rack); // a slider is sent on the next tick
+    CHECK(cross->value() == middle);
+    CHECK(fade->value() == fade->maximum());
+    CHECK(o.host.bus.master().crossfade == 0.5);
+    REQUIRE_FALSE(o.host.sent.empty());
+    CHECK(o.host.sent.back().command.args.text == "fade");
+    CHECK(o.host.sent.back().command.args.number == 1.0);
+  }
+
+  // The middle is marked, above and below the groove, also when the handle is elsewhere.
+  cross->setValue(cross->minimum());
+  const QImage image = cross->grab().toImage();
+  const int x = image.width() / 2;
+  const int y = (image.height() - std::min(18, image.height() - 4)) / 2 + 1;
+  CHECK(image.pixelColor(x, y) != image.pixelColor(x + 12, y));
+}
+
+TEST_CASE("Filters under More opens the library with the same filters", "[dock][filter]") {
+  Opened o;
+  auto& s = o.host.strip(o.first).snapshot;
+  core::copySnapshotText(s.filterText, "lotus");
+  core::copySnapshotText(s.filterTag, "calm");
+  s.filterShow = static_cast<std::uint8_t>(core::LibraryTab::Favourites);
+  settle(o.rack);
+  o.host.sent.clear();
+  REQUIRE(o.rack.press("strip1.filter.open"));
+  REQUIRE(o.host.inLibrary.size() == 1);
+  CHECK(o.host.inLibrary[0].text == "lotus");
+  CHECK(o.host.inLibrary[0].show == core::LibraryTab::Favourites);
+  CHECK(o.host.inLibrary[0].tag == "calm");
+  CHECK(o.host.sent.empty()); // looking changes nothing
+
+  // What was typed a moment ago counts too, for the source and for the library.
+  auto* text = o.rack.findChild<QLineEdit*>(QStringLiteral("strip1.filter.text"));
+  REQUIRE(text != nullptr);
+  type(text, Qt::Key_X, QStringLiteral("x"));
+  REQUIRE(o.rack.press("strip1.filter.open"));
+  CHECK(o.host.inLibrary.back().text == text->text().toStdString());
+  REQUIRE(o.host.sent.size() == 1);
+  CHECK(o.host.sent[0].command.args.value == text->text().toStdString());
 }
 
 TEST_CASE("One row is open at a time", "[dock]") {
@@ -875,7 +1068,152 @@ TEST_CASE("The dock's own switch floats and docks it", "[dock]") {
   CHECK(action->isChecked());
 }
 
-TEST_CASE("The transport is below the rows, and a wide dock does not stretch the controls", "[dock][theme]") {
+TEST_CASE("At every width all of a card can be seen and reached, and it fills the card", "[dock][theme]") {
+  const ObsTheme theme;
+  const QFont before = QApplication::font();
+  QFont wide = before; // OBS's own font is about this much wider than the one of the tests
+  wide.setPointSizeF(before.pointSizeF() * 1.12);
+  QApplication::setFont(wide);
+  {
+    Opened o;
+    for (const bool cue : {true, false}) {
+      if (!cue) {
+        o.host.strip(o.first).snapshot.cueState = core::CueStateKind::Empty;
+      }
+      for (int width = 380; width <= 1240; width += 20) {
+        o.rack.resize(width, width % 40 == 0 ? 2000 : 420); // with and without a scroll bar
+        settle(o.rack);
+        settle(o.rack);
+        auto* header = o.rack.findChild<QWidget*>(QStringLiteral("strip1.select"));
+        QWidget* card = header->parentWidget();
+        const auto* area = card->parentWidget()->parentWidget(); // the viewport
+        INFO("dock " << width << ", card " << card->width() << ", cue " << cue);
+        CHECK(card->mapTo(area, QPoint(card->width(), 0)).x() <= area->width());
+        for (auto* w : card->findChildren<QWidget*>()) {
+          if (!w->isVisibleTo(card) || w->objectName().isEmpty() || !w->objectName().startsWith(QStringLiteral("strip1."))) {
+            continue;
+          }
+          const int end = w->mapTo(card, QPoint(w->width(), 0)).x();
+          INFO(w->objectName().toStdString() << " ends at " << end << ", is " << w->width() << " wide and needs "
+                                             << w->minimumSizeHint().width());
+          CHECK(end <= card->width() - (w->objectName() == QStringLiteral("strip1.info") ? 0 : 4));
+          CHECK((w->mapTo(card, QPoint()).x() >= 4 || w->objectName() == QStringLiteral("strip1.sidetag")));
+          CHECK(w->width() >= std::min(w->minimumSizeHint().width(), w->maximumWidth()));
+        }
+        const auto edge = [&](const char* name) {
+          auto* w = o.rack.findChild<QWidget*>(QString::fromUtf8(name));
+          return w->mapTo(card, QPoint(w->width(), 0)).x();
+        };
+        CHECK(edge("strip1.more") >= card->width() - 8);
+        CHECK(edge("strip1.side") >= card->width() - 8);
+        CHECK(edge("strip1.setup") >= card->width() - 8);
+        CHECK(edge("strip1.filter.tag") >= card->width() - 8);
+        if (cue) {
+          CHECK(edge("strip1.cut") >= card->width() - 8);
+          CHECK(edge("strip1.cancel") >= card->width() - 8);
+        }
+      }
+    }
+  }
+  QApplication::setFont(before);
+}
+
+TEST_CASE("The info button is on the line of the preset's name, right under the tally", "[dock][theme]") {
+  const ObsTheme theme;
+  Opened o;
+  for (const int width : {380, 717, 1000}) {
+    o.rack.resize(width, 900);
+    settle(o.rack);
+    auto* info = button(o.rack, "strip1.info");
+    auto* tally = o.rack.findChild<QWidget*>(QStringLiteral("strip1.tally"));
+    REQUIRE(tally != nullptr);
+    const obs::ElidedLabel* name = nullptr;
+    for (const auto* label : info->parentWidget()->findChildren<QLabel*>()) {
+      if (name == nullptr && label->toolTip().startsWith(QStringLiteral("Fractal Sea"))) {
+        name = dynamic_cast<const obs::ElidedLabel*>(label);
+      }
+    }
+    REQUIRE(name != nullptr);
+    const auto middle = [&](const QWidget* w) { return w->mapTo(&o.rack, QPoint(w->width() / 2, w->height() / 2)); };
+    INFO(width);
+    CHECK(std::abs(middle(info).y() - middle(name).y()) <= 1);
+    CHECK(middle(info).x() == middle(tally).x());
+    CHECK(name->mapTo(&o.rack, QPoint(name->width(), 0)).x() <= middle(info).x() - 8); // not under the icon
+    CHECK(info->width() == obs::kMinTarget);
+    CHECK(info->height() == obs::kMinTarget);
+  }
+}
+
+TEST_CASE("A or B is a tag on the thumbnail, and in the title's line when there is none", "[dock][theme]") {
+  const ObsTheme theme;
+  FakeHost host;
+  host.pictures = true;
+  for (std::uint32_t i = 1; i <= 9; ++i) {
+    host.add("Source " + std::to_string(i), i);
+  }
+  RackWidget rack(host);
+  open(rack, 420, 900);
+  settle(rack);
+  const auto shown = [&](const char* name) {
+    auto* w = rack.findChild<QLabel*>(QString::fromUtf8(name));
+    REQUIRE(w != nullptr);
+    return w->isVisibleTo(&rack);
+  };
+  // Nine rows: no thumbnails, but for the open one.
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  REQUIRE(rack.set("strip1.side", 1));
+  settle(rack);
+  settle(rack);
+  CHECK_FALSE(shown("strip1.sidetag")); // under a live picture it would be an empty box over it
+  CHECK_FALSE(shown("strip1.sidebadge"));
+  CHECK_FALSE(allText(rack).contains(QStringLiteral("[A]")));
+  CHECK(button(rack, "strip1.select")->accessibleDescription().contains(QStringLiteral("Crossfader side A")));
+  auto* tag = rack.findChild<QLabel*>(QStringLiteral("strip1.sidetag"));
+  CHECK(tag->mapTo(tag->parentWidget(), QPoint()) == QPoint(3, 3));
+  // The live picture is a window of its own and draws the tag itself.
+  const auto drawn = [&] {
+    for (auto* w : tag->parentWidget()->findChildren<QWidget*>()) {
+      if (w->property("tag").isValid()) {
+        return w->property("tag").value<QImage>();
+      }
+    }
+    FAIL("no picture");
+    return QImage();
+  };
+  const QImage a = drawn();
+  CHECK_FALSE(a.isNull());
+  REQUIRE(rack.set("strip1.side", 2));
+  settle(rack);
+  CHECK_FALSE(drawn().isNull());
+  CHECK(drawn() != a);
+  REQUIRE(rack.press("strip1.more"));
+  settle(rack);
+  CHECK(shown("strip1.sidebadge"));
+  REQUIRE(rack.press("strip1.more"));
+  REQUIRE(rack.set("strip1.side", 0));
+  settle(rack);
+  CHECK(drawn().isNull());
+  CHECK_FALSE(shown("strip1.sidetag"));
+
+  // No live picture: the dock's own tag.
+  FakeHost dark;
+  dark.pictures = false;
+  dark.add("Background", 1);
+  RackWidget without(dark);
+  open(without);
+  auto* own = without.findChild<QLabel*>(QStringLiteral("strip1.sidetag"));
+  REQUIRE(own != nullptr);
+  CHECK_FALSE(own->isVisibleTo(&without));
+  REQUIRE(without.press("strip1.more"));
+  settle(without);
+  REQUIRE(without.set("strip1.side", 1));
+  settle(without);
+  CHECK(own->isVisibleTo(&without));
+  CHECK_FALSE(own->pixmap().isNull());
+}
+
+TEST_CASE("The transport is below the rows, and a wide dock does not stretch its controls", "[dock][theme]") {
   const ObsTheme theme;
   FakeHost host;
   for (std::uint32_t i = 1; i <= 3; ++i) {
@@ -890,10 +1228,10 @@ TEST_CASE("The transport is below the rows, and a wide dock does not stretch the
     REQUIRE(widget != nullptr);
     return QRect(widget->mapTo(&rack, QPoint()), widget->size());
   };
-  CHECK(at("master.reach.all").bottom() < at("strip1.next").top());
+  CHECK(at("master.reach.program").bottom() < at("strip1.next").top());
   CHECK(at("master.next").top() > at("strip3.next").bottom());
   CHECK(at("master.quantize").bottom() < at("master.next").top());
-  CHECK(at("master.next").center().y() == at("master.panic").center().y()); // one line of buttons
+  CHECK(at("master.next").center().y() == at("master.blackout").center().y()); // one line of buttons
   CHECK(shot(rack, "rack-narrow"));
 
   for (const int width : {380, 420, 700, 900, 1300, 1900}) {
@@ -913,19 +1251,20 @@ TEST_CASE("The transport is below the rows, and a wide dock does not stretch the
       CHECK(r.right() < width);
       CHECK(b->fontMetrics().horizontalAdvance(b->text()) + icon + 10 <= b->width());
     }
-    CHECK(at("strip1.fade").width() <= 520);
     CHECK(at("master.crossfade").width() >= 60);
     CHECK(at("master.crossfade").width() <= 260);
     CHECK(at("master.next").width() == 38);
     if (width >= 800) { // one line, and together in the middle
       CHECK(std::abs(at("master.quantize").center().y() - at("master.next").center().y()) <= 2);
-      CHECK(at("master.panic").right() < at("master.tempo").left());
+      CHECK(at("master.blackout").right() < at("master.tempo").left());
       CHECK(std::abs((at("master.prev").left() + at("master.crossfade").right()) - width) <= 40);
+    } else { // the buttons in the middle, under the display
+      CHECK(std::abs((at("master.prev").left() + at("master.blackout").right()) - width) <= 6);
     }
   }
 }
 
-TEST_CASE("The transport's buttons are icons that say in a tooltip what they do; only PANIC is a word", "[dock][theme]") {
+TEST_CASE("The transport's buttons are icons that say in a tooltip what they do", "[dock][theme]") {
   const ObsTheme theme;
   FakeHost host;
   host.add("Background", 1);
@@ -941,7 +1280,10 @@ TEST_CASE("The transport's buttons are icons that say in a tooltip what they do;
     CHECK(b->toolTip().size() > b->accessibleName().size());
     CHECK(b->toolTip().startsWith(b->accessibleName().section(QLatin1Char(' '), 0, 0)));
   }
-  CHECK(button(rack, "master.panic")->text() == QStringLiteral("PANIC"));
+  auto* hold = button(rack, "strip1.hold"); // the same icon as in the transport
+  CHECK(hold->text().isEmpty());
+  CHECK_FALSE(hold->icon().isNull());
+  CHECK(hold->accessibleName() == QStringLiteral("Hold"));
 
   // One value for all, or "Mixed".
   auto* when = rack.findChild<QComboBox*>(QStringLiteral("master.quantize"));
@@ -1598,7 +1940,7 @@ int tabZone(const QString& name) {
   if (name.startsWith(QStringLiteral("strip"))) {
     return name.mid(5, name.indexOf(QLatin1Char('.')) - 5).toInt();
   }
-  return name.startsWith(QStringLiteral("master.reach")) || name == QStringLiteral("master.more") ? 0 : 100;
+  return name.startsWith(QStringLiteral("master.reach")) || name.startsWith(QStringLiteral("master.side")) || name == QStringLiteral("master.more") ? 0 : 100;
 }
 
 TEST_CASE("T36: Tab goes through the header, the rows as they are laid out, then the transport", "[dock][t36]") {
@@ -1723,12 +2065,13 @@ std::vector<const char*> keyboardRoute(core::RackAction action) {
     case A::Hold: return {"strip1.hold", "master.hold"};
     case A::Blackout: return {"strip1.blackout", "master.blackout"};
     case A::Tap: return {"master.tap"};
-    case A::Panic: return {"master.panic"};
+    case A::Panic: return {}; // Shift+Esc only (D56)
     case A::Cancel: return {"strip1.cancel"};
     case A::HalfTempo: return {"master.half"};
     case A::DoubleTempo: return {"master.double"};
     case A::Quantize: return {"master.quantize"};
-    case A::ReachAll: return {"master.reach.all"};
+    case A::ReachAll: return {"master.reach.program"}; // off
+    case A::ReachSide: return {"master.side.a", "master.side.any", "master.side.b"};
     case A::ReachOnAir: return {"master.reach.program"};
     case A::Crossfade: return {"master.crossfade"};
     case A::Fade: return {"strip1.fade"};
@@ -1912,6 +2255,10 @@ TEST_CASE("T36: every action of the rack can be had from the keyboard", "[dock][
   REQUIRE(info != nullptr);
   for (int i = 0; i <= static_cast<int>(core::kLastRackAction); ++i) {
     const auto route = keyboardRoute(static_cast<core::RackAction>(i));
+    if (static_cast<core::RackAction>(i) == core::RackAction::Panic) { // a key of its own, and no button (D56)
+      CHECK(core::mapKey(*obs::parseKeyName("shift+esc"))->action == core::RackAction::Panic);
+      continue;
+    }
     REQUIRE_FALSE(route.empty());
     for (const char* name : route) {
       auto* w = o.rack.findChild<QWidget*>(QString::fromLatin1(name));

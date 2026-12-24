@@ -44,7 +44,7 @@ wait 4000
 dock press master.blackout
 wait 2500
 dock shot 8-blackout
-dock press master.panic
+hotkey milkdobs.global.panic
 wait 500
 stats
 obsstats end

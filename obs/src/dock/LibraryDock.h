@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "milkdobs/core/ControlBus.h"
+#include "milkdobs/core/LibraryModel.h"
 
 namespace milkdobs::obs {
 
@@ -26,10 +27,12 @@ void setLibrarySelection(std::vector<core::StripId> selected);
 void setLibraryCursorStrip(core::StripId strip);
 /// The "/" key (docs/06 "Keyboard").
 void focusLibrarySearch();
+/// The library lists what `filter` lets through; its own filters are replaced. The dock is shown by whoever calls it.
+void setLibraryFilter(const core::PresetFilter& filter);
 
 /// Test hook, any thread; `verb` and `text` are those of a `dock` script step whose name starts
 /// with "library.": "press library.show|rescan|cue|row<N>|reach.cursor|reach.selected",
-/// "press library.group.<none|folder|author|tag|rating>|foldall|folders.show|folders.all|folders.none|folders.done",
+/// "press library.group.<none|folder|author|tag|rating>|foldall|folders.show|folders.all|folders.none|folders.done|filters.clear",
 /// "press library.folder.<name>" (its tag on or off; '_' for a space), "set library.search <words>",
 /// "set library.tab <0-4>", "set library.tags <tag>", "set library.sort <name|rating|prepare>", "shot library.<name>".
 /// Row numbers count presets in the list's order, whatever it is grouped by.

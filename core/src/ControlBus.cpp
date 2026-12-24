@@ -14,7 +14,7 @@ namespace milkdobs::core {
 
 namespace {
 
-constexpr std::array<std::pair<Verb, std::string_view>, 26> kVerbs{{
+constexpr std::array<std::pair<Verb, std::string_view>, 27> kVerbs{{
     {Verb::Cue, "cue"},
     {Verb::CueNext, "cue_next"},
     {Verb::CuePrev, "cue_prev"},
@@ -41,6 +41,7 @@ constexpr std::array<std::pair<Verb, std::string_view>, 26> kVerbs{{
     {Verb::Follow, "follow"},
     {Verb::IgnoreMaster, "ignore_master"},
     {Verb::Favourite, "favourite"},
+    {Verb::MasterSide, "master_side"},
 }};
 
 /// Set while this thread is inside a sink or subscriber, so a callback that
@@ -187,6 +188,10 @@ std::string_view crossfadeGroupName(CrossfadeGroup group) noexcept {
   return group == CrossfadeGroup::A ? "a" : group == CrossfadeGroup::B ? "b" : "none";
 }
 
+std::string_view masterSideName(CrossfadeGroup side) noexcept {
+  return side == CrossfadeGroup::None ? "any" : crossfadeGroupName(side);
+}
+
 double crossfadeGain(CrossfadeGroup group, double x) noexcept {
   const double angle = std::clamp(x, 0.0, 1.0) * std::numbers::pi / 2.0;
   switch (group) {
@@ -250,7 +255,7 @@ StripInfo* ControlBus::findLocked(const StripId& id) {
 }
 
 bool ControlBus::masterReaches(const StripInfo& strip) const noexcept {
-  return !strip.ignoreMaster && (reach_ == MasterReach::All || strip.onProgram);
+  return !strip.ignoreMaster && (reach_ == MasterReach::All || strip.onProgram) && belongsToSide(strip.group, side_);
 }
 
 bool ControlBus::syncStrip(const StripId& id, const StripSync& state, std::uint64_t appliedOrder) {
@@ -319,13 +324,21 @@ MasterState ControlBus::master() const {
   const std::lock_guard lock(mutex_);
   MasterState out;
   out.reach = reach_;
+  out.side = side_;
   out.crossfade = crossfade_;
   if (leader_.mode != Leader::Mode::None) {
     out.leader = leader_.strip;
   }
   for (const auto& strip : strips_) {
-    out.strips += strip.ignoreMaster ? 0U : 1U;
-    out.onProgram += strip.onProgram && !strip.ignoreMaster ? 1U : 0U;
+    if (strip.ignoreMaster) {
+      continue;
+    }
+    ++out.strips;
+    out.onProgram += strip.onProgram && belongsToSide(strip.group, side_) ? 1U : 0U;
+    if (reach_ == MasterReach::All || strip.onProgram) {
+      out.onSideA += belongsToSide(strip.group, CrossfadeGroup::A) ? 1U : 0U;
+      out.onSideB += belongsToSide(strip.group, CrossfadeGroup::B) ? 1U : 0U;
+    }
     if (masterReaches(strip)) {
       ++out.reached;
       out.holdOn += strip.hold ? 1U : 0U;
@@ -443,6 +456,8 @@ bool ControlBus::argsValid(const Command& command) noexcept {
     return a.value.empty() || a.value == "alpha" || a.value == "black";
   case Verb::MasterReach:
     return a.text == "all" || a.text == "program";
+  case Verb::MasterSide:
+    return a.text == "any" || a.text == "a" || a.text == "b";
   case Verb::Crossfade:
     return a.number >= 0.0 && a.number <= 1.0; // also rejects NaN
   case Verb::Group:
@@ -633,10 +648,14 @@ Result ControlBus::submit(const Command& command) {
     return result;
   }
 
-  if (command.verb == Verb::MasterReach) {
-    reach_ = command.args.text == "program" ? MasterReach::Program : MasterReach::All;
+  if (command.verb == Verb::MasterReach || command.verb == Verb::MasterSide) {
+    if (command.verb == Verb::MasterReach) {
+      reach_ = command.args.text == "program" ? MasterReach::Program : MasterReach::All;
+    } else {
+      side_ = parseGroup(command.args.text).value_or(CrossfadeGroup::None); // "any" is no group
+    }
     result.order = nextOrder_++;
-    emitLocked(MasterChanged{reach_, crossfade_}, command.origin);
+    emitLocked(MasterChanged{reach_, crossfade_, side_}, command.origin);
     remember(result);
     return result;
   }
@@ -748,7 +767,7 @@ Result ControlBus::submit(const Command& command) {
   }
   if (command.verb == Verb::Crossfade) {
     crossfade_ = command.args.number;
-    emitLocked(MasterChanged{reach_, crossfade_}, command.origin);
+    emitLocked(MasterChanged{reach_, crossfade_, side_}, command.origin);
   }
   applied.origin = command.origin;
   applied.order = result.order;

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "dock/PresetFacts.h"
+#include "milkdobs/core/LibraryModel.h"
 #include "milkdobs/core/RackModel.h"
 
 class QWidget;
@@ -66,6 +67,8 @@ public:
   [[nodiscard]] virtual QWidget* createCueDisplay(QWidget* parent, const std::string& uuid, int maxFps) = 0;
   /// The "/" key: show the library dock and put the cursor in its search box.
   virtual void focusLibrary() = 0;
+  /// Shows the library dock with the presets that `filter` lets through.
+  virtual void showInLibrary(const core::PresetFilter& filter) = 0;
 
   /// Whether the dock is a window of its own. OBS takes a dock's float button away while its docks are locked, so the
   /// dock has a switch of its own.

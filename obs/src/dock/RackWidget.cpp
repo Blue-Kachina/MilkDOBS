@@ -14,7 +14,6 @@
 #include <QMenu>
 #include <QScreen>
 #include <QScrollArea>
-#include <QSlider>
 #include <QSpinBox>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -33,7 +32,7 @@ constexpr std::int64_t kMessageNs = 6'000'000'000; // then the footer says what 
 constexpr int kMinRackWidth = 380; // one column of rows, and the bar's controls side by side
 constexpr int kGroupWidth = 400;   // the master's groups grow no wider than this
 constexpr int kGroupGap = 20;
-constexpr int kIconWidth = 38; // seven of them and PANIC fit in kMinRackWidth
+constexpr int kIconWidth = 38; // seven of them fit in kMinRackWidth
 constexpr int kIconSize = 20;
 constexpr core::Quantize kQuantize[] = {core::Quantize::Now,
                                         core::Quantize::Beat,
@@ -221,7 +220,15 @@ RackWidget::RackWidget(DockHost& host, QWidget* parent) : QWidget(parent), host_
   box->setContentsMargins(0, 0, 0, 0);
   empty_ = new QLabel(t("Empty"), rowsBox_);
   empty_->setWordWrap(true);
+  empty_->setAlignment(Qt::AlignCenter);
+  empty_->setContentsMargins(8, 16, 8, 4);
   box->addWidget(empty_);
+  showAll_ = makeButton(rowsBox_, QStringLiteral("master.showall"), t("ShowAll"), t("ShowAll"));
+  setLook(showAll_, {.height = kMinTarget + 2, .pad = 12});
+  showAll_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  showAll_->hide();
+  connect(showAll_, &QPushButton::clicked, this, [this] { clearFilters(); });
+  box->addWidget(showAll_, 0, Qt::AlignHCenter);
   grid_ = new QGridLayout;
   grid_->setSpacing(6);
   box->addLayout(grid_);
@@ -271,43 +278,80 @@ QPushButton* RackWidget::masterButton(QBoxLayout* to,
   return b;
 }
 
-/// Whose panel this is, what happened last, and which sources the transport reaches.
+/// The logo's word, then one line over the rows: which of them are shown and controlled, and what happened last.
 void RackWidget::buildHeader(QVBoxLayout* into) {
+  auto* logo = new LogoBanner(this);
+  logo->setObjectName(QStringLiteral("master.logo"));
+  logo->setAccessibleName(t("Header"));
+  into->addWidget(logo);
+
   auto* card = new Card(this, Card::Fill::Open);
   into->addWidget(card);
-  auto* head = new QHBoxLayout(card);
-  head->setContentsMargins(10, 8, 6, 8);
-  head->setSpacing(6);
+  auto* line = new QHBoxLayout(card);
+  line->setContentsMargins(4, 4, 4, 4);
+  line->setSpacing(6);
 
-  auto* words = new QVBoxLayout;
-  words->setSpacing(0);
-  auto* title = new QLabel(t("Header"), this);
-  title->setStyleSheet(QStringLiteral("font-size: 18px; font-weight: bold;"));
-  words->addWidget(title);
+  // As the crossfader is: A on the left, B on the right, and the middle is both.
+  auto* sides = groove(line);
+  constexpr std::array<const char*, 3> kSides{"a", "any", "b"};
+  for (std::size_t i = 0; i < kSides.size(); ++i) {
+    const std::string side = kSides[i];
+    const QString label = t(("Side." + side).c_str());
+    const QString text = i == 0 ? QStringLiteral("A") : i == 1 ? t("Side.both") : QStringLiteral("B");
+    auto* b = makeButton(this, QStringLiteral("master.side.") + qs(side), text, label, true);
+    connect(b, &QPushButton::clicked, this, [this, b, side](bool on) {
+      b->setChecked(!on); // it shows what the bus says, on the next tick
+      send(core::RackAction::ReachSide, core::TargetMaster{}, {.text = side}, {});
+      messageNs_ = 0; // "Showing 2 of 4" says it better than the name of the button
+    });
+    sides->addWidget(b);
+    sides_[i] = b;
+  }
+  auto* air = groove(line);
+  reachProgram_ = makeButton(this, QStringLiteral("master.reach.program"), t("OnAir"), t("OnAir.name"), true);
+  connect(reachProgram_, &QPushButton::clicked, this, [this](bool on) {
+    reachProgram_->setChecked(!on);
+    send(on ? core::RackAction::ReachOnAir : core::RackAction::ReachAll,
+         core::TargetMaster{},
+         {},
+         {});
+    messageNs_ = 0;
+  });
+  air->addWidget(reachProgram_);
+  setGlyph(reachProgram_, Glyph::OnAir, 11);
+  for (auto* b : {sides_[0], sides_[1], sides_[2], reachProgram_}) {
+    setLook(b, {.height = kMinTarget, .flat = true, .pad = 7});
+  }
+  // Both is where it rests: only a filter that is on has the colour.
+  sides_[1]->setStyleSheet(sides_[1]->styleSheet() +
+                           QStringLiteral(" QPushButton:checked { background-color: palette(button); border-color: "
+                                          "palette(button); color: palette(window-text); }"
+                                          " QPushButton:checked:focus { border-color: palette(text); }"));
+
   message_ = new ElidedLabel(this);
   message_->setAccessibleName(t("Message"));
-  words->addWidget(message_);
-  head->addLayout(words, 1);
+  message_->setRight();
+  line->addWidget(message_, 1);
 
-  auto* reach = groove(head);
-  reachAll_ = masterButton(reach, "reach.all", t("All"), t("All"), core::RackAction::ReachAll, true);
-  reachProgram_ = masterButton(reach, "reach.program", t("OnAir"), t("OnAir"), core::RackAction::ReachOnAir, true);
-  reachAll_->setToolTip(t("All.Help"));
-  reachProgram_->setToolTip(t("OnAir.Help"));
-  auto* more = makeButton(this, QStringLiteral("master.more"), QStringLiteral("\u22EF"), t("Menu"));
-  more->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-  for (auto* b : {reachAll_, reachProgram_, more}) {
-    setLook(b, {.height = kMinTarget, .flat = true});
-  }
-  more->setStyleSheet(more->styleSheet() + QStringLiteral(" QPushButton { font-size: 20px; font-weight: bold; }"
-                                                      " QPushButton::menu-indicator { width: 0px; }"));
+  auto* more = makeButton(this, QStringLiteral("master.more"), {}, t("Menu"));
+  setLook(more, {.height = kMinTarget, .width = kMinTarget, .flat = true});
+  setGlyph(more, Glyph::More);
+  more->setStyleSheet(more->styleSheet() + QStringLiteral(" QPushButton::menu-indicator { width: 0px; image: none; }"));
   buildMenu(more);
   more->setMenu(menu_);
-  head->addWidget(more);
+  line->addWidget(more);
+}
+
+void RackWidget::clearFilters() {
+  send(core::RackAction::ReachAll, core::TargetMaster{}, {}, {});
+  send(core::RackAction::ReachSide, core::TargetMaster{}, {.text = "any"}, {});
+  ViewPrefs prefs = prefs_;
+  prefs.filter = core::ViewFilter::All;
+  setViewPrefs(prefs);
 }
 
 /// What the hands are on, below the rows as in a DAW: a display (tempo, when changes land, the crossfader) and one line
-/// of icon buttons with PANIC at its end.
+/// of icon buttons. PANIC has no button (D56): Shift+Esc, a hotkey or a remote.
 void RackWidget::buildBar(QVBoxLayout* into) {
   auto* card = new Card(this, Card::Fill::Open);
   into->addWidget(card);
@@ -349,8 +393,10 @@ void RackWidget::buildBar(QVBoxLayout* into) {
   });
   display->addWidget(quantize_);
 
-  auto* cross = new QSlider(Qt::Horizontal, this);
+  auto* cross = new ResetSlider(this, 0.5, true);
   nameControl(cross, QStringLiteral("master.crossfade"), t("Crossfade"));
+  cross->setToolTip(t("Crossfade.Help"));
+  cross->setAccessibleDescription(t("Crossfade.Help"));
   crossfade_.bind(cross, [this](double v) {
     send(core::RackAction::Crossfade, core::TargetAll{}, {.number = v}, {}); // no message: it would only flicker
   });
@@ -362,6 +408,7 @@ void RackWidget::buildBar(QVBoxLayout* into) {
   // Icons only; the tooltip says what each one is and does.
   auto* buttons = groupLine(barGroups_[1]);
   buttons->setSpacing(6);
+  buttons->addStretch(1); // in the middle, under the display
   auto* transport = groove(buttons, 2);
   auto* prev = masterButton(transport, "prev", {}, t("PrevAll"), core::RackAction::Prev, false);
   auto* next = masterButton(transport, "next", {}, t("NextAll"), core::RackAction::Next, false);
@@ -386,12 +433,6 @@ void RackWidget::buildBar(QVBoxLayout* into) {
     setGlyph(b, glyph, kIconSize);
   }
   buttons->addStretch(1);
-  auto* panic = makeButton(this, QStringLiteral("master.panic"), t("Panic"), t("Panic"));
-  panic->setToolTip(t("PanicHelp"));
-  setLook(panic, {.height = kMasterHeight, .width = 64, .danger = true});
-  connect(
-      panic, &QPushButton::clicked, this, [this] { send(core::RackAction::Panic, core::TargetAll{}, {}, t("Panic")); });
-  buttons->addWidget(panic);
 }
 
 /// Behind the tempo: set once, or when the tracker is wrong, and then out of the way.
@@ -471,9 +512,9 @@ void RackWidget::arrange() {
   auto [display, buttons] = barGroups_;
   barGrid_->addWidget(columns == 2 ? buttons : display, 0, 0); // in one line the buttons lead, as in a DAW
   barGrid_->addWidget(columns == 2 ? display : buttons, 2 - columns, columns - 1);
-  barGrid_->setColumnStretch(0, 1);
+  barGrid_->setColumnStretch(0, columns == 2 ? 0 : 1); // in one line the buttons take no more than they need
   barGrid_->setColumnStretch(1, columns == 2 ? 1 : 0);
-  bar_->setMaximumWidth(columns * kGroupWidth + (columns - 1) * kGroupGap);
+  bar_->setMaximumWidth(kGroupWidth + (columns == 2 ? kGroupGap + buttons->sizeHint().width() : 0));
   orderTabs();
 }
 
@@ -527,16 +568,20 @@ void RackWidget::buildMenu(QWidget* owner) {
 
 void RackWidget::refresh() {
   const std::int64_t nowNs = host_.nowNs();
+  const core::MasterState master = host_.master();
   strips_ = host_.strips(prefs_.filter == core::ViewFilter::ProgramOrPreview);
+  list_.setMaster(master.reach, master.side);
   list_.update(strips_, nowNs);
   refreshRows(nowNs);
-  refreshMaster(nowNs);
+  refreshMaster(master, nowNs);
   info_->refresh();
   ++ticks_;
 }
 
 void RackWidget::refreshRows(std::int64_t nowNs) {
   const core::RackView view = list_.view(nowNs);
+  shown_ = view.visible;
+  inRack_ = view.strips;
   std::set<core::StripId> present;
   std::vector<core::StripId> order;
   for (const auto& row : view.rows) {
@@ -585,6 +630,7 @@ void RackWidget::refreshRows(std::int64_t nowNs) {
   }
   empty_->setVisible(view.rows.empty());
   empty_->setText(view.strips == 0 ? t("Empty") : t("Filtered"));
+  showAll_->setVisible(view.rows.empty() && view.strips > 0);
 }
 
 void RackWidget::layoutRows(const std::vector<core::StripId>& order) {
@@ -652,8 +698,7 @@ void RackWidget::orderTabs() {
   }
 }
 
-void RackWidget::refreshMaster(std::int64_t nowNs) {
-  const core::MasterState m = host_.master();
+void RackWidget::refreshMaster(const core::MasterState& m, std::int64_t nowNs) {
   std::vector<std::pair<QString, QString>> leaders{{t("Leader.tap"), QStringLiteral("tap")}};
   for (const auto& strip : strips_) {
     leaders.emplace_back(QString::fromUtf8(strip.snapshot.name), qs(strip.info.id));
@@ -679,17 +724,28 @@ void RackWidget::refreshMaster(std::int64_t nowNs) {
   toggle(shuffle_, "Shuffle", m.shuffleOn, Lamp::Lit);
   toggle(hold_, "Hold", m.holdOn, Lamp::Amber);
   toggle(blackout_, "Blackout", m.blackoutOn, Lamp::White);
-  reachAll_->setText(QStringLiteral("%1 %2").arg(t("All")).arg(m.strips));
-  reachAll_->setChecked(m.reach == core::MasterReach::All);
-  reachProgram_->setText(QStringLiteral("%1 %2").arg(t("OnAir")).arg(m.onProgram));
-  reachProgram_->setChecked(m.reach == core::MasterReach::Program);
+  const auto choice = [&](QPushButton* button, const char* help, bool on, std::uint32_t count) {
+    button->setChecked(on);
+    const QString words = t(count == 1 ? "Sources.one" : "Sources").arg(count);
+    if (button->accessibleDescription() != words) {
+      button->setAccessibleDescription(words);
+      button->setToolTip(t(help) + QLatin1Char('\n') + words);
+    }
+  };
+  choice(reachProgram_, "OnAir.Help", m.reach == core::MasterReach::Program, m.onProgram);
+  const auto bothSides = static_cast<std::uint32_t>(std::count_if(strips_.begin(), strips_.end(), [&](const auto& strip) {
+    return !strip.info.ignoreMaster && (m.reach == core::MasterReach::All || strip.info.onProgram);
+  }));
+  choice(sides_[0], "Side.a.Help", m.side == core::CrossfadeGroup::A, m.onSideA);
+  choice(sides_[1], "Side.any.Help", m.side == core::CrossfadeGroup::None, bothSides);
+  choice(sides_[2], "Side.b.Help", m.side == core::CrossfadeGroup::B, m.onSideB);
 
   std::vector<core::StripInfo> infos;
   infos.reserve(strips_.size());
   for (const auto& strip : strips_) {
     infos.push_back(strip.info);
   }
-  const auto common = core::commonQuantize(infos, m.reach);
+  const auto common = core::commonQuantize(infos, m.reach, m.side);
   if (!quantize_->view()->isVisible()) { // nobody is choosing
     quantize_->setPlaceholderText(m.reached > 0 ? t("Mixed") : QStringLiteral("\u2013"));
     quantize_->setCurrentIndex(common ? quantize_->findData(qs(core::quantizeName(*common))) : -1);
@@ -705,7 +761,8 @@ void RackWidget::refreshMaster(std::int64_t nowNs) {
   crossfade_.refresh(m.crossfade);
   if (messageNs_ == 0 || nowNs - messageNs_ > kMessageNs) {
     messageNs_ = 0;
-    message_->setLine(m.strips == 0 ? QString() : t("Reaches").arg(m.reached).arg(m.strips));
+    message_->setLine(inRack_ == 0 ? QString() : t("Showing").arg(shown_).arg(inRack_));
+    message_->setTone(shown_ < inRack_ ? ElidedLabel::Tone::Plain : ElidedLabel::Tone::Muted);
   }
 }
 
@@ -801,6 +858,7 @@ void RackWidget::report(const core::Result& result, const QString& label) {
 
 void RackWidget::say(const QString& message) {
   messageNs_ = host_.nowNs();
+  message_->setTone(ElidedLabel::Tone::Plain);
   message_->setLine(message);
 }
 

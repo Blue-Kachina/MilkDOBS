@@ -99,6 +99,7 @@ TEST_CASE("OSC addresses become bus commands", "[core][osc][t42]") {
   CHECK(c.at(0).args.blend == false);
   CHECK(commands(packet("/milkdobs/1/cue", {std::string("bundle:a b.milk")})).at(0).args.text == "bundle:a b.milk");
   CHECK(commands(packet("/milkdobs/master/crossfade", {0.25f})).at(0).args.number == 0.25);
+  CHECK(commands(packet("/milkdobs/master/master_side", {"a"})).at(0).args.text == "a");
 
   // A fader can address a setting directly; 0.1 stays "0.1" as text.
   c = commands(packet("/milkdobs/1/macro_1", {0.1f}));

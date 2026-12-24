@@ -33,23 +33,23 @@ The dock is a **performance controller**, modelled on a video mixer and a VJ app
 
 There are two docks so users can arrange them: **MilkDOBS Controller** and **MilkDOBS Library**.
 
-The controller is a **side rack** (decisions D23 and D41): a header with the title, the last action and the reach, one row per instance, and the transport bar at the bottom. "The master section" means the header and the bar. It opens about 420 px wide, in a window of its own. "Strip" and "row" mean the same thing in these documents: one MilkDOBS source.
+The controller is a **side rack** (decisions D23 and D41): the logo, a line of filters, one row per instance, and the transport bar at the bottom. "The header" means the logo and the filter line; "the master section" means the header and the bar. It opens about 420 px wide, in a window of its own. "Strip" and "row" mean the same thing in these documents: one MilkDOBS source.
 
 ```text
 ┌ MilkDOBS Controller ─────────────────────────┐
-│ MilkDOBS                [All 4|On air 2] [⋯] │  ◄ the header: whose panel,
-│ Transport: 4 of 4 sources                    │    last action, reach
+│  ~~~~~~~  m i l k d o b s  ~~~~~~~~~~~~~~~~  │  ◄ the logo, cropped
+│ [A|Both|B] [● On air]      Showing 4 of 4 [⋮]│  ◄ filters; the last action
 ├──────────────────────────────────────────────┤
 │ ┌──────┐ 1 Background                     ●  │  ◄ red: on Program
 │ │ LIVE │ Fractal Sea                      ⓘ  │  ◄ about this preset
 │ └──────┘▮Next: Grid Pulse · ready            │
-│ [◀] [ ▶ ] [⤨] [Hold] [B/O] [More]            │
+│ [◀] [ ▶ ] [⤨] [‖] [⊘] [More]                 │
 │ ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐ │  ◄ "More" opens
 │ ┊       Drop a preset here to cue it       ┊ │    one row at
 │ └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │    a time
 │   Fade ━━━━━━━━━━━━━━━●  100%  [A ▾]         │
 │   Wave◔  Drift X◑  Drift Y◕  …  Echo○        │  ◄ the preset's own macros
-│   Filters  312 of 9,741 presets      [Clear] │
+│   Filters ↗  312 of 9,741 presets    [Clear] │  ◄ ↗ to the library
 │   [particles…]  [Favourites ▾]  [Any tag ▾]  │  ◄ what Next and auto pick
 │   Music [ASIO] · Hybrid, every 30 s [Settings]│ ◄ audio, auto,
 │                                              │    link and follow
@@ -57,12 +57,12 @@ The controller is a **side rack** (decisions D23 and D41): a header with the tit
 │ ┌──────┐ 2 Overlay                     ▽  ●  │  ◄ a filter is on
 │ │ LIVE │ Ember Lotus                      ⓘ  │
 │ └──────┘▯                                    │
-│ [◀] [ ▶ ] [⤨] [Hold] [B/O] [More]            │
+│ [◀] [ ▶ ] [⤨] [‖] [⊘] [More]                 │
 ├──────────────────────────────────────────────┤
 │ …rows scroll; header and bar stay put        │
 ├──────────────────────────────────────────────┤
 │ [♩ 124.0] [Bar ▾]     A ◄━━━━━●━━━━━━► B     │  ◄ the transport bar; the
-│ [◀|▶|🎲|⇉]  [⤨|‖|⊘]                [PANIC]   │    tempo opens a popover
+│          [◀|▶|🎲|⇉]  [⤨|‖|⊘]                 │    tempo opens a popover
 └──────────────────────────────────────────────┘
 
 While a preset that somebody cued waits for its take, this is in the place of the drop zone (D42):
@@ -73,9 +73,9 @@ While a preset that somebody cued waits for its take, this is in the place of th
 
 ┌ MilkDOBS Library ────────────────────────────┐
 │ Library                                      │
-│ Cues to: 1 Background   [Selected 1|Under …] │  ◄ the last action for 6 s,
+│ Cues to: 1 Background   [Selected ①|Under …] │  ◄ the last action for 6 s,
 │ [🔍 Search presets              9797 presets] │    then where a cue goes
-│ [All presets ▾] [Any tag ▾] [By name ▾]      │
+│ [All presets ▾] [Any tag ▾] [By name ▾] Clear│
 │ Group by [None|Folder|Author|Tag|Rating] [🗀][⤓]│ ◄ folder tags; close or
 ├──────────────────────────────────────────────┤    open all groups
 │ ▾ Particles                              813 │
@@ -90,20 +90,22 @@ While a preset that somebody cued waits for its take, this is in the place of th
 └──────────────────────────────────────────────┘
 ```
 
-The bar beside each thumbnail is the audio meter. The other glyphs stand for icons. Icon-only buttons have a tooltip and an accessible name. With one row open, four sources fit in a dock 400 × 1060 px; audio, auto, link and follow are a second step ("Settings"), which stays open when another row is opened. **The transport bar's buttons are icons only, except PANIC**; the tooltip names each one and says what it does. The header shows the last action for 6 s, then how many sources the transport reaches. A source that is blacked out has the badge "Blackout".
+The bar beside each thumbnail is the audio meter. The other glyphs stand for icons. Icon-only buttons have a tooltip and an accessible name. With one row open, four sources fit in a dock 400 × 1060 px; audio, auto, link and follow are a second step ("Settings"), which stays open when another row is opened. **The transport bar's buttons are icons only, and so are a row's, except More**; the tooltip names each one and says what it does. The header shows the last action for 6 s, then how many of the sources have a row now ("Showing 2 of 4"). The logo is cropped to a band around its word, which fills the header (D55). In a wide dock it stops growing at 460 px and stays in the middle. A source that is blacked out has the badge "Blackout".
 
 **The library** (D43). It opens grouped by folder; "None" is one flat list. How it is grouped and which folder names are off is kept in `library-view.txt` in the module's config folder.
 - **Groups.** Folder: the preset's two nearest folders, one inside the other. Author: the text before the first " - " in the name, whatever its capitals; authors with one preset are together under "Other authors", and the row then shows the title alone. Tag: a preset is under each of its tags. Rating: most stars first. The groups without a name (No author, No tags, Not rated) come last.
 - **Folder tags.** Every preset has the names of its two nearest folders as tags, taken from its path each time: they are never written to a preset or to the ratings file. The folder button lists the names, to switch off those that say nothing ("presets"). The path counts from the drive, so a source that points straight at `Particles/Blobby` still gives both names.
 - More than 12 groups start closed. A closed group shows the Live and Next badges of what is inside. A search opens every group until it is cleared. "By speed" sorts by the last prepare time and shows it.
-- **Under cursor** is the rack row that the mouse was over last; the line under the title names it.
+- **Under cursor** is the rack row that the mouse was over last; the line under the title names it. The badges on Selected and Under cursor say how many rows a cue reaches.
+- **Clear** empties the search and sets the list and the tag back to everything. Sorting and grouping are not filters and stay.
 
-**About a preset** (the ⓘ button on every row, open or closed) is a popover with what is known about the LIVE preset: name, author, folders, folder tags, type, macro names, the last prepare time and the file's path, with Copy. The favourite, the stars and the user's own tags are edited there.
+**About a preset** (the ⓘ button on every row, open or closed: a small disc on the line of the preset's name) is a popover with what is known about the LIVE preset: name, author, folders, folder tags, type, macro names, the last prepare time and the file's path, with Copy. The favourite, the stars and the user's own tags are edited there.
 - **It stays with the preset it was opened for.** Every edit names that preset, so a take while it is open cannot send a rating to another one; it then says that another preset is playing.
 - What is typed in the tag box is kept when the popover closes. Esc first undoes the typing, then closes it. Only the tags that were added or taken away are sent.
 
 **Filters** (in the open row) limit what Next, Random and auto pick: words, a list (All presets, Favourites, Rated, Recent, Originals) and a tag. All three have to match.
 - They work like the library's search. The count says how many presets match. A closed row shows a funnel while a filter is on; it is amber when nothing matches.
+- **Filters ↗** opens the library with the same words, list and tag, in place of the library's own (D54). It copies them once: a later change in one dock does not change the other. A tag that no preset has, or several tags with commas, stays readable in the library's tag box.
 - **A pick by hand is never filtered:** the library, a drop, `cue`, Back and Previous.
 - When nothing matches, Next, Random and auto change nothing. The filter is not dropped behind the user's back.
 - **The tag boxes** (here and in the library) shorten their list while one types: the letters may be anywhere in the tag. Enter takes the marked line, the tag as typed, or else the first one left; a click takes that line. Nothing is sent before that. Esc, or leaving the box half typed, puts the old tag back; an emptied box means any tag.
@@ -119,9 +121,11 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 | Master Shuffle, Hold, Blackout | `shuffle`, `hold` or `blackout` with `toggle`; target `master` |
 | Tap, ½, ×2 (in the tempo popover) | `tap`; `tempo_scale` 0.5 or 2; target `leader` |
 | Quantize menu: now, beat, bar, 2, 4 or 8 bars, next drop | `set quantize`; target `master` (see "Quantize all" below) |
-| All, On air | `master_reach` |
+| On air | `master_reach` `program`, or `all` when it was on |
+| A, Both, B in the header | `master_side` `a`, `any` or `b` |
+| Show all (only while the filters hide every row) | `master_reach` `all` and `master_side` `any`; the view filter goes too |
 | A/B crossfader | `crossfade` |
-| PANIC | `panic`; target `all` |
+| PANIC: no button (D56); Shift+Esc in the dock, a hotkey or a remote | `panic`; target `all` |
 | Row Prev, Next, Random | `cue_prev`, `cue_next` or `cue_random`, then `take` |
 | Row Shuffle, Hold, Blackout | `shuffle`, `hold` or `blackout` with `toggle` |
 | Back, Take, Cut | `back`, `take`, `cut` |
@@ -133,6 +137,7 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 | Library: a row's heart, or the Favourite button for the chosen row | `favourite` on or off, with the preset; no strip needed |
 | Library: stars for the chosen row (the number it already has clears them) | `rate` with the preset |
 | Library: tag box for the chosen row (Enter or leaving it stores, Esc undoes) | `tag` with the preset: one that removes and one that adds, as needed |
+| Filters ↗ | None. It only shows the library. |
 | More | None. It only opens the row. |
 
 **Placed:** the clock-leader picker is in the tempo popover, with Tap, ½, ×2, the beat lamps and the bar position (22 Dec 2026); macros M5–M8 share one line with M1–M4 in the open row.
@@ -141,7 +146,7 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 
 | Element | Behaviour | Source of truth |
 |---|---|---|
-| Number, name, group badge `[A]`/`[B]`, link chain | Number = the strip's position (stable, set by the user). Name = the OBS source name, renamed live. | ControlBus registry plus the OBS rename signal |
+| Number, name, side tag A or B, link chain | Number = the strip's position (stable, set by the user). Name = the OBS source name, renamed live. The side is a small charcoal tag in the thumbnail's corner (D56). `SourceDisplay` draws it into the picture, because no widget can lie over an `obs_display`. A row without a thumbnail has it beside the name. | ControlBus registry plus the OBS rename signal |
 | Tally | A red dot if `obs_source_active` (on Program). A green one if `obs_source_showing` but not active (Studio mode preview, projector). Nothing otherwise. The words are in the tooltip and the screen-reader text; the test hook still reads PGM, PVW and Off. | OBS |
 | LIVE thumbnail | The source's real output, drawn by an `obs_display` in a Qt widget with `obs_source_video_render`. GPU only, no readback. Thumbnail rate is capped (default 15 fps; the user can set 5–30). | OBS |
 | Preset name and rating | The stars and the heart after the name are marks, not buttons; ⓘ beside it opens "About a preset". Hover for the path, tags and last prepare time. | Source snapshot, metadata store |
@@ -165,11 +170,15 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 - **Quantize all.** Sets the quantize value of every strip the master reaches. The menu shows the value when all of them have it, and "Mixed" when they differ. Without a beat a take lands on the next frame. Automatic changes do not use it: they land on a bar, or at their time in Timed mode.
 - **TAKE ALL.** Fires every *armed or READY* cue on the **same** leader boundary. Strips that aren't READY by then slip together to the following boundary, unless "fire ready ones" is ticked.
 - **Prev, Next all, Random.** The one-step transport for every strip the master reaches. Manual changes still work on a strip that is on HOLD, because HOLD only pauses auto.
-- **Reach: All or On air.** "All" is every strip. "On air" is only strips with the PGM tally. The buttons show how many strips each one reaches. The setting lives in the Runtime, so a hotkey or a remote sees the same reach as the dock.
+- **The filters (D54, D55): what one sees is what one controls.** Each hides rows and narrows the master in the same way, and they add up. They are above the rows because they act on them. A hidden strip is taken out of the selection, so a cue never goes to a row nobody sees. The settings live in the Runtime, so a hotkey or a remote sees the same as the dock.
+  - **On air:** only strips with the PGM tally. A row comes and goes as its source does.
+  - **A, Both, B,** in the order of the crossfader: the strips on that side **and those without a side**, which show on both. It does not move the crossfader.
+  - Blue means that a filter is on; Both, where it rests, is grey. "Showing 1 of 3" beside them follows at once. How many strips each one would give is in its tooltip and its spoken description.
+  - PANIC, and a command to `all`, ignore the filters.
 - **Ignore master (D37).** A switch on one strip, off by default, under More, Settings; the row then shows the badge ⊘M. While it is on, master commands skip that strip and its own buttons still work. Use it for something like a sponsor overlay that must not change or black out with the rest. PANIC ignores the switch and always reaches everything. It is unrelated to *Follow* (copying another strip's presets) and to `follow_leader` (sharing a clock).
 - **SHUFFLE / HOLD / BLACKOUT ALL.** Toggles across the strips the master reaches. The tooltip says how many are on ("On for 1 of 4"); while only some are, the button has an outline in its lit colour. **If any strip is off, pressing turns them all on; only when all are on does it turn them all off.** A press never swaps a mixed set. BLACKOUT ALL fades over the leader's blend time and stays lit until it is released.
 - **PANIC.** Cancels all cues and arms, sets HOLD on every strip, and cancels any blackout fade *in progress*. It doesn't change what's live. It is the "stop everything moving" button.
-- **A/B crossfader.** Strips are tagged A, B or none. The crossfader **multiplies** each strip's Fade by a gain and never changes the Fade itself (D27): `cos(x·π/2)` for side A, `sin(x·π/2)` for side B (equal power), and 1 for a strip on neither side. A strip with Fade at 80% therefore peaks at 80%, and its Fade slider doesn't move during a crossfade. At the centre both sides are at about 71% of their Fade. A strip that is faded out is transparent, so with full-size strips on top of each other the order in the scene doesn't matter at the ends; in between, the strip on top hides part of the lower one (gain², D44). Blackout applies on top. The position and the sides persist.
+- **A/B crossfader.** Strips are tagged A, B or none. The crossfader **multiplies** each strip's Fade by a gain and never changes the Fade itself (D27): `cos(x·π/2)` for side A, `sin(x·π/2)` for side B (equal power), and 1 for a strip on neither side. A strip with Fade at 80% therefore peaks at 80%, and its Fade slider doesn't move during a crossfade. At the centre both sides are at about 71% of their Fade. A strip that is faded out is transparent, so with full-size strips on top of each other the order in the scene doesn't matter at the ends; in between, the strip on top hides part of the lower one (gain², D44). Blackout applies on top. The position and the sides persist. A line marks the centre; Ctrl+click, or Delete on the keyboard, goes back to it. The same on a Fade slider sets 100%.
 - **View filter.** All strips; strips in the Program scene; strips in the Program or Preview scene; showing only. "Program first" sorting is an option.
 
 ## Selection, linking and groups
@@ -183,7 +192,7 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
   - A command to one strip reaches its whole link from every front end, hotkeys and remotes included (D34). To change one linked strip alone, unlink it first. Cueing a named preset, Shuffle and settings stay on the one strip.
   - Link 1 to Link 4 each have a colour.
 - **Follow.** A strip can *follow* another, which copies its preset choices: same preset, its own audio, offset by 0 or more bars. Use it for matching visuals on two outputs driven by different audio.
-- **Groups A and B** belong to the crossfader only, separate from links.
+- **Groups A and B** belong to the crossfader and the header's A and B, separate from links.
 
 ## Keyboard (only while the dock has focus)
 
@@ -206,16 +215,17 @@ The same actions are available as global OBS frontend hotkeys (`milkdobs.global.
 
 ## Scale behaviour
 
-**The controller opens narrow** (about 420 px) **as a floating window** the first time it is shown (D41). After that OBS restores whatever size and place the user gave it. **⋯ → Floating window** docks it and floats it again. That also works while OBS's docks are locked (Docks → Lock Docks), when OBS shows no float button and a dock cannot be dragged.
+**The controller opens narrow** (about 420 px) **as a floating window** the first time it is shown (D41). After that OBS restores whatever size and place the user gave it. **⋮ → Floating window** docks it and floats it again. That also works while OBS's docks are locked (Docks → Lock Docks), when OBS shows no float button and a dock cannot be dragged.
 
 | Visible strips | Layout |
 |---|---|
 | 1–8 | Full rows with a LIVE thumbnail. One row at a time can be open. |
 | 9+ | Minimal rows: number, tally, preset name and the transport buttons, with no thumbnail unless the row is open. |
 
-- The header, the transport bar and PANIC stay in place while the rows scroll.
+- The header and the transport bar stay in place while the rows scroll.
 - **Wider docks keep the same rack.** Rows flow into as many columns as fit, each at least 380 px wide. There is no separate mixer-strip layout (D23).
-- **A wide dock does not stretch the controls (D41).** The bar's two groups (tempo, quantize and crossfader; buttons and PANIC) are at most 400 px wide each and stay together in the middle: under each other, and in one line from 800 px. A row's buttons and the open row have a largest width too.
+- **A card's contents fill the card (D56)**, whatever its width: the buttons, the sliders, the knobs and the filters of the open row. A test looks at every 20 px from 380 to 1240 px.
+- **The transport bar does not stretch (D41).** Its two groups (tempo, quantize and crossfader; the buttons) stay together in the middle: under each other, and in one line from 800 px.
 
 The thumbnail frame rate drops automatically when more than 4 thumbnails are visible. GPU cost has to stay within T35's budget.
 

@@ -165,7 +165,8 @@ QWidget* LibraryWidget::buildHeader() {
         std::tuple{1, "library.reach.cursor", "Reach.cursor", "Reach.cursor.Help"}}) {
     auto* button = makeButton(card, QString::fromLatin1(name), text(key), text(key), true);
     button->setToolTip(text(help));
-    setLook(button, {.height = kMinTarget, .flat = true});
+    setLook(button, {.height = kMinTarget, .flat = true, .pad = 7});
+    setBadge(button, 0);
     reachButtons_->addButton(button, id);
     reach->addWidget(button);
   }
@@ -199,7 +200,8 @@ QWidget* LibraryWidget::buildHeader() {
        {"Tab.all", "Tab.favourites", "Tab.rated", "Tab.recent", "Tab.originals"}) { // LibraryTab's order
     which_->addItem(text(key));
   }
-  tag_ = combo(new PickBox(card), "library.tags", "Tags");
+  tag_ = new PickBox(card);
+  combo(tag_, "library.tags", "Tags");
   tag_->setFocusPolicy(Qt::StrongFocus); // for typing
   tag_->setToolTip(text("Tags.Help"));
   sort_ = combo(new QComboBox(card), "library.sort", "Sort");
@@ -207,11 +209,16 @@ QWidget* LibraryWidget::buildHeader() {
     const std::string name(core::librarySortName(sort));
     sort_->addItem(text(("Sort." + name).c_str()), qs(name));
   }
+  clear_ = makeButton(card, QStringLiteral("library.filters.clear"), text("Filters.clear"), text("Filters.clear.Help"));
+  setLook(clear_, {.height = kMinTarget + 2, .flat = true, .pad = 8});
+  clear_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  filters->addWidget(clear_);
   lines->addLayout(filters);
 
-  auto* grouping = new QHBoxLayout;
+  auto* grouping = grouping_ = new QHBoxLayout;
   grouping->setSpacing(6);
-  grouping->addWidget(new QLabel(text("GroupBy"), card));
+  groupBy_ = new QLabel(text("GroupBy"), card);
+  grouping->addWidget(groupBy_);
   auto* choice = groove(grouping, card);
   groups_ = new QButtonGroup(this);
   for (const auto group : kGroups) {
@@ -222,7 +229,7 @@ QWidget* LibraryWidget::buildHeader() {
                               label,
                               text("GroupBy") + QLatin1Char(' ') + label,
                               true);
-    setLook(button, {.height = kMinTarget, .flat = true});
+    setLook(button, {.height = kMinTarget, .flat = true, .pad = 9});
     groups_->addButton(button, static_cast<int>(group));
     choice->addWidget(button);
   }
@@ -245,6 +252,7 @@ QWidget* LibraryWidget::buildHeader() {
   connect(which_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
   connect(tag_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
   connect(sort_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
+  connect(clear_, &QPushButton::clicked, this, [this] { setFilter({}); });
   connect(groups_, &QButtonGroup::idClicked, this, [this](int id) { setGroup(static_cast<core::LibraryGroup>(id)); });
   connect(foldersButton_, &QPushButton::clicked, this, [this](bool on) { showFolders(on); });
   connect(foldAll_, &QPushButton::clicked, this, [this] { tree_->openAll(!tree_->anyOpen()); });
@@ -336,21 +344,51 @@ void LibraryWidget::fillTags() {
   for (const auto& tag : known) {
     items.emplace_back(qs(tag), qs(tag));
   }
-  const bool there = chosen.isEmpty() || std::binary_search(known.begin(), known.end(), chosen.toStdString());
+  bool there = chosen.isEmpty() || std::binary_search(known.begin(), known.end(), chosen.toStdString());
+  if (!there && chosen == askedTag_) {
+    items.emplace_back(chosen, chosen);
+    there = true;
+  }
   const QSignalBlocker quiet(tag_); // whoever calls this runs the query
   refreshCombo(tag_, items, there ? chosen : QString());
-  tag_->setEnabled(!known.empty());
+  tag_->setEnabled(items.size() > 1);
+}
+
+void LibraryWidget::resizeEvent(QResizeEvent* event) {
+  QWidget::resizeEvent(event);
+  const int caption = groupBy_->isHidden() ? groupBy_->sizeHint().width() + grouping_->spacing() : 0;
+  groupBy_->setHidden(grouping_->sizeHint().width() + caption > grouping_->parentWidget()->contentsRect().width() - 18);
+}
+
+void LibraryWidget::setFilter(const core::PresetFilter& filter) {
+  filling_ = true;
+  search_->setText(qs(filter.text));
+  which_->setCurrentIndex(static_cast<int>(filter.show));
+  askedTag_ = qs(filter.tag);
+  if (tag_->findData(askedTag_) < 0) {
+    tag_->addItem(askedTag_, askedTag_);
+    tag_->setEnabled(true);
+  }
+  tag_->setCurrentIndex(tag_->findData(askedTag_));
+  tag_->settle();
+  filling_ = false;
+  showFolders(false);
+  requery();
 }
 
 void LibraryWidget::requery() {
+  if (filling_) {
+    return;
+  }
   core::LibraryQuery query;
   query.text = search_->text().toStdString();
   query.tab = static_cast<core::LibraryTab>(std::max(0, which_->currentIndex()));
   query.sort =
       core::parseLibrarySort(sort_->currentData().toString().toStdString()).value_or(core::LibrarySort::Name);
   if (const QString tag = tag_->currentData().toString(); !tag.isEmpty()) {
-    query.tags = {tag.toStdString()};
+    query.tags = core::PresetMetadata::parseTags(tag.toStdString()); // a source's filter can have several
   }
+  clear_->setEnabled(!search_->text().trimmed().isEmpty() || query.tab != core::LibraryTab::All || !query.tags.empty());
   if (list_->requery(query, view_.group)) {
     tree_->showAgain(!search_->text().trimmed().isEmpty());
     tree_->restoreCurrent();
@@ -557,9 +595,10 @@ void LibraryWidget::setPlaying(LibraryPlaying playing) {
 void LibraryWidget::setReach(LibraryReach reach) {
   if (reach != reach_) {
     reach_ = std::move(reach);
-    const QString words = hooks_.text("Reach.selected");
-    reachButtons_->button(0)->setText(
-        reach_.selected > 0 ? words + QLatin1Char(' ') + QString::number(reach_.selected) : words);
+    for (const auto& [id, count] : {std::pair{0, reach_.selected}, std::pair{1, reach_.cursorName.isEmpty() ? 0 : 1}}) {
+      setBadge(reachButtons_->button(id), count);
+      reachButtons_->button(id)->setAccessibleDescription(hooks_.text(count == 1 ? "Rows.one" : "Rows").arg(count));
+    }
     updateStatus();
   }
 }

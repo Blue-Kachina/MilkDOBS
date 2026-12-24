@@ -80,7 +80,12 @@ private:
   QString prefix_;
 
   ElidedButton* header_ = nullptr;
-  QLabel* side_ = nullptr;
+  QLabel* side_ = nullptr;    ///< In the title's line: only while there is no thumbnail.
+  QLabel* sideTag_ = nullptr; ///< On the thumbnail, while there is no live picture; that one draws its own.
+  QImage sideImage_;
+  core::CrossfadeGroup sideShown_ = core::CrossfadeGroup::None;
+  void showSide(const core::RackRow& row);
+  void placeInfo();
   QLabel* blacked_ = nullptr;
   QLabel* ignores_ = nullptr;
   QLabel* link_ = nullptr;
@@ -125,6 +130,7 @@ private:
   PickBox* filterTag_ = nullptr;
   ElidedLabel* filterCount_ = nullptr;
   QPushButton* filterClear_ = nullptr;
+  void openFilterInLibrary();
   std::string filterTextShown_;
   QLabel* beat_ = nullptr;
   QComboBox* auto_ = nullptr;

@@ -60,8 +60,9 @@ enum class RackAction : std::uint8_t {
   FilterShow, ///< value.text: "all", "favourites", "rated", "recent" or "originals".
   FilterTag,  ///< value.text: a tag, or "" for any.
   FilterClear, ///< All three.
+  ReachSide,   ///< value.text: "any", "a" or "b".
 };
-inline constexpr RackAction kLastRackAction = RackAction::FilterClear;
+inline constexpr RackAction kLastRackAction = RackAction::ReachSide;
 
 /// What a control with a value sends along.
 struct RackValue {
@@ -95,7 +96,8 @@ rackCommands(RackAction action, const Target& target, const RackValue& value = {
 /// The quantize value that every strip the master reaches has, or nothing when they differ or there
 /// are none.
 [[nodiscard]] std::optional<Quantize> commonQuantize(const std::vector<StripInfo>& strips,
-                                                     MasterReach reach) noexcept;
+                                                     MasterReach reach,
+                                                     CrossfadeGroup side = CrossfadeGroup::None) noexcept;
 
 /// Copies text into a snapshot field. A name that does not fit is cut between characters, never
 /// inside one (UTF-8).
@@ -240,6 +242,12 @@ public:
   /// More: opens this row and closes the other one, or closes it.
   void toggleOpen(const StripId& id);
   void setFilter(ViewFilter filter) noexcept { filter_ = filter; }
+  /// The master's side (docs/06 "Side"): only its strips are shown, and from the next update only they stay selected, so
+  /// that a key never acts on a row that this hides.
+  void setMaster(MasterReach reach, CrossfadeGroup side) noexcept {
+    reach_ = reach;
+    side_ = side;
+  }
   void setProgramFirst(bool on) noexcept { programFirst_ = on; }
   void setThumbnailSetting(int fps) noexcept { thumbnailSetting_ = fps; }
   void setCuePreview(const StripId& id, bool on);
@@ -277,6 +285,11 @@ private:
   std::optional<StripId> anchor_; // where a shift-click starts
   std::int64_t nowNs_ = 0;        // of the last update
   ViewFilter filter_ = ViewFilter::All;
+  MasterReach reach_ = MasterReach::All;
+  CrossfadeGroup side_ = CrossfadeGroup::None;
+  [[nodiscard]] bool inReach(const StripInfo& info) const noexcept {
+    return belongsToSide(info.group, side_) && (reach_ == MasterReach::All || info.onProgram);
+  }
   bool programFirst_ = false;
   int thumbnailSetting_ = kDefaultThumbnailFps;
 };

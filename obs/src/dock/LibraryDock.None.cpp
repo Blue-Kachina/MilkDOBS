@@ -25,6 +25,7 @@ void destroyLibraryDock() {
 void setLibrarySelection(std::vector<core::StripId>) {}
 void setLibraryCursorStrip(core::StripId) {}
 void focusLibrarySearch() {}
+void setLibraryFilter(const core::PresetFilter&) {}
 void testLibraryDock(const std::string&, const std::string&) {}
 
 } // namespace milkdobs::obs

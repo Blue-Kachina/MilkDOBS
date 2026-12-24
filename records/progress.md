@@ -3,7 +3,7 @@
 [Start](../README.md) / [Milestones](../docs/10-delivery.md) / [Trial form](trial-template.md)
 
 **Next action (23 Dec 2026):** the checks that need the user.
-1. Install `build-night-release/package-29` over the current install (sessions 28 and 29: macros, filters, presets, quieter dock, DAW-style knobs). Check that the scene collection opens as it was, that OBS no longer says "Legacy", and that the dock looks right.
+1. Install `build-night-release/package-33` over the current install (sessions 28, 29, 31 and 32: macros, filters, presets, quieter dock, DAW-style knobs, new header). Check that the scene collection opens as it was, that OBS no longer says "Legacy", and that the dock looks right.
 2. Play the 20-minute VJ set and fill in the [trial form](trial-template.md); try the dock with Narrator (T36). This is what M6 still needs.
 3. Judge the look effects on presets with detail.
 4. Before a release: a full T20 (rendering code changed in session 28) and a release dry run, which runs T70 with the presets for the first time.
@@ -1228,7 +1228,73 @@ The red run of `00c9146` was something else: GitHub had no macOS runner for the 
 
 **First run after the push** ([51408895021](https://github.com/Blue-Kachina/MilkDOBS/actions/runs/51408895021), `4a8ca0f`): Windows and macOS green, macOS with its package. Linux built and every test that ran passed, but the job failed on its rule that nothing may skip there: the pack test of session 28 skips without `MILKDOBS_TEST_PACK`. `ci.yml` now gives it the 13 originals in `presets/` on Linux and macOS. The rule is unchanged. This is a check that the test works there, not a timing of the whole pack.
 
-**Not run:** the Linux package step and the smoke test in OBS on the code of sessions 28 and 29; they come after the step that failed.
+**Second run** ([51410514328](https://github.com/Blue-Kachina/MilkDOBS/actions/runs/51410514328), `959d785`): Windows green; Linux green to the end: 521 of 521 tests with none skipped, T71 static, and the smoke test in OBS.
+
+**Not run:** macOS on `959d785`. GitHub had no runner for it, twice (15 minutes each, no step started). It was green on `4a8ca0f`; since then only the pack test was added there. Next: `gh run rerun 51410514328 --failed`.
+
+---
+
+## Session 31 · 23 December 2026 · Header with logo, sides and badges; filters open the library
+
+**Intended outcome:** the dock refinements the user asked for. Decision D54.
+
+**Built**
+- **Bus first:** `master_side` (`any`, `a`, `b`) in the ControlBus, websocket (`side`, `on_side_a`, `on_side_b`), OSC and the collection's settings. A collection saved before this has no value and loads as `any`.
+- **Header:** the logo (pictures in `obs/src/dock/images`, compiled in), one "On air only" button, A and B, badges, a ⋮ icon. The line below says "Showing 2 of 4": the rows shown, not what the transport reaches.
+- **Sliders:** a centre mark on the crossfader; Ctrl+click or Delete resets it to the centre and Fade to 100%.
+- **Library:** opened by a row's Filters with the same filters; Clear; badges; wider group buttons. Below about 410 px the words "Group by" give way to the names.
+
+| Check | Result |
+|---|---|
+| `build.ps1`, Release and Debug, with ctest | 529 and 478 tests, none failed; the pack test skipped |
+| GCC 11.4 in WSL, `-fsyntax-only`, the changed core files and their tests except `RackWidgetTests` and `LibraryWidgetTests` (Qt) | no errors; run before the last wording change, which touched no core file |
+| `New-Package.ps1` to `build-night-release/package-30` | setup `7fe5b5f6...eb9f`, zip `ecf3db4d...789a`; the DLL is the tested one |
+| Portable OBS 33.0.3 with that DLL: `m6-header.txt`, then `m6-header-reopen.txt` | side A hides the B source (the one expected "FAILED" press) and the master skips it; Filters shows the same 2 of 6 presets; Clear shows 6; the side is back after a restart. Clean exits, OBS's own 1 leak |
+
+**Not run:** CI (Linux and macOS) on this code, `ws-client.py` with its new keys, Narrator, and a mouse on the real docks: Ctrl+click is tested with events sent to the widgets.
+
+---
+
+## Session 32 · 23 December 2026 · The logo as the header, and filters above the rows
+
+**Intended outcome:** a better place and look for the header's filters, and the logo's word filling the header. Decision D55; it replaces the header of session 31.
+
+**Built**
+- **Logo:** first drawn behind the whole dock (`package-31`). The user did not want it behind the rows, so `LogoBanner` now crops it to a band around the word, white on black, at 1.08 times the dock's width (400 to 460 px). One picture (`logo-word.png`) replaces the four small ones.
+- **Filters:** `A | Both | B` and `On air` on a line above the rows, without badges. `On air` now hides rows as the sides do (`RackList::setMaster`). "Show all" appears when nothing is left.
+
+| Check | Result |
+|---|---|
+| `build.ps1`, Release and Debug, with ctest | 529 and 478 tests, none failed; the pack test skipped |
+| GCC 11.4 in WSL, `-fsyntax-only`, the changed core files and their tests (not the Qt ones) | no errors; no core file changed after it |
+| Portable OBS 33.0.3: `m6-header.txt`, `m6-header-reopen.txt` | as expected, clean exits, OBS's own 1 leak; pictures looked at |
+| T30 in the same OBS, as its script turns on `On air` | PASS, 0 leaks; run with `package-31`, before the crop |
+| `New-Package.ps1` to `build-night-release/package-32` | setup `2aa572cd...601f`, zip `179db7df...29a9`; the DLL is the one run in OBS |
+
+**Not run:** CI, a light theme, and a person's hands on the docks.
+
+---
+
+## Session 33 · 23 December 2026 · Cards that fill the dock
+
+**Intended outcome:** the user's six changes to the cards and the transport. Decision D56.
+
+**Built**
+- **Width:** the buttons, the cue panel and the open row have no largest width any more. Before this they stopped at about 540 px. Nothing was cut off at any width in the tests; it only stayed small.
+- **Side tag:** `sideTag()` makes the image and `SourceDisplay` draws it into the thumbnail, since no widget can lie over an `obs_display`. A label shows it while there is no live picture.
+- **Row:** ⓘ is a muted disc on the line of the preset's name, under the tally; Hold is the pause icon.
+- **Transport:** the PANIC button is gone, its action is not; the buttons are in the middle.
+
+**Found in OBS, not by the tests:** the label, shown beside the native picture, became a native window itself and lay over it as an empty box. It is hidden now while there is a picture, and a test checks that.
+
+| Check | Result |
+|---|---|
+| `build.ps1`, Release and Debug, with ctest | 529 and 478 tests, none failed; the pack test skipped. One mistake in a new test was corrected after the package was built; no product code changed |
+| Portable OBS 33.0.3: `m6-cards.txt`, `m6-header.txt`, `m6-header-reopen.txt` | as expected, clean exits, OBS's own 1 leak. The window itself was captured, with the thumbnails: the tags are there from the first frame, and after hiding and showing the dock |
+| T30 in the same OBS, 12 sources | PASS |
+| `New-Package.ps1` to `build-night-release/package-33` | setup `cd8d506d...bf2f`, zip `8f3427db...8cfd`; the DLL is the one run in OBS |
+
+**Not run:** CI (`SourceDisplay` changed for Linux and macOS too), T35 with the tag, `m6-dock.txt` after its PANIC line became a hotkey, a light theme, a scaled screen.
 
 ---
 

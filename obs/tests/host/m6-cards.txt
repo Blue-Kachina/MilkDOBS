@@ -1,0 +1,32 @@
+# The rows' cards (docs/06): the A/B tag that OBS draws into a thumbnail, and cards that fill a dock of any width. Needs
+# MILKDOBS_TEST_SHOTS and -Sources 2 -Presets obs\tests\host\presets. About 20 s. Every "test: dock" line must say
+# "done". The shots leave the thumbnails black (they are OBS's windows): look at the tag on the screen.
+wait_live 90000
+dock show
+dock press size.717x900
+wait 1000
+dock press strip1.more
+wait 500
+dock set strip1.side 1
+dock press strip2.more
+wait 500
+dock set strip2.side 2
+wait 3500
+dock shot cards-717
+dock press size.560x900
+wait 2500
+dock shot cards-560
+dock press size.900x900
+wait 2500
+dock shot cards-900
+# the tag goes and comes back with the side, and after the picture was dropped and made again
+dock set strip2.side 0
+wait 2500
+dock shot cards-no-side
+dock hide
+wait 1000
+dock show
+wait 3000
+dock shot cards-again
+stats
+quit

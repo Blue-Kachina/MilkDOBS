@@ -477,8 +477,8 @@ void run(std::string path) {
       }
       {
         const core::MasterState m = Runtime::instance().bus().master();
-        blog(LOG_INFO, "[milkdobs] test: master reach=%s strips=%u on_program=%u reached=%u hold=%u blackout=%u shuffle=%u",
-             std::string(core::masterReachName(m.reach)).c_str(), m.strips, m.onProgram, m.reached, m.holdOn, m.blackoutOn,
+        blog(LOG_INFO, "[milkdobs] test: master reach=%s side=%s strips=%u on_program=%u reached=%u hold=%u blackout=%u shuffle=%u",
+             std::string(core::masterReachName(m.reach)).c_str(), std::string(core::masterSideName(m.side)).c_str(), m.strips, m.onProgram, m.reached, m.holdOn, m.blackoutOn,
              m.shuffleOn);
         std::string slots;
         for (const auto& strip : Runtime::instance().bus().strips()) {

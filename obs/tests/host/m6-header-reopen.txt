@@ -1,0 +1,11 @@
+# After m6-header.txt, with -KeepCollection: the "stats" line says side=a, then side=any.
+wait_live 90000
+dock show
+wait 2500
+stats
+dock press master.side.any
+wait 500
+stats
+dock shot header-reopened
+wait 1000
+quit

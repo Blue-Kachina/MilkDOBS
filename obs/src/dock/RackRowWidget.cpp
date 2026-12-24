@@ -20,7 +20,6 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QProgressBar>
-#include <QSlider>
 #include <QSpinBox>
 #include <QStyle>
 #include <QTimer>
@@ -29,6 +28,7 @@
 #include <cmath>
 
 #include "dock/RackWidget.h"
+#include "dock/SourceDisplay.h"
 #include "milkdobs/core/SettingsSchema.h"
 
 namespace milkdobs::obs {
@@ -72,7 +72,6 @@ core::SelectMode selectModeOf(Qt::KeyboardModifiers keys) {
                                               : core::SelectMode::Replace;
 }
 
-constexpr int kDrawerWidth = 520; // a wide dock does not pull the open row's controls apart
 constexpr int kTypingPauseMs = 400;
 
 /// Every key stays in the box: Enter must not reach the rack, where it is TAKE. Esc empties it.
@@ -146,7 +145,9 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
     rack_.clickHeader(id_, selectModeOf(QGuiApplication::keyboardModifiers()));
   });
   head->addWidget(header_, 1);
+  head->setContentsMargins(0, 0, 1, 0); // the tally right above the middle of the info button
   side_ = new QLabel(this);
+  side_->setObjectName(prefix_ + QStringLiteral("sidebadge"));
   blacked_ = new QLabel(rack_.t("Blackout"), this); // a black picture must not look like a dead one
   blacked_->setStyleSheet(QStringLiteral("background: %1; color: %2; border-radius: 3px; padding: 0 4px;")
                               .arg(QLatin1String(kWhite), QLatin1String(kInk)));
@@ -166,6 +167,10 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
   head->addWidget(tally_);
 
   buildSlot(live_, this, kPictureWidth, kPictureHeight, rack_.t("Live"));
+  sideTag_ = new QLabel(live_.box);
+  sideTag_->setObjectName(prefix_ + QStringLiteral("sidetag"));
+  sideTag_->move(kTagInset, kTagInset);
+  sideTag_->hide();
   level_ = new QProgressBar(this);
   level_->setOrientation(Qt::Vertical);
   level_->setRange(0, kSteps);
@@ -184,17 +189,14 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
   status_->hide();
   info_ = makeButton(this, prefix_ + QStringLiteral("info"), {}, rack_.t("Info"));
   setGlyph(info_, Glyph::Info);
-  setLook(info_, {.height = kMinTarget, .width = kMinTarget, .flat = true});
+  setLook(info_, {.height = kMinTarget, .width = kMinTarget, .quiet = true});
   connect(info_, &QPushButton::clicked, this, [this] { rack_.openInfo(id_, *info_); });
-  auto* names = new QGridLayout; // the button is two lines high
-  names->setContentsMargins(0, 0, 0, 0);
-  names->setHorizontalSpacing(4);
-  names->setVerticalSpacing(1);
-  names->setColumnStretch(0, 1);
-  names->addWidget(preset_, 0, 0);
-  names->addWidget(cue_, 1, 0);
-  names->addWidget(info_, 0, 1, 2, 1, Qt::AlignTop);
-  words->addLayout(names);
+  auto* name = new QHBoxLayout;
+  name->setContentsMargins(0, 0, kMinTarget - 4, 0); // the button's room; it is higher than the line: placeInfo()
+  name->addWidget(preset_);
+  preset_->installEventFilter(this);
+  words->addLayout(name);
+  words->addWidget(cue_);
   words->addWidget(status_);
   words->addStretch(1);
   body->addLayout(words, 1);
@@ -203,7 +205,7 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
   auto* prev = actionButton(this, "Prev", {}, core::RackAction::Prev, false);
   auto* next = actionButton(this, "Next", {}, core::RackAction::Next, false);
   shuffle_ = actionButton(this, "Shuffle", {}, core::RackAction::Shuffle, true);
-  hold_ = actionButton(this, "Hold", rack_.t("Hold"), core::RackAction::Hold, true);
+  hold_ = actionButton(this, "Hold", {}, core::RackAction::Hold, true);
   blackout_ = actionButton(this, "Blackout", {}, core::RackAction::Blackout, true);
   more_ = makeButton(this, prefix_ + QStringLiteral("more"), rack_.t("More"), rack_.t("More"), true);
   connect(more_, &QPushButton::clicked, this, [this] { rack_.toggleOpen(id_); });
@@ -213,13 +215,12 @@ RackRowWidget::RackRowWidget(RackWidget& rack, const core::StripId& id, std::uin
              .lamp = button == hold_       ? Lamp::Amber
                      : button == blackout_ ? Lamp::White
                                            : Lamp::Lit});
-    button->setMaximumWidth(button == next ? 112 : 80); // a wide dock does not make wide buttons
-    transport->addWidget(button, button == next ? 140 : 100);
+    transport->addWidget(button, button == next ? 140 : 100); // as wide as the card, however wide that is
   }
-  transport->addStretch(1);
   setGlyph(prev, Glyph::Previous);
   setGlyph(next, Glyph::Next);
   setGlyph(shuffle_, Glyph::Shuffle);
+  setGlyph(hold_, Glyph::Pause);
   setGlyph(blackout_, Glyph::Blackout);
   buildDrawer();
   selectWhenUsed();
@@ -242,10 +243,21 @@ void RackRowWidget::selectWhenUsed() {
 }
 
 bool RackRowWidget::eventFilter(QObject* watched, QEvent* event) {
-  if (event->type() == QEvent::MouseButtonPress) {
+  if (watched == preset_) {
+    if (event->type() == QEvent::Move || event->type() == QEvent::Resize) {
+      placeInfo();
+    }
+  } else if (event->type() == QEvent::MouseButtonPress) {
     rack_.useRow(id_);
   }
   return Card::eventFilter(watched, event);
+}
+
+/// On the line of the preset's name, and under the tally. No layout does that: the button is higher than the line.
+void RackRowWidget::placeInfo() {
+  const QRect line(preset_->mapTo(this, QPoint()), preset_->size());
+  info_->move(width() - kMinTarget, line.top() + (line.height() - kMinTarget) / 2);
+  info_->raise();
 }
 
 /// The row's own surface, its texts and its pictures: the same as its name.
@@ -282,9 +294,11 @@ void RackRowWidget::buildDrawer() {
   buildCuePanel(drawer);
 
   auto* fadeLine = line(drawer);
-  auto* fade = new QSlider(Qt::Horizontal, drawer_);
+  auto* fade = new ResetSlider(drawer_, 1.0);
   const QString fadeText = rack_.host().text("MilkDOBS.Fade");
   nameControl(fade, prefix_ + QStringLiteral("fade"), fadeText);
+  fade->setToolTip(rack_.t("Fade.Help"));
+  fade->setAccessibleDescription(rack_.t("Fade.Help"));
   fade_.bind(fade, [this](double v) { rack_.send(core::RackAction::Fade, core::TargetStrip{id_}, {.number = v}, {}); });
   fadeValue_ = new QLabel(drawer_);
   fadeValue_->setMinimumWidth(36);
@@ -437,17 +451,20 @@ void RackRowWidget::buildDrawer() {
   follows->addWidget(followOffset_);
 
   drawer_->hide();
-  drawer_->setMaximumWidth(kDrawerWidth);
-  auto* place = line(static_cast<QVBoxLayout*>(layout()), 0);
-  place->addWidget(drawer_, 1000);
-  place->addStretch(1);
+  static_cast<QVBoxLayout*>(layout())->addWidget(drawer_);
 }
 
 /// What Next, Random and auto pick from (docs/06 "Filters"). The library has the same three.
 void RackRowWidget::buildFilters(QVBoxLayout* into) {
   auto* title = line(into);
-  auto* name = caption(rack_.t("Filter"), drawer_);
-  name->setToolTip(rack_.t("Filter.Help"));
+  auto* name = makeButton(drawer_, prefix_ + QStringLiteral("filter.open"), rack_.t("Filter"), rack_.t("Filter.open"));
+  name->setToolTip(rack_.t("Filter.open.Help") + QLatin1Char('\n') + rack_.t("Filter.Help"));
+  setLook(name, {.height = kMinTarget, .flat = true});
+  setGlyph(name, Glyph::GoTo, 14);
+  name->setIconSize({14, 14});
+  name->setLayoutDirection(Qt::RightToLeft); // the arrow after the word
+  name->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  connect(name, &QPushButton::clicked, this, [this] { openFilterInLibrary(); });
   title->addWidget(name);
   filterCount_ = new ElidedLabel(drawer_);
   filterCount_->setObjectName(prefix_ + QStringLiteral("filter.count"));
@@ -512,8 +529,21 @@ void RackRowWidget::buildFilters(QVBoxLayout* into) {
     filterTyped_->stop();
     const QSignalBlocker quiet(filterText_);
     filterText_->clear();
+    filterTag_->settle();
     rack_.send(core::RackAction::FilterClear, core::TargetStrip{id_}, {}, rack_.t("Filter.clear.Help"));
   });
+}
+
+/// The library with the same three filters. What is typed counts, also when it has not been sent yet.
+void RackRowWidget::openFilterInLibrary() {
+  if (filterTyped_->isActive()) {
+    sendFilterText();
+  }
+  core::PresetFilter filter;
+  filter.text = filterText_->text().trimmed().toStdString();
+  filter.show = core::parseLibraryTab(filterShow_->currentData().toString().toStdString()).value_or(core::LibraryTab::All);
+  filter.tag = filterTag_->currentData().toString().toStdString();
+  rack_.host().showInLibrary(filter);
 }
 
 void RackRowWidget::sendFilterText() {
@@ -574,11 +604,8 @@ void RackRowWidget::buildCuePanel(QVBoxLayout* into) {
   cut_->setToolTip(rack_.t("Cut.Help"));
   setLook(take_, {.height = kStageHeight});
   setLook(cut_, {.height = kStageHeight});
-  take_->setMaximumWidth(160);
-  cut_->setMaximumWidth(96);
   takes->addWidget(take_, 180); // the one to hit
   takes->addWidget(cut_, 100);
-  takes->addStretch(1);
 
   auto* others = line(beside);
   auto* back = actionButton(cuePanel_, "Back", {}, core::RackAction::Back, false);
@@ -594,14 +621,11 @@ void RackRowWidget::buildCuePanel(QVBoxLayout* into) {
   cancel->setToolTip(rack_.t("Cancel.Help"));
   for (auto* button : {back, random, cuePreview_, cancel}) {
     setLook(button, {.height = button == back || button == random ? kStageHeight : kMinTarget + 2});
-    button->setMaximumWidth(128);
   }
   others->addWidget(back);
   others->addWidget(random);
-  others->addStretch(1);
   choices->addWidget(cuePreview_);
   choices->addWidget(cancel);
-  choices->addStretch(1);
 }
 
 /// Only what somebody asked for, or what went wrong: an automatic change says nothing beforehand.
@@ -783,6 +807,28 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
   summary_->setLine(summary.join(QStringLiteral(" \u00B7 ")));
 }
 
+/// A or B in the thumbnail's corner; without a thumbnail, in the title's line.
+void RackRowWidget::showSide(const core::RackRow& row) {
+  const bool any = row.group != core::CrossfadeGroup::None;
+  if (row.group != sideShown_ || (any && sideImage_.devicePixelRatio() != devicePixelRatioF())) {
+    sideShown_ = row.group;
+    const QChar letter = row.group == core::CrossfadeGroup::A ? QLatin1Char('A') : QLatin1Char('B');
+    sideImage_ = any ? sideTag(letter, devicePixelRatioF()) : QImage();
+    const QString name = any ? rack_.t("Side") + QLatin1Char(' ') + letter : QString();
+    for (auto* label : {side_, sideTag_}) {
+      label->setPixmap(QPixmap::fromImage(sideImage_));
+      label->setAccessibleName(name);
+      label->setToolTip(name);
+      label->adjustSize();
+    }
+    if (live_.picture != nullptr) {
+      live_.picture->setProperty(kTagProperty, sideImage_);
+    }
+  }
+  side_->setVisible(any && !row.thumbnail);
+  sideTag_->setVisible(any && live_.picture == nullptr);
+}
+
 QString RackRowWidget::titleText() const {
   return header_->accessibleName();
 }
@@ -804,10 +850,7 @@ void RackRowWidget::present(const core::RackRow& row,
   }
   header_->setChecked(row.selected);
 
-  side_->setText(row.group == core::CrossfadeGroup::A   ? QStringLiteral("[A]")
-                 : row.group == core::CrossfadeGroup::B ? QStringLiteral("[B]")
-                                                        : QString());
-  side_->setVisible(row.group != core::CrossfadeGroup::None);
+  showSide(row);
   blacked_->setVisible(row.blackout);
   ignores_->setVisible(row.ignoreMaster);
   const bool nothing = row.filterOn && !row.filterPending && row.matches == 0;
@@ -842,6 +885,9 @@ void RackRowWidget::present(const core::RackRow& row,
   }
   // The header is the row's first Tab stop: it says in words what the badges and the row's edge show (docs/11 T36).
   QStringList said{onAir};
+  if (row.group != core::CrossfadeGroup::None) {
+    said << side_->accessibleName();
+  }
   if (row.hold) {
     said << rack_.t("Hold");
   }
@@ -910,6 +956,8 @@ void RackRowWidget::present(const core::RackRow& row,
 
 void RackRowWidget::updatePictures(bool live, bool cue, int fps, const QWidget* viewport) {
   updateSlot(live_, false, live, fps, viewport);
+  // Never both: beside a native picture the label becomes a native window too, and lies over it as an empty box.
+  sideTag_->setVisible(sideShown_ != core::CrossfadeGroup::None && live_.picture == nullptr);
   updateSlot(upNext_, true, cue, std::min(fps, kCueFps), viewport);
 }
 
@@ -936,6 +984,9 @@ void RackRowWidget::updateSlot(PictureSlot& slot, bool cue, bool wanted, int fps
         slot.fps = fps;
         slot.text->hide();
         slot.box->layout()->addWidget(slot.picture);
+        if (!cue) {
+          slot.picture->setProperty(kTagProperty, sideImage_);
+        }
         slot.picture->show();
       } else {
         slot.retry.start();

@@ -233,6 +233,7 @@ bool readArgs(Verb verb, const std::vector<Arg>& args, Args& out) {
   case Verb::Cue:
   case Verb::SetLeader:
   case Verb::MasterReach:
+  case Verb::MasterSide:
   case Verb::Group:
     out.text = args.empty() ? std::string{} : textOf(args[0]);
     return !out.text.empty();

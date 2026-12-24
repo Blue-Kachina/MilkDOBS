@@ -1,0 +1,31 @@
+# The dock's header, the way from a row's filters to the library, and "clear" there (docs/06). Needs MILKDOBS_TEST_SHOTS
+# and -Sources 2 -Presets obs\tests\host\presets. About 15 s. Every "test: dock" line must say "done", apart from the
+# press on strip2, which side A hides. On air only hides rows too. m6-header-reopen.txt with -KeepCollection then finds side A again.
+wait_live 90000
+dock show
+dock press library.show
+wait 4000
+dock press strip2.more
+wait 500
+dock set strip2.side 2
+dock press strip2.more
+wait 500
+dock shot header-all
+dock press master.side.a
+dock press master.reach.program
+wait 500
+dock press strip2.next
+dock shot header-side-a
+stats
+dock press strip1.more
+cmd set filter_text gr
+wait 1500
+dock press strip1.filter.open
+wait 1000
+dock shot header-more
+dock shot library.from-link
+dock press library.filters.clear
+wait 500
+dock shot library.cleared
+wait 1500
+quit

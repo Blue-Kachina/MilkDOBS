@@ -11,6 +11,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QImage>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
@@ -22,6 +23,11 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+
+/// Qt drops the pictures of a static library unless somebody asks for them. The macro does not work inside a namespace.
+static void loadDockImages() {
+  Q_INIT_RESOURCE(images);
+}
 
 namespace milkdobs::obs {
 
@@ -39,6 +45,7 @@ constexpr double kDragPixels = 150.0; // a dial's whole range
 constexpr double kFineDrag = 0.1;     // with Shift
 constexpr int kEchoMs = 600; // how long a moved control ignores the source's older value
 constexpr const char* kInkWhenOn = "milkdobsInkWhenOn";
+constexpr const char* kQuiet = "milkdobsQuiet"; // ButtonLook::quiet, for the icon
 
 class GlyphEngine final : public QIconEngine {
 public:
@@ -58,6 +65,12 @@ public:
       colour = mix(palette.color(QPalette::Button), colour, 0.4);
     } else if (state == QIcon::On && button_ != nullptr && button_->property(kInkWhenOn).toBool()) {
       colour = QColor(QLatin1String(kInk));
+    } else if (button_ != nullptr && button_->property(kQuiet).toBool() && !button_->underMouse() &&
+               !button_->hasFocus()) {
+      colour = mutedText(palette);
+    }
+    if (glyph_ == Glyph::OnAir && mode != QIcon::Disabled && state == QIcon::Off) {
+      colour = QColor(QLatin1String(kTally)); // the dot that a row on Program has
     }
     drawGlyph(painter, glyph_, rect, colour, state == QIcon::On);
   }
@@ -65,6 +78,51 @@ public:
 private:
   QPointer<QPushButton> button_;
   Glyph glyph_;
+};
+
+constexpr int kBadgeHeight = 16;
+constexpr int kBadgeGap = 4; // between the text and the pill: part of the icon, as a style sheet has no word for it
+QFont badgeFont(double height) {
+  QFont font = QApplication::font();
+  font.setPixelSize(std::max(1, static_cast<int>(std::lround(height * 0.7))));
+  font.setBold(true);
+  return font;
+}
+
+class BadgeEngine final : public QIconEngine {
+public:
+  explicit BadgeEngine(QString text) : text_(std::move(text)) {}
+  [[nodiscard]] QIconEngine* clone() const override { return new BadgeEngine(text_); }
+  QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override {
+    QPixmap out(size);
+    out.fill(Qt::transparent);
+    QPainter painter(&out);
+    paint(&painter, QRect(QPoint(0, 0), size), mode, state);
+    return out;
+  }
+  void paint(QPainter* painter, const QRect& area, QIcon::Mode mode, QIcon::State state) override {
+    const QRect rect = area.adjusted(kBadgeGap, 0, 0, 0);
+    const QPalette palette = QApplication::palette();
+    const bool on = state == QIcon::On;
+    QColor ink = palette.color(on ? QPalette::Highlight : QPalette::WindowText);
+    const QColor fill = on ? palette.color(QPalette::HighlightedText)
+                           : mix(palette.color(QPalette::Window), palette.color(QPalette::WindowText), 0.22);
+    if (mode == QIcon::Disabled) {
+      ink = mix(fill, ink, 0.5);
+    }
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(fill);
+    painter->drawRoundedRect(QRectF(rect), rect.height() / 2.0, rect.height() / 2.0);
+    painter->setPen(ink);
+    painter->setFont(badgeFont(rect.height()));
+    painter->drawText(rect, Qt::AlignCenter, text_);
+    painter->restore();
+  }
+
+private:
+  QString text_;
 };
 }
 
@@ -175,11 +233,35 @@ void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor&
       painter->drawLine(QPointF(10.4, 10.4), QPointF(14, 14));
       break;
     case Glyph::Info:
-      painter->setPen(QPen(colour, 1.3, Qt::SolidLine, Qt::RoundCap));
-      painter->drawEllipse(QRectF(1.8, 1.8, 12.4, 12.4));
-      painter->setPen(QPen(colour, 1.7, Qt::SolidLine, Qt::RoundCap));
-      painter->drawLine(QPointF(8, 7.6), QPointF(8, 11.2));
-      painter->drawPoint(QPointF(8, 4.9));
+    { // a disc with the letter cut out: a ring round a letter reads as text
+      QPainterPath disc;
+      disc.addEllipse(QRectF(1, 1, 14, 14));
+      disc.addEllipse(QPointF(8, 4.8), 1.15, 1.15);
+      disc.addRoundedRect(QRectF(7, 7, 2, 5), 0.8, 0.8);
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(colour);
+      painter->drawPath(disc);
+      break;
+    }
+    case Glyph::More:
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(colour);
+      for (const double y : {3.0, 8.0, 13.0}) {
+        painter->drawEllipse(QPointF(8, y), 1.6, 1.6);
+      }
+      break;
+    case Glyph::OnAir:
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(colour);
+      painter->drawEllipse(QRectF(2, 2, 12, 12));
+      break;
+    case Glyph::GoTo:
+      path.moveTo(4.5, 11.5);
+      path.lineTo(11.5, 4.5);
+      path.moveTo(5.5, 4.5);
+      path.lineTo(11.5, 4.5);
+      path.lineTo(11.5, 10.5);
+      painter->drawPath(path);
       break;
     case Glyph::Funnel:
       painter->setPen(QPen(colour, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -478,6 +560,91 @@ void ResetDial::keyPressEvent(QKeyEvent* event) {
   QDial::keyPressEvent(event);
 }
 
+// ---- ResetSlider, Logo ------------------------------------------------------------------------------------------
+
+ResetSlider::ResetSlider(QWidget* parent, double fallback, bool centreMark)
+    : QSlider(Qt::Horizontal, parent), fallback_(static_cast<int>(std::lround(fallback * kSteps))), centreMark_(centreMark) {}
+
+bool ResetSlider::event(QEvent* event) {
+  if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Delete) {
+    event->accept(); // as in ResetDial: to OBS it means "remove source"
+    return true;
+  }
+  return QSlider::event(event);
+}
+
+void ResetSlider::keyPressEvent(QKeyEvent* event) {
+  if (event->key() == Qt::Key_Delete) {
+    setValue(fallback_);
+    return;
+  }
+  QSlider::keyPressEvent(event);
+}
+
+void ResetSlider::mousePressEvent(QMouseEvent* event) {
+  if (event->button() == Qt::LeftButton && event->modifiers().testFlag(Qt::ControlModifier)) {
+    setValue(fallback_); // and no drag starts
+    event->accept();
+    return;
+  }
+  QSlider::mousePressEvent(event);
+}
+
+void ResetSlider::paintEvent(QPaintEvent* event) {
+  if (centreMark_) {
+    QPainter painter(this);
+    const double length = std::min(18.0, height() - 4.0);
+    painter.fillRect(QRectF(width() / 2.0 - 1.0, (height() - length) / 2.0, 2.0, length), mutedText(palette()));
+  }
+  QSlider::paintEvent(event);
+}
+
+LogoBanner::LogoBanner(QWidget* parent) : QWidget(parent) {
+  loadDockImages();
+  setFixedHeight(70); // the word at its largest, with a little room
+}
+
+void LogoBanner::paintEvent(QPaintEvent*) {
+  constexpr double kWord = 112.0 / 1175.0; // from the picture's top to the middle of the word, by the disc's width
+  const int size = std::clamp(static_cast<int>(width() * 1.08), 400, 460);
+  const double scale = devicePixelRatioF();
+  if (size != size_ || scale != scale_) {
+    size_ = size;
+    scale_ = scale;
+    picture_ = QPixmap::fromImage(
+        QImage(QStringLiteral(":/milkdobs/logo-word.png"))
+            .scaledToWidth(static_cast<int>(std::lround(size * scale)), Qt::SmoothTransformation));
+    picture_.setDevicePixelRatio(scale);
+  }
+  QPainter painter(this);
+  painter.setRenderHint(QPainter::Antialiasing);
+  QPainterPath frame;
+  frame.addRoundedRect(QRectF(rect()), 5, 5); // as the cards
+  painter.fillPath(frame, Qt::black);
+  painter.setClipPath(frame);
+  painter.drawPixmap(QPointF((width() - size) / 2.0, height() / 2.0 - size * kWord), picture_);
+}
+
+QImage sideTag(QChar side, double scale) {
+  constexpr QSize kTag(18, 16);
+  QImage image(kTag * scale, QImage::Format_ARGB32_Premultiplied);
+  image.setDevicePixelRatio(scale);
+  image.fill(Qt::transparent);
+  QPainter painter(&image);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor(0x1d, 0x1f, 0x26, 0xe6));
+  painter.drawRoundedRect(QRectF(QPointF(), QSizeF(kTag)), 3, 3);
+  QFont font = QApplication::font();
+  font.setPixelSize(11);
+  font.setBold(true);
+  QPainterPath letter; // in the middle by its own shape, not by the font's line
+  letter.addText(0, 0, font, QString(side));
+  letter.translate(QPointF(kTag.width() / 2.0, kTag.height() / 2.0) - letter.boundingRect().center());
+  painter.fillPath(letter, QColor(QLatin1String(kWhite)));
+  return image;
+}
+
 // ---- PickBox --------------------------------------------------------------------------------------------------
 
 PickBox::PickBox(QWidget* parent) : QComboBox(parent) {
@@ -659,12 +826,13 @@ void setLook(QPushButton* button, const ButtonLook& look) {
   // The themes pad buttons for dialogs; six of them have to fit in 400 px. Their margins are part of the widget and
   // their height is only a wish, so without this a button is drawn 24 px high as soon as the rows overflow.
   const int inside = look.height - 2 * border;
-  QString sheet = QStringLiteral("QPushButton { margin: 0px; padding: 0px 4px; min-width: 20px; height: %1px; "
+  QString sheet = QStringLiteral("QPushButton { margin: 0px; padding: 0px %3px; min-width: 20px; height: %1px; "
                                  "min-height: %1px; max-height: %1px; border-width: %2px; border-style: solid; }")
                       .arg(inside)
-                      .arg(border);
+                      .arg(border)
+                      .arg(look.pad);
   if (look.width > 0) {
-    sheet += QStringLiteral(" QPushButton { min-width: %1px; max-width: %1px; }").arg(look.width - 2 * border - 8);
+    sheet += QStringLiteral(" QPushButton { min-width: %1px; max-width: %1px; }").arg(look.width - 2 * border - 2 * look.pad);
   }
   if (look.some) {
     sheet += QStringLiteral(" QPushButton { border-color: %1; }").arg(lamp);
@@ -678,7 +846,8 @@ void setLook(QPushButton* button, const ButtonLook& look) {
                             "color: palette(window-text); }"
                             " QPushButton:hover { border-color: palette(light); }"
                             " QPushButton:checked { background-color: palette(highlight); border-color: "
-                            "palette(highlight); color: palette(highlighted-text); }");
+                            "palette(highlight); color: palette(highlighted-text); }"
+                            " QPushButton:disabled { color: palette(light); }");
   }
   if (look.plain) {
     sheet += QStringLiteral(" QPushButton:checked { background-color: %1; border-color: %1; }")
@@ -696,10 +865,11 @@ void setLook(QPushButton* button, const ButtonLook& look) {
     sheet += QStringLiteral(" QPushButton { background-color: %1; border-color: %1; color: %2; }")
                  .arg(QLatin1String(kAmber), QLatin1String(kInk));
   }
-  if (look.danger) {
-    sheet += QStringLiteral(" QPushButton { background-color: %1; border-color: %1; color: white; font-weight: bold; }"
-                            " QPushButton:hover { border-color: white; }")
-                 .arg(QLatin1String(kDanger));
+  if (look.quiet) {
+    sheet += QStringLiteral(" QPushButton, QPushButton:hover, QPushButton:pressed { background-color: transparent; "
+                            "border-color: transparent; }");
+    button->setProperty(kQuiet, true);
+    button->setAttribute(Qt::WA_Hover); // drawn again when the mouse comes and goes
   }
   sheet += QStringLiteral(" QPushButton:focus { border-color: palette(text); }"); // the keyboard's, whatever the look
   if (button->styleSheet() != sheet) {
@@ -711,6 +881,19 @@ void setLook(QPushButton* button, const ButtonLook& look) {
 void setGlyph(QPushButton* button, Glyph glyph, int size) {
   button->setIcon(QIcon(new GlyphEngine(button, glyph)));
   button->setIconSize({button->text().isEmpty() ? size : size + 5, size});
+}
+
+void setBadge(QAbstractButton* button, int count) {
+  constexpr const char* kShown = "milkdobsBadge";
+  if (button->property(kShown) == QVariant(count)) {
+    return;
+  }
+  button->setProperty(kShown, count);
+  const QString text = QString::number(count);
+  button->setLayoutDirection(Qt::RightToLeft); // Qt puts an icon where reading starts
+  button->setIcon(QIcon(new BadgeEngine(text)));
+  const int width = QFontMetrics(badgeFont(kBadgeHeight)).horizontalAdvance(text) + 9;
+  button->setIconSize({std::max(kBadgeHeight, width) + kBadgeGap, kBadgeHeight});
 }
 
 void nameControl(QWidget* control, const QString& objectName, const QString& accessible) {

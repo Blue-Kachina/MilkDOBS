@@ -12,8 +12,10 @@
 #include <QElapsedTimer>
 #include <QFrame>
 #include <QLabel>
+#include <QPixmap>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSlider>
 #include <QString>
 #include <functional>
 #include <string_view>
@@ -26,13 +28,12 @@ namespace milkdobs::obs {
 inline constexpr int kSteps = 1000;   ///< Sliders and dials: 0-1 in this many steps.
 inline constexpr int kMinTarget = 28; ///< docs/06 "Minimum hit target", pixels, as drawn: without a theme's margins.
 inline constexpr int kButtonHeight = 32;
-inline constexpr int kStageHeight = 36; ///< What is pressed in a hurry: a row's transport, Take, Cut, Hold, Panic...
+inline constexpr int kStageHeight = 36; ///< What is pressed in a hurry: a row's transport, Take, Cut, Hold...
 inline constexpr int kMasterHeight = 40; ///< The transport bar's buttons.
 
 // State colours that OBS's themes have no role for (D40). The text says the same each time.
 inline constexpr const char* kAmber = "#f2b544";  ///< On hold; a take that is armed.
 inline constexpr const char* kWhite = "#f2f3f6";  ///< Blacked out.
-inline constexpr const char* kDanger = "#7d1f27"; ///< PANIC.
 inline constexpr const char* kInk = "#15161b";    ///< Text on amber and white.
 inline constexpr const char* kReady = "#8fd6a6";  ///< The library's badge of a cue.
 inline constexpr const char* kMeter = "#5fc98a";
@@ -54,6 +55,7 @@ public:
   enum class Tone { Plain, Muted };
   void setTone(Tone tone);
   void setCentred(bool on);
+  void setRight() { side_ = Qt::AlignRight; }
   /// One line, whatever it says and when it says nothing: rows must not jump.
   [[nodiscard]] QSize sizeHint() const override { return {QLabel::sizeHint().width(), fontMetrics().height()}; }
   [[nodiscard]] QSize minimumSizeHint() const override { return {0, fontMetrics().height()}; }
@@ -170,6 +172,37 @@ private:
   double lastY_ = 0.0;
 };
 
+/// A slider that Ctrl+click, and Delete on the keyboard, put back to `fallback` (0-1).
+class ResetSlider final : public QSlider {
+public:
+  ResetSlider(QWidget* parent, double fallback, bool centreMark = false);
+
+protected:
+  bool event(QEvent* event) override;
+  void keyPressEvent(QKeyEvent* event) override;
+  void mousePressEvent(QMouseEvent* event) override;
+  void paintEvent(QPaintEvent* event) override;
+
+private:
+  int fallback_;
+  bool centreMark_; ///< A line behind the handle where the middle is.
+};
+
+/// The logo, cropped to its word: the disc is a little wider than the dock, and all but the band around the word is cut
+/// off. White on black in every theme. Its accessible name is the owner's.
+class LogoBanner final : public QWidget {
+public:
+  explicit LogoBanner(QWidget* parent);
+
+protected:
+  void paintEvent(QPaintEvent* event) override;
+
+private:
+  QPixmap picture_; // made once for each width and scale of the screen
+  int size_ = 0;
+  double scale_ = 0.0;
+};
+
 /// A drop-down whose list gets shorter while one types: what is left has the typed letters anywhere in it. Its first
 /// item, with empty data, is "any". Enter or a click chooses, Esc goes back, and so does leaving it half typed.
 class PickBox final : public QComboBox {
@@ -178,6 +211,7 @@ public:
   /// Somebody is typing or has the list open: its items and its text must stay as they are.
   [[nodiscard]] bool choosing() const;
   void showPopup() override; ///< The whole list, in the same place as the shortened one.
+  void settle(); ///< Drops what is half typed: back to showing the current item.
 
 protected:
   bool event(QEvent* event) override;
@@ -188,7 +222,6 @@ protected:
 
 private:
   void choose(int index);
-  void settle(); ///< Back to showing the current item.
   void fitList();
   [[nodiscard]] int typedItem() const;
 
@@ -208,10 +241,11 @@ struct ButtonLook {
   Lamp lamp = Lamp::Lit;      ///< Its colour while it is checked.
   bool some = false;          ///< On for some of the sources it reaches, not all: an outline in the lamp's colour.
   bool armed = false;         ///< Amber whether checked or not.
-  bool danger = false;        ///< PANIC.
   bool primary = false;       ///< The main action: filled with the theme's highlight.
   bool plain = false;         ///< Its icon alone says that it is on (a heart, a star): the face stays as it is.
   bool flat = false;          ///< No face of its own until it is on: part of a groove.
+  bool quiet = false;         ///< Only its icon, in the muted colour until the mouse or the keyboard is on it.
+  int pad = 4;                ///< Beside its text. A row of words needs more, or they read as one line.
 };
 /// Cheap when nothing changed: the refresh timer calls it.
 void setLook(QPushButton* button, const ButtonLook& look);
@@ -219,10 +253,16 @@ void setLook(QPushButton* button, const ButtonLook& look);
 enum class Glyph {
   Previous, Next, Shuffle, Dice, Back, Blackout, Pause, TakeAll, Metronome,
   Heart, Star, Folder, CloseAll, OpenAll, Search, ArrowDown, ArrowRight, Funnel, Info,
+  More, GoTo, OnAir,
 };
 /// Fills the height of `rect`. `filled`: Heart and Star only.
 void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor& colour, bool filled = false);
 void setGlyph(QPushButton* button, Glyph glyph, int size = 16);
+/// A number in a pill after the button's text, in place of an icon. Cheap when nothing changed.
+void setBadge(QAbstractButton* button, int count);
+
+/// A side of the crossfader as a small charcoal tag, for a thumbnail's corner. `scale`: the screen's.
+[[nodiscard]] QImage sideTag(QChar side, double scale);
 
 /// A small picture beside a line of text.
 class GlyphLabel final : public QWidget {

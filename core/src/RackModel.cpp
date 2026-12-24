@@ -96,6 +96,9 @@ std::vector<Command> rackCommands(RackAction action, const Target& target, const
     case RackAction::ReachOnAir:
       with(Verb::MasterReach, target, "program", 0.0);
       break;
+    case RackAction::ReachSide:
+      with(Verb::MasterSide, target, value.text, 0.0);
+      break;
     case RackAction::Crossfade:
       with(Verb::Crossfade, target, {}, value.number);
       break;
@@ -202,10 +205,11 @@ std::optional<std::uint32_t> beatInBarAt(const ClockView& clock, std::int64_t no
 }
 
 std::optional<Quantize> commonQuantize(const std::vector<StripInfo>& strips,
-                                       MasterReach reach) noexcept {
+                                       MasterReach reach,
+                                       CrossfadeGroup side) noexcept {
   std::optional<Quantize> common;
   for (const auto& strip : strips) {
-    if (strip.ignoreMaster || (reach == MasterReach::Program && !strip.onProgram)) {
+    if (strip.ignoreMaster || (reach == MasterReach::Program && !strip.onProgram) || !belongsToSide(strip.group, side)) {
       continue;
     }
     if (common && *common != strip.defaultQuantize) {
@@ -334,6 +338,11 @@ void RackList::update(std::vector<RackStrip> strips, std::int64_t nowNs) {
   }
   strips_ = std::move(strips);
   nowNs_ = nowNs;
+  for (const auto& strip : strips_) {
+    if (!inReach(strip.info)) {
+      selected_.erase(strip.info.id);
+    }
+  }
   std::erase_if(cueSince_, [&](const auto& entry) { return !present.contains(entry.first); });
   std::erase_if(cueWaits_, [&](const StripId& id) { return !present.contains(id); });
   for (const auto& strip : strips_) {
@@ -368,6 +377,9 @@ const RackStrip* RackList::find(const StripId& id) const {
 }
 
 bool RackList::shows(const RackStrip& strip) const noexcept {
+  if (!inReach(strip.info)) {
+    return false;
+  }
   switch (filter_) {
     case ViewFilter::All:
       break;

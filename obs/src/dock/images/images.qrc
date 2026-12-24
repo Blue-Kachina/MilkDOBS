@@ -1,0 +1,8 @@
+<!-- SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
+     SPDX-License-Identifier: GPL-3.0-or-later
+     The part of the black-and-white logo around its word, as wide as the disc. -->
+<RCC>
+  <qresource prefix="/milkdobs">
+    <file>logo-word.png</file>
+  </qresource>
+</RCC>

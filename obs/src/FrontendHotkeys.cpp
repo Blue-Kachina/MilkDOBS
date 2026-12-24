@@ -88,6 +88,7 @@ void saveMaster(obs_data_t* mine) {
   const auto& bus = Runtime::instance().bus();
   const core::MasterState master = bus.master();
   obs_data_set_string(mine, "master_reach", std::string(core::masterReachName(master.reach)).c_str());
+  obs_data_set_string(mine, "master_side", std::string(core::masterSideName(master.side)).c_str());
   obs_data_set_double(mine, "crossfade", master.crossfade);
   obs_data_t* groups = obs_data_create();
   obs_data_t* positions = obs_data_create();
@@ -157,6 +158,8 @@ void loadLinks(obs_data_t* mine) {
 void loadMaster(obs_data_t* mine) {
   const std::string reach = mine != nullptr ? obs_data_get_string(mine, "master_reach") : "";
   submit(core::Verb::MasterReach, core::TargetAll{}, reach == "program" ? "program" : "all");
+  const std::string side = mine != nullptr ? obs_data_get_string(mine, "master_side") : "";
+  submit(core::Verb::MasterSide, core::TargetAll{}, side == "a" || side == "b" ? side : "any");
   if (obs_data_t* positions = mine != nullptr ? obs_data_get_obj(mine, "positions") : nullptr) {
     std::vector<std::pair<core::StripId, std::uint32_t>> saved;
     for (const auto& strip : Runtime::instance().bus().strips()) {
