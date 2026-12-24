@@ -1,0 +1,98 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// The subject is the brush. Its colours go on thick, a slow current drags them
+// over the canvas, and the ridges of the paint catch the light. Move, and you
+// paint over what you were.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Wet Paint
+mdw_tags=milkdobs,camera,subject,paint,liquid
+mdw_renderer=projectm
+mdw_ctl_1_name=Current
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0
+mdw_ctl_1_max=3
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Paint
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0.1
+mdw_ctl_2_max=3
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Relief
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=2.5
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Colour
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0.5
+mdw_ctl_4_max=1.8
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=q1 = 0.0018 * (1 + 2.5 * pulse);
+per_frame_3=q2 = 0.14 + 0.2 * pulse;
+per_frame_4=q3 = 1;
+per_frame_5=q4 = 1.2;
+per_frame_6=q5 = time * 0.02;
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`// The feedback picture at p; nothing comes in from outside it.
+warp_8=`float3 old(float2 p) {
+warp_9=`  float2 e = step(0, p) * step(p, 1);
+warp_10=`  return tex2D(sampler_fc_main, p).xyz * e.x * e.y;
+warp_11=`}
+warp_12=`shader_body
+warp_13=`{
+warp_14=`  // A current without sources: the noise turned by a quarter, at two sizes.
+warp_15=`  float2 e = float2(0.02, 0);
+warp_16=`  float2 a = uv_orig * float2(1.6, 0.9);
+warp_17=`  float n0 = tex2D(sampler_noise_lq, a * 0.10 + q5 * 0.4).x + 0.5 * tex2D(sampler_noise_lq, a * 0.25 - q5 * 0.5).y;
+warp_18=`  float nx = tex2D(sampler_noise_lq, (a + e.xy) * 0.10 + q5 * 0.4).x + 0.5 * tex2D(sampler_noise_lq, (a + e.xy) * 0.25 - q5 * 0.5).y;
+warp_19=`  float ny = tex2D(sampler_noise_lq, (a + e.yx) * 0.10 + q5 * 0.4).x + 0.5 * tex2D(sampler_noise_lq, (a + e.yx) * 0.25 - q5 * 0.5).y;
+warp_20=`  float2 flow = float2(ny - n0, n0 - nx) * 10;
+warp_21=`  flow = flow / (0.4 + length(flow));
+warp_22=`  float3 back = old(uv_orig - flow * q1);
+warp_23=`  // Bristles: some hairs hold more paint.
+warp_24=`  float hair = tex2D(sampler_noise_mq, uv_orig * float2(3.5, 2) + flow * 0.05).x;
+warp_25=`  float4 s = who(uv_orig);
+warp_26=`  ret = lerp(back, saturate(s.xyz * (0.8 + 0.45 * hair)), s.w * saturate(q2 * (0.4 + 1.2 * hair))) - (1 - s.w) * 0.0012;
+warp_27=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`  float2 px = texsize.zw * 1.5;
+comp_4=`  float3 c = tex2D(sampler_main, uv).xyz;
+comp_5=`  float2 g = float2(lum(tex2D(sampler_main, uv + float2(px.x, 0)).xyz) - lum(tex2D(sampler_main, uv - float2(px.x, 0)).xyz),
+comp_6=`                    lum(tex2D(sampler_main, uv + float2(0, px.y)).xyz) - lum(tex2D(sampler_main, uv - float2(0, px.y)).xyz));
+comp_7=`  float3 n = normalize(float3(-g * 5 * q3, 1));
+comp_8=`  float light = dot(n, normalize(float3(-0.5, -0.6, 0.9)));
+comp_9=`  float wet = pow(saturate(dot(n, normalize(float3(-0.35, -0.45, 1)))), 60) * 0.18 * saturate(lum(c) * 3);
+comp_10=`  float canvas = 0.5 + 0.5 * sin(uv.x * texsize.x * 0.9) * sin(uv.y * texsize.y * 0.9);
+comp_11=`  float bare = saturate(1 - lum(c) * 6);
+comp_12=`  c = lerp(lum(c), c, q4);
+comp_13=`  ret = c * (0.35 + 0.95 * light) + wet + bare * (0.045 + 0.02 * canvas);
+comp_14=`}

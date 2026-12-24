@@ -10,12 +10,16 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <thread>
 
 #include "TestEnv.h"
+#include "milkdobs/core/MilkdawpPreset.h"
 #include "milkdobs/core/PresetFile.h"
 #include "milkdobs/engine/Deck.h"
 #include "milkdobs/engine/GlContext.h"
@@ -138,6 +142,14 @@ TEST_CASE("Texture input: which presets sample it", "[engine][texture-input]") {
   CHECK_FALSE(samplesInputTexture("comp_1=`ret = 0; // tex2D(sampler_video, uv)"));
 }
 
+TEST_CASE("Texture input: which presets want the subject", "[engine][texture-input][subject]") {
+  CHECK(samplesSubject("comp_3=`ret = tex2D(sampler_fc_subject, uv).www;"));
+  CHECK(samplesInputTexture("comp_3=`ret = tex2D(sampler_subject, uv).xyz;"));
+  CHECK_FALSE(samplesSubject("comp_3=`ret = tex2D(sampler_fc_camera, uv).xyz;"));
+  CHECK_FALSE(samplesSubject("comp_1=`ret = 0; // tex2D(sampler_subject, uv)"));
+  CHECK_FALSE(samplesSubject("mdw_tags=camera,subject"));
+}
+
 TEST_CASE("Macros: a plain .milk obeys them, and looks like the original at its defaults", "[engine][gpu][deck][macros]") {
   const std::string dll = envValue("MILKDOBS_TEST_PROJECTM_DLL");
   if (dll.empty()) {
@@ -249,6 +261,141 @@ TEST_CASE("Texture input: a picture reaches a preset the right way up, and only 
   CHECK(seen.top > 200.0);
   CHECK(seen.bottom < 5.0);
   deck.stop();
+}
+
+TEST_CASE("Texture input: the subject reaches a preset as alpha, and the camera's own cut-out is kept",
+          "[engine][gpu][deck][texture-input][subject]") {
+  const std::string dll = envValue("MILKDOBS_TEST_PROJECTM_DLL");
+  if (dll.empty()) {
+    SKIP("MILKDOBS_TEST_PROJECTM_DLL is not set");
+  }
+  std::string error;
+  const auto root = GlContext::createRoot(error);
+  if (!root) {
+    SKIP("no GL 3.3 context: " + error);
+  }
+  auto loaded = ProjectMLibrary::load(dll);
+  INFO(loaded.unavailableReason);
+  REQUIRE(loaded.library);
+  const std::shared_ptr<const ProjectMLibrary> library = std::move(loaded.library);
+  Deck::Config config;
+  config.width = 320;
+  config.height = 180;
+  Deck deck(library, *root, config);
+  REQUIRE(deck.start(error));
+  std::string showAlpha = kShowInput;
+  showAlpha.replace(showAlpha.find("sampler_fc_video, uv).xyz"), 25, "sampler_fc_subject, uv).www");
+  std::int64_t v = 1'000'000'000;
+  REQUIRE(load(deck, showAlpha.c_str(), 1));
+  REQUIRE(deck.samplesInput());
+  deck.setRendering(true);
+
+  // Grey, with a red block in the lower middle: the block is the subject. Then the upper half cut out by the source itself.
+  const auto write = [&](bool cutOut) {
+    core::MailboxFrame& frame = deck.inputMailbox().beginWrite();
+    constexpr int kSize = kInputTextureSize;
+    for (int y = 0; y < kSize; ++y) {
+      for (int x = 0; x < kSize; ++x) {
+        const bool block = y > kSize / 2 && x > kSize / 8 && x < kSize * 7 / 8;
+        std::uint8_t* p = &frame.rgba[(static_cast<std::size_t>(y) * kSize + static_cast<std::size_t>(x)) * 4];
+        p[0] = block ? 230 : 120;
+        p[1] = p[2] = block ? 20 : 120;
+        p[3] = cutOut && y > kSize / 2 ? 0 : 255;
+      }
+    }
+    frame.width = frame.height = kSize;
+    deck.inputMailbox().commit();
+  };
+  for (int i = 0; i < 6; ++i) { // the guess is blended over a few pictures
+    write(false);
+    REQUIRE(run(deck, v, 2));
+  }
+  Halves seen = halves(deck);
+  CHECK(seen.top < 10.0);
+  CHECK(seen.bottom > 150.0); // three quarters of the width
+  write(true);
+  REQUIRE(run(deck, v, 6));
+  seen = halves(deck);
+  CHECK(seen.top > 240.0);
+  CHECK(seen.bottom < 5.0);
+
+  // Another visualizer's picture: a dim screen with something bright in the lower half. There is no person to look for.
+  deck.setInputIsLight(true);
+  core::MailboxFrame& frame = deck.inputMailbox().beginWrite();
+  for (std::size_t i = 0; i < frame.rgba.size(); i += 4) {
+    const bool lower = i >= frame.rgba.size() / 2;
+    frame.rgba[i] = frame.rgba[i + 1] = 6;
+    frame.rgba[i + 2] = lower ? 200 : 6;
+    frame.rgba[i + 3] = 255;
+  }
+  frame.width = frame.height = kInputTextureSize;
+  deck.inputMailbox().commit();
+  REQUIRE(run(deck, v, 6));
+  seen = halves(deck);
+  CHECK(seen.top < 5.0);
+  CHECK(seen.bottom > 240.0);
+  deck.stop();
+}
+
+TEST_CASE("Originals: every shader of ours compiles", "[engine][gpu][originals]") {
+  const std::string dll = envValue("MILKDOBS_TEST_PROJECTM_DLL");
+  if (dll.empty()) {
+    SKIP("MILKDOBS_TEST_PROJECTM_DLL is not set");
+  }
+  std::string error;
+  const auto root = GlContext::createRoot(error);
+  if (!root) {
+    SKIP("no GL 3.3 context: " + error);
+  }
+  auto loaded = ProjectMLibrary::load(dll);
+  INFO(loaded.unavailableReason);
+  REQUIRE(loaded.library);
+  const std::shared_ptr<const ProjectMLibrary> library = std::move(loaded.library);
+  auto context = GlContext::createShared(*root, error);
+  REQUIRE(context);
+  REQUIRE(context->makeCurrent());
+  // projectM draws a stock shader in place of one that does not compile, and says so only in its log.
+  static std::string log;
+  log.clear();
+  library->functions().setLogLevel(4, true);
+  library->functions().setLogCallback(
+      [](const char* message, int, void*) { log += std::string(message != nullptr ? message : "") + "\n"; }, true, nullptr);
+  int count = 0;
+  int withSubject = 0;
+  {
+    ProjectMInstance::Settings settings;
+    settings.width = 160;
+    settings.height = 90;
+    const auto instance = ProjectMInstance::create(library, settings, error);
+    INFO(error);
+    REQUIRE(instance);
+    std::string failure;
+    instance->setPresetSwitchFailedCallback(
+        [](const char*, const char* message, void* user) { *static_cast<std::string*>(user) = message != nullptr ? message : "failed"; },
+        &failure);
+    for (const auto& entry : std::filesystem::directory_iterator(MILKDOBS_ORIGINALS_DIR)) {
+      if (entry.path().extension() != ".milkdobs") {
+        continue;
+      }
+      std::ifstream in(entry.path(), std::ios::binary);
+      const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      INFO(entry.path().filename().string());
+      CHECK(core::parseMilkdawp(text).problems.empty());
+      const core::LoadablePreset preset = core::loadablePreset(text);
+      CHECK(preset.macros.defaults[0].has_value());
+      log.clear();
+      instance->loadPresetData(preset.text.c_str(), false);
+      INFO(log);
+      CHECK(failure.empty());
+      CHECK(log.find("compiling") == std::string::npos);
+      ++count;
+      withSubject += samplesSubject(preset.text) ? 1 : 0;
+    }
+  }
+  library->functions().setLogCallback(nullptr, true, nullptr);
+  context->doneCurrent();
+  CHECK(count >= 55);
+  CHECK(withSubject >= 37);
 }
 
 TEST_CASE("Texture input: a writer at full speed never tears a picture or stops the deck",

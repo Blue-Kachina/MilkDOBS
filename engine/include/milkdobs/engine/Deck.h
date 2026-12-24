@@ -24,12 +24,15 @@
 
 namespace milkdobs::engine {
 
-/// Edge of the square texture a preset sees as `sampler_camera` and `sampler_video` (docs/09 "OBS sources as preset textures").
+/// Edge of the square texture a preset sees as `sampler_camera`, `sampler_video` and `sampler_subject`
+/// (docs/09 "OBS sources as preset textures").
 inline constexpr int kInputTextureSize = 512;
 
-/// Whether a preset (.milk text) samples that texture, under either name, in any case and with any wrap/filter prefix.
+/// Whether a preset (.milk text) samples that texture, under any of its names, in any case and with any wrap/filter prefix.
 /// The text is what counts: projectM asks for a texture only when it does not hold it from an earlier preset.
 [[nodiscard]] bool samplesInputTexture(std::string_view presetText) noexcept;
+/// Whether it samples it as `sampler_subject`: the deck then sees to it that the alpha is the subject (core::SubjectMatte).
+[[nodiscard]] bool samplesSubject(std::string_view presetText) noexcept;
 
 enum class DeckState : std::uint8_t { Empty, Preparing, Ready, Failed };
 
@@ -146,6 +149,9 @@ public:
   /// Pictures for the input texture, written by one thread: kInputTextureSize squared, RGBA8, TOP row first (unlike
   /// mailbox()). The deck uploads the newest one before it renders its next frame.
   [[nodiscard]] core::FrameMailbox& inputMailbox() noexcept { return input_; }
+  /// Whether those pictures come from another visualizer: `sampler_subject` then takes what shines in them for the subject
+  /// (core::SubjectMatte::fromLight) instead of looking for a person.
+  void setInputIsLight(bool light) noexcept { inputIsLight_.store(light, std::memory_order_relaxed); }
 
   /// Renders one frame at the next tick although the deck is parked (the cue preview). Nothing while it renders anyway.
   void requestFrame() noexcept { oneFrame_.store(true, std::memory_order_release); }
@@ -208,7 +214,7 @@ private:
   void updateDelivery();
   void burnIfRequested();
   void executeLoad(const Command& command);
-  void prepareInput(bool sampled);
+  void prepareInput(bool sampled, bool subject);
   void uploadInput();
 
   std::shared_ptr<const ProjectMLibrary> library_;
@@ -229,6 +235,7 @@ private:
   std::atomic<bool> rendering_{false};
   std::atomic<bool> oneFrame_{false};
   std::atomic<bool> samplesInput_{false};
+  std::atomic<bool> inputIsLight_{false};
   std::atomic<DeckState> state_{DeckState::Empty};
   std::atomic<std::uint64_t> completedToken_{0};
   std::atomic<std::uint64_t> frames_{0};

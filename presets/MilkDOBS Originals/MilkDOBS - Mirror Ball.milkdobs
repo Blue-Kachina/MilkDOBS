@@ -1,0 +1,205 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Saturday night. A mirror ball turns above you, faster when the bass is up; its
+// facets hold a hundred small pictures of you, and the spots it throws sweep over
+// the wall and across your body.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Mirror Ball
+mdw_tags=milkdobs,camera,subject,disco,lights,3d
+mdw_renderer=projectm
+mdw_ctl_1_name=Spin
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=-2
+mdw_ctl_1_max=3
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Spots
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=2.5
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Colour
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=1.6
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Ball
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0.5
+mdw_ctl_4_max=1.7
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_bSpectrum=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0
+wavecode_0_a=1
+wave_0_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 1.5 / q30) / q32;
+wave_0_per_point2=v = value1 * (1.2 + 1.8 * sample); peak = max(peak * 0.99999, v);
+wave_0_per_point3=slot = int(sample * 511.5); most = max(megabuf(slot) * 0.996, v); megabuf(slot) = most;
+wave_0_per_point4=r = pow(min(v / max(max(most, peak * 0.12), 0.003), 1), 0.9); g = 0; b = 0; a = 1;
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=0
+wavecode_1_scaling=1
+wavecode_1_smoothing=0
+wavecode_1_a=1
+wave_1_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 4.5 / q30) / q32;
+wave_1_per_point2=peak = max(peak * 0.99999, abs(value1));
+wave_1_per_point3=r = 0; g = 0.5 + 0.48 * value1 / max(peak, 0.02); b = 0; a = 1;
+per_frame_1=dt = if(above(mdw_dt, 0), min(mdw_dt, 0.1), 1 / max(fps, 20));
+per_frame_2=knock = max(knock * pow(0.002, dt), min(max(bass - 1.15, 0) * 0.9, 1));
+per_frame_3=kick = kick + (knock - kick) * (1 - pow(0.0000000000001, dt));
+per_frame_4=snap = max(snap * pow(0.0004, dt), min(max(treb - 1.1, 0) * 0.8, 1));
+per_frame_5=flow = flow + dt * (0.25 + 0.7 * min(bass_att, 2) + 1.3 * kick);
+per_frame_6=alone = if(above(knock, 0.55), if(above(armed, 0), 1, 0), 0);
+per_frame_7=armed = if(above(knock, 0.55), 0, if(below(knock, 0.3), 1, armed));
+per_frame_8=since = if(alone, 0, since + dt);
+per_frame_9=bt = if(above(mdw_bpm, 0), mdw_beat_phase, min(since * 2, 1));
+per_frame_10=hit = if(above(mdw_bpm, 0), above(last - bt, 0.4), alone);
+per_frame_11=last = bt;
+per_frame_12=beats = beats + hit;
+per_frame_13=q20 = kick;
+per_frame_14=q21 = snap;
+per_frame_15=q22 = flow;
+per_frame_16=q23 = pow(1 - bt, 3) * min(bass_att, 1);
+per_frame_17=q24 = if(above(mdw_bpm, 0), mdw_bar_phase, flow * 0.25 - floor(flow * 0.25));
+per_frame_18=q25 = beats - 1 + 1 - pow(1 - bt, 3);
+per_frame_19=q26 = beats;
+per_frame_20=q30 = max(pixelsy, 100);
+per_frame_21=q31 = aspectx;
+per_frame_22=q32 = aspecty;
+per_frame_23=q1 = 0.55 * flow;
+per_frame_24=q2 = 0.55 + 1.1 * kick;
+per_frame_25=q3 = 0.75;
+per_frame_26=q4 = 0.155;
+per_frame_27=q5 = beats * 0.381;
+warp_1=`// The feedback picture at p; nothing from outside it, or from the rows that hold the sound.
+warp_2=`float3 old(float2 p) {
+warp_3=`  float2 e = step(0, p) * step(p, float2(1, 1 - 13 * texsize.w));
+warp_4=`  return tex2D(sampler_fc_main, p).xyz * e.x * e.y;
+warp_5=`}
+warp_6=`shader_body
+warp_7=`{
+warp_8=`  float2 d = uv_orig - float2(0.5, 0.2);
+warp_9=`  float3 back = old(float2(0.5, 0.2) + d * 0.99) * 0.90 - 0.004;
+warp_10=`  ret = back;
+warp_11=`  if (uv_orig.y > 1 - 12 * texsize.w) {
+warp_12=`    float loud = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 1.5 * texsize.w)).x;
+warp_13=`    float wave = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 4.5 * texsize.w)).y;
+warp_14=`    float was = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 9.5 * texsize.w)).x;
+warp_15=`    ret = uv_orig.y > 1 - 7 * texsize.w ? float3(0, 0, 0) : float3(max(lerp(was, loud, 0.45), was * 0.90 - 0.002), wave, 0);
+warp_16=`  }
+warp_17=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_8=`float2 turn(float2 p, float a) { float c = cos(a); float s = sin(a); return float2(p.x * c - p.y * s, p.x * s + p.y * c); }
+comp_9=`float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+comp_10=`// The sound now, from the lowest rows of the picture (see the custom waves): how loud at pitch f (0 low, 1 high).
+comp_11=`float spec(float f) { return tex2D(sampler_fc_main, float2(0.004 + 0.6 * f * f, 1 - 9.5 * texsize.w)).x; }
+comp_12=`// Bright light rolls off instead of clipping, and a little noise hides the steps in dark gradients.
+comp_13=`float3 fin(float3 c, float2 p) {
+comp_14=`  c = max(c, 0);
+comp_15=`  c = c * (1 + c * 0.12) / (1 + c * 0.55) * 1.35;
+comp_16=`  return c + (frac(sin(dot(p, float2(12.9898, 78.233)) + time) * 43758.5453) - 0.5) / 160;
+comp_17=`}
+comp_18=`shader_body
+comp_19=`{
+comp_20=`  float asp = texsize.x * texsize.w;
+comp_21=`  float2 v = (uv - 0.5) * float2(asp, 1);
+comp_22=`  float2 bc = float2(0, -0.315);
+comp_23=`  float wide = q4;
+comp_24=`  float4 s = who(float2(v.x / asp, v.y - 0.5) / 0.74 + float2(0.5, 1.0));
+comp_25=`  // The spots: directions from the ball, in the ball's own turning grid.
+comp_26=`  float3 to = float3(v - bc, s.w > 0.5 ? 0.30 : 0.62);
+comp_27=`  float ln = length(to);
+comp_28=`  float3 dir = to / ln;
+comp_29=`  float3 col = 0; 
+comp_30=`  float3 spots = 0;
+comp_31=`  for (int k = 0; k < 2; k++) {
+comp_32=`    float3 g = dir;
+comp_33=`    g.xz = turn(g.xz, q1 * (k == 0 ? 1 : -0.73) + k * 0.4);
+comp_34=`    float lat = asin(clamp(g.y, -1, 1)) * (k == 0 ? 7.0 : 5.0);
+comp_35=`    float li = floor(lat);
+comp_36=`    float around = max(floor(cos((li + 0.5) / (k == 0 ? 7.0 : 5.0)) * (k == 0 ? 40 : 28)), 4);
+comp_37=`    float lon = atan2(g.z, g.x) / 6.2831853 * around;
+comp_38=`    float2 f = float2(frac(lon) - 0.5, frac(lat) - 0.5);
+comp_39=`    float id = hash(float2(floor(lon), li + k * 31));
+comp_40=`    float dotp = smoothstep(0.30, 0.10, length(f * float2(1, 1))) + 0.25 * smoothstep(0.5, 0.1, length(f));
+comp_41=`    float3 c = lerp(float3(1, 0.95, 0.85), hue(id * 0.5 + q5 + k * 0.4) * 1.5, saturate(q3));
+comp_42=`    spots += dotp * step(0.35, id) * c * (0.35 + 1.3 * spec(id));
+comp_43=`  }
+comp_44=`  spots *= q2 * 0.42 / (0.25 + ln * ln);
+comp_45=`  float3 wall = float3(0.055, 0.035, 0.085) * (1.2 - 0.8 * length(v)) + 0.02 * hue(q5);
+comp_46=`  wall *= 0.85 + 0.15 * smoothstep(0.04, 0.0, abs(frac(v.x * 5) - 0.5));
+comp_47=`  col = wall * (1 + 2 * spots) + spots * 0.55;
+comp_48=`  // Shafts of light through the haze.
+comp_49=`  float way = atan2(v.y - bc.y, v.x - bc.x);
+comp_50=`  float shaft = tex2D(sampler_noise_mq, float2(way * 0.35 + q1 * 0.06, 0.3)).x * tex2D(sampler_noise_mq, float2(way * 0.61 - q1 * 0.05, 0.7)).x;
+comp_51=`  float bd = length(v - bc);
+comp_52=`  col += pow(shaft * 1.9, 3) * 0.10 / (0.15 + bd) * lerp(float3(1, 1, 1), hue(way * 0.3 + q5), saturate(q3)) * (0.35 + q2);
+comp_53=`  float3 body = s.xyz * (0.20 + 0.25 * saturate(1 - uv.y)) + s.xyz * spots * 2.6 + spots * 0.10;
+comp_54=`  float rim = saturate(s.w - who(float2(v.x / asp, v.y - 0.512) / 0.74 + float2(0.5, 1.0)).w);
+comp_55=`  body += rim * lerp(float3(1, 0.95, 0.9), hue(q5 + uv.x), 0.6) * (0.5 + q2);
+comp_56=`  col = lerp(col, body, s.w);
+comp_57=`  // The ball.
+comp_58=`  col = lerp(col, float3(0.15, 0.15, 0.17), smoothstep(0.0022, 0.001, abs(v.x)) * step(v.y, bc.y - wide));
+comp_59=`  float2 b = (v - bc) / wide;
+comp_60=`  float q = dot(b, b);
+comp_61=`  col += 0.05 / (0.2 + abs(sqrt(q) - 1) * 5) * hue(q5) * (0.3 + q20) * step(1, q);
+comp_62=`  if (q < 1) {
+comp_63=`    float3 nrm = float3(b, -sqrt(1 - q));
+comp_64=`    float3 g = nrm;
+comp_65=`    g.xz = turn(g.xz, q1);
+comp_66=`    float rows = 13;
+comp_67=`    float lat = asin(clamp(g.y, -0.9999, 0.9999)) / 3.14159 * rows;
+comp_68=`    float li = floor(lat) + 0.5;
+comp_69=`    float cl = li / rows * 3.14159;
+comp_70=`    float around = max(floor(cos(cl) * rows * 2), 3);
+comp_71=`    float lon = atan2(g.z, g.x) / 6.2831853 * around;
+comp_72=`    float lo = (floor(lon) + 0.5) / around * 6.2831853;
+comp_73=`    float3 fn = float3(cos(cl) * cos(lo), sin(cl), cos(cl) * sin(lo));
+comp_74=`    float id = hash(float2(floor(lon), li));
+comp_75=`    fn = normalize(fn + 0.05 * (float3(id, hash(float2(id, 3)), hash(float2(id, 5))) - 0.5));
+comp_76=`    fn.xz = turn(fn.xz, -q1);
+comp_77=`    float2 f = abs(float2(frac(lon), frac(lat)) - 0.5);
+comp_78=`    float grout = smoothstep(0.5, 0.42, max(f.x, f.y));
+comp_79=`    float3 r = reflect(float3(0, 0, 1), fn);
+comp_80=`    float2 inp = (float2(frac(lon), frac(lat)) - 0.5) * float2(1, 1) * 0.35;
+comp_81=`    float4 m = who(float2(-r.x, r.y) * float2(0.42, 0.55) + float2(0.5, 0.42) + inp * (0.6 - r.z * 0.4));
+comp_82=`    float3 lamp = lerp(float3(1, 1, 1), hue(id + q5) * 1.4, saturate(q3) * 0.7);
+comp_83=`    float flash = pow(saturate(dot(r, normalize(float3(-0.5, -0.65, -0.55)))), 18) + pow(saturate(dot(r, normalize(float3(0.75, 0.1, -0.6)))), 24);
+comp_84=`    float3 c = float3(0.12, 0.13, 0.17) + 0.18 * hue(r.x * 0.4 + q5) * saturate(-r.y + 0.4) + m.xyz * 0.95 + flash * lamp * (1.3 + 2 * q20) + step(0.86, id) * lamp * 0.45 * spec(frac(id * 13));
+comp_85=`    col = c * grout * (0.45 + 0.55 * sqrt(1 - q));
+comp_86=`  }
+comp_87=`  ret = fin(col * 1.35, uv);
+comp_88=`}

@@ -115,6 +115,9 @@ void TextureInput::maintain(const std::string& uuid) {
     }
     key_ = uuid;
     refused_.clear();
+    const char* kind = obs_source_get_unversioned_id(source);
+    const char* own = obs_source_get_unversioned_id(parent_);
+    visualizer_.store(kind != nullptr && own != nullptr && std::strcmp(kind, own) == 0, std::memory_order_relaxed);
     bound_.store(true, std::memory_order_release);
     blog(LOG_INFO, "[milkdobs] %s: preset texture from '%s'", obs_source_get_name(parent_), obs_source_get_name(source));
   } else if (*problem != '\0' && refused_ != uuid) {
@@ -168,6 +171,7 @@ void TextureInput::deliver(const std::array<engine::Deck*, 2>& wanted) noexcept 
     if (wanted[i] == nullptr) {
       continue;
     }
+    wanted[i]->setInputIsLight(visualizer_.load(std::memory_order_relaxed));
     publish(*wanted[i], [&](std::uint8_t* out) { // top row first, as the deck wants it
       for (std::size_t y = 0; y < kSize; ++y) {
         std::memcpy(out + y * kRowBytes, rows + y * rowBytes, kRowBytes);
@@ -196,12 +200,13 @@ void TextureInput::capture(std::uint32_t stripWidth, std::uint32_t stripHeight) 
   capturing_ = true;
   gs_texrender_reset(target_);
   if (part.width > 0.0F && gs_texrender_begin_with_color_space(target_, kSize, kSize, GS_CS_SRGB)) {
-    // The same steps as OBS's own source screenshot: 8-bit values as they look on screen, over black.
+    // The same steps as OBS's own source screenshot: 8-bit values as they look on screen. Red, green and
+    // blue come out as over black; the alpha says where the source is, which is the subject when a filter cut it out.
     const bool srgb = gs_framebuffer_srgb_enabled();
     gs_enable_framebuffer_srgb(false);
-    vec4 black;
-    vec4_set(&black, 0.0F, 0.0F, 0.0F, 1.0F);
-    gs_clear(GS_CLEAR_COLOR, &black, 0.0F, 0);
+    vec4 nothing;
+    vec4_zero(&nothing);
+    gs_clear(GS_CLEAR_COLOR, &nothing, 0.0F, 0);
     gs_ortho(part.x, part.x + part.width, part.y, part.y + part.height, -100.0F, 100.0F);
     gs_blend_state_push();
     gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);

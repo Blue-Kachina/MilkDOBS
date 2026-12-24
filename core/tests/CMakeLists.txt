@@ -48,6 +48,7 @@ add_executable(milkdobs_core_tests
   RemoteJsonTests.cpp
   OscFeedbackTests.cpp
   EventPumpTests.cpp
+  SubjectMatteTests.cpp
   FixtureTests.cpp
 )
 milkdobs_test_no_crash_dialogs(milkdobs_core_tests)

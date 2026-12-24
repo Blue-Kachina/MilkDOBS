@@ -1,0 +1,96 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Wax. Through each bar the subject softens and runs down the picture in
+// strings, each at its own pace, and on the downbeat it snaps back into shape.
+// What has run off stays on the wall for a while.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Meltdown
+mdw_tags=milkdobs,camera,subject,melt,liquid
+mdw_renderer=projectm
+mdw_ctl_1_name=Melt
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0
+mdw_ctl_1_max=2.5
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Strings
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0.3
+mdw_ctl_2_max=3
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Stain
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0.9
+mdw_ctl_3_max=1.02
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Colour
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=ph = if(above(mdw_bpm, 0), mdw_bar_phase, time * 0.5 - floor(time * 0.5));
+per_frame_3=q1 = 0.34 * ph * ph + 0.02;
+per_frame_4=q2 = 1;
+per_frame_5=q3 = 0.975;
+per_frame_6=q4 = 0.6;
+per_frame_7=q5 = floor(time * 0.5 + 0.5);
+per_frame_8=q6 = pulse;
+per_frame_9=q7 = time * 0.03;
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+warp_8=`// The feedback picture at p; nothing comes in from outside it.
+warp_9=`float3 old(float2 p) {
+warp_10=`  float2 e = step(0, p) * step(p, 1);
+warp_11=`  return tex2D(sampler_fc_main, p).xyz * e.x * e.y;
+warp_12=`}
+warp_13=`shader_body
+warp_14=`{
+warp_15=`  float run = tex2D(sampler_noise_lq, float2(uv_orig.x * 0.22 * q2, 0.37)).x;
+warp_16=`  float3 back = old(uv_orig - float2(0, 0.0025 + 0.012 * run * run)) * q3 - 0.002;
+warp_17=`  float4 s = who(uv_orig);
+warp_18=`  ret = lerp(back, s.xyz * lerp(float3(1, 1, 1), hue(q7 + uv_orig.y * 0.6) * 1.6, saturate(q4)), s.w * 0.35);
+warp_19=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`shader_body
+comp_8=`{
+comp_9=`  float run = tex2D(sampler_noise_lq, float2(uv.x * 0.30 * q2, 0.11)).x * 0.7 + tex2D(sampler_noise_lq, float2(uv.x * 1.1 * q2, 0.53)).x * 0.3;
+comp_10=`  float sag = q1 * run * run * 2.4;
+comp_11=`  // Every point shows what was higher up; the string is longer the lower it is.
+comp_12=`  float2 p = float2(uv.x, uv.y - sag * saturate(uv.y * 1.4));
+comp_13=`  float4 s = who(p);
+comp_14=`  float shade = saturate(0.75 + (run - tex2D(sampler_noise_lq, float2((uv.x + 0.006) * 0.30 * q2, 0.11)).x) * 6 * saturate(q1 * 5));
+comp_15=`  float3 back = tex2D(sampler_main, uv).xyz * 0.75;
+comp_16=`  ret = lerp(back, s.xyz * (0.75 + 0.45 * shade), s.w);
+comp_17=`}

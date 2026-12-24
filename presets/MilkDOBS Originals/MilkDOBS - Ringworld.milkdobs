@@ -1,0 +1,200 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Your picture becomes a planet: bright parts rise as mountains of light, the
+// night side glows, and around it turn rings in which every groove is one band
+// of the spectrum.
+mdw_format=1
+mdw_title=MilkDOBS - Ringworld
+mdw_tags=milkdobs,camera,video,world,planet,3d
+mdw_renderer=projectm
+mdw_ctl_1_name=Relief
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0
+mdw_ctl_1_max=2.5
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Rings
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=2.2
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Turn
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=-2
+mdw_ctl_3_max=3
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Air
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2.5
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_bSpectrum=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0
+wavecode_0_a=1
+wave_0_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 1.5 / q30) / q32;
+wave_0_per_point2=v = value1 * (1.2 + 1.8 * sample); peak = max(peak * 0.99999, v);
+wave_0_per_point3=slot = int(sample * 511.5); most = max(megabuf(slot) * 0.996, v); megabuf(slot) = most;
+wave_0_per_point4=r = pow(min(v / max(max(most, peak * 0.12), 0.003), 1), 0.9); g = 0; b = 0; a = 1;
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=0
+wavecode_1_scaling=1
+wavecode_1_smoothing=0
+wavecode_1_a=1
+wave_1_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 4.5 / q30) / q32;
+wave_1_per_point2=peak = max(peak * 0.99999, abs(value1));
+wave_1_per_point3=r = 0; g = 0.5 + 0.48 * value1 / max(peak, 0.02); b = 0; a = 1;
+per_frame_1=dt = if(above(mdw_dt, 0), min(mdw_dt, 0.1), 1 / max(fps, 20));
+per_frame_2=knock = max(knock * pow(0.002, dt), min(max(bass - 1.15, 0) * 0.9, 1));
+per_frame_3=kick = kick + (knock - kick) * (1 - pow(0.0000000000001, dt));
+per_frame_4=snap = max(snap * pow(0.0004, dt), min(max(treb - 1.1, 0) * 0.8, 1));
+per_frame_5=flow = flow + dt * (0.25 + 0.7 * min(bass_att, 2) + 1.3 * kick);
+per_frame_6=alone = if(above(knock, 0.55), if(above(armed, 0), 1, 0), 0);
+per_frame_7=armed = if(above(knock, 0.55), 0, if(below(knock, 0.3), 1, armed));
+per_frame_8=since = if(alone, 0, since + dt);
+per_frame_9=bt = if(above(mdw_bpm, 0), mdw_beat_phase, min(since * 2, 1));
+per_frame_10=hit = if(above(mdw_bpm, 0), above(last - bt, 0.4), alone);
+per_frame_11=last = bt;
+per_frame_12=beats = beats + hit;
+per_frame_13=q20 = kick;
+per_frame_14=q21 = snap;
+per_frame_15=q22 = flow;
+per_frame_16=q23 = pow(1 - bt, 3) * min(bass_att, 1);
+per_frame_17=q24 = if(above(mdw_bpm, 0), mdw_bar_phase, flow * 0.25 - floor(flow * 0.25));
+per_frame_18=q25 = beats - 1 + 1 - pow(1 - bt, 3);
+per_frame_19=q26 = beats;
+per_frame_20=q30 = max(pixelsy, 100);
+per_frame_21=q31 = aspectx;
+per_frame_22=q32 = aspecty;
+per_frame_23=q1 = 0.10 + 0.07 * kick;
+per_frame_24=q2 = 1;
+per_frame_25=q3 = flow * 0.09;
+per_frame_26=q4 = 0.8 + 0.6 * kick;
+per_frame_27=q5 = 0.42 + 0.14 * sin(flow * 0.11);
+per_frame_28=q6 = 0.30 * sin(flow * 0.07) - 0.28;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`  ret = tex2D(sampler_fc_video, uv_orig).xyz * 0.8;
+warp_4=`  if (uv_orig.y > 1 - 12 * texsize.w) {
+warp_5=`    float loud = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 1.5 * texsize.w)).x;
+warp_6=`    float wave = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 4.5 * texsize.w)).y;
+warp_7=`    float was = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 9.5 * texsize.w)).x;
+warp_8=`    ret = uv_orig.y > 1 - 7 * texsize.w ? float3(0, 0, 0) : float3(max(lerp(was, loud, 0.45), was * 0.90 - 0.002), wave, 0);
+warp_9=`  }
+warp_10=`}
+comp_1=`// The whole picture of the texture source, mirrored at its edges so that it has no end.
+comp_2=`float3 vid(float2 p) { p = abs(frac(p * 0.5) * 2 - 1); return tex2D(sampler_fc_video, 1 - p).xyz; }
+comp_3=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_4=`float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+comp_5=`float2 turn(float2 p, float a) { float c = cos(a); float s = sin(a); return float2(p.x * c - p.y * s, p.x * s + p.y * c); }
+comp_6=`// The sound now, from the lowest rows of the picture (see the custom waves): how loud at pitch f (0 low, 1 high).
+comp_7=`float spec(float f) { return tex2D(sampler_fc_main, float2(0.004 + 0.6 * f * f, 1 - 9.5 * texsize.w)).x; }
+comp_8=`// The picture wrapped around the planet, and how high the ground is there.
+comp_9=`float2 map_(float3 u) { float a = atan2(u.z, u.x) + q3; return float2(a / 3.14159 * 1.0, 0.5 + asin(clamp(u.y, -0.999, 0.999)) / 3.14159 * 0.92); }
+comp_10=`float land_(float3 u) { float2 m = map_(u); float3 c = vid(m) * 0.5 + (vid(m + float2(0.012, 0)) + vid(m - float2(0.012, 0)) + vid(m + float2(0, 0.02)) + vid(m - float2(0, 0.02))) * 0.125; float pole = smoothstep(1.0, 0.75, abs(u.y)); return 1 + dot(c, float3(0.35, 0.45, 0.2)) * q1 * pole; }
+comp_11=`// Bright light rolls off instead of clipping, and a little noise hides the steps in dark gradients.
+comp_12=`float3 fin(float3 c, float2 p) {
+comp_13=`  c = max(c, 0);
+comp_14=`  c = c * (1 + c * 0.12) / (1 + c * 0.55) * 1.35;
+comp_15=`  return c + (frac(sin(dot(p, float2(12.9898, 78.233)) + time) * 43758.5453) - 0.5) / 160;
+comp_16=`}
+comp_17=`shader_body
+comp_18=`{
+comp_19=`  float asp = texsize.x * texsize.w;
+comp_20=`  float2 v = turn((uv - 0.5) * float2(asp, 1), q6);
+comp_21=`  float3 ro = float3(0, 0, -3.3);
+comp_22=`  float3 rd = normalize(float3(v, 1.28));
+comp_23=`  ro.yz = turn(ro.yz, q5); rd.yz = turn(rd.yz, q5);
+comp_24=`  float3 sun = normalize(float3(-0.75, -0.45, -0.55));
+comp_25=`  float3 tone = hue(q24 + 0.55);
+comp_26=`  // Stars and a band of dust.
+comp_27=`  float2 sg = floor(v * 190); float sh = hash(sg);
+comp_28=`  float dust = tex2D(sampler_noise_hq, v * 0.09 + 0.2).x * 0.6 + tex2D(sampler_noise_hq, v * 0.21).y * 0.4;
+comp_29=`  float3 col = step(0.994, sh) * (0.4 + 0.8 * spec(frac(sh * 913))) + hue(q24 + 0.3 + v.x * 0.2) * smoothstep(0.1, 0.9, dust) * 0.16 * exp(-abs(v.y + v.x * 0.4) * 3);
+comp_30=`  // The rings lie in the plane y = 0.
+comp_31=`  float tr = -ro.y / rd.y;
+comp_32=`  float3 pr = ro + rd * tr; float rr = length(pr.xz);
+comp_33=`  float in_ring = smoothstep(1.32, 1.34, rr) * smoothstep(2.36, 2.33, rr) * step(0, tr);
+comp_34=`  float band_ = saturate((rr - 1.33) / 1.02);
+comp_35=`  float loud = spec(band_);
+comp_36=`  float groove = 0.55 + 0.45 * tex2D(sampler_noise_lq, float2(rr * 1.9, 0.37)).x * (0.6 + 0.4 * sin(rr * 210));
+comp_37=`  float gap = smoothstep(0.0, 0.018, abs(band_ - 0.62)) * smoothstep(0.0, 0.01, abs(band_ - 0.31));
+comp_38=`  float3 ice = lerp(float3(0.75, 0.72, 0.68), hue(band_ * 0.75 + q24), 0.7);
+comp_39=`  // The planet's shadow falls across them.
+comp_40=`  float along = dot(pr, sun); float3 off = pr - sun * along;
+comp_41=`  float shade = along < 0 ? smoothstep(0.92, 1.04, length(off)) : 1;
+comp_42=`  float spark = step(0.985, hash(floor(float2(atan2(pr.z, pr.x) * 90 + q3 * 60 / rr, rr * 70)))) * loud;
+comp_43=`  float3 ring = ice * (0.35 + 2.2 * loud * loud) * groove * gap * (0.16 + 0.84 * shade) + spark * 1.4;
+comp_44=`  float ringa = saturate(in_ring * gap * (0.45 + 0.75 * loud) * q2);
+comp_45=`  // The planet: marched through the shell that its mountains reach into.
+comp_46=`  float b = dot(ro, rd); float outer = 1 + 0.27;
+comp_47=`  float h = b * b - dot(ro, ro) + outer * outer;
+comp_48=`  float tp = 99; float3 planet = 0; float closest = 9;
+comp_49=`  if (h > 0) {
+comp_50=`    float t = -b - sqrt(h); float end = -b + sqrt(h); float stepl = 0;
+comp_51=`    for (int i = 0; i < 56; i++) {
+comp_52=`      float3 p = ro + rd * t; float l = length(p);
+comp_53=`      float d = l - land_(p / l);
+comp_54=`      closest = min(closest, l - 1);
+comp_55=`      if (d < 0.002) { tp = t; break; }
+comp_56=`      t += clamp(d * 0.45, 0.004, 0.09);
+comp_57=`      if (t > end) break;
+comp_58=`    }
+comp_59=`    if (tp < 90) {
+comp_60=`      float3 p = ro + rd * tp; float3 u = normalize(p);
+comp_61=`      float2 m = map_(u);
+comp_62=`      float3 pic_ = vid(m);
+comp_63=`      float3 t1 = normalize(cross(u, float3(0, 1, 0.01))); float3 t2 = cross(u, t1);
+comp_64=`      float e = 0.02; float h0 = land_(u);
+comp_65=`      float3 n = normalize(u - t1 * (land_(normalize(u + t1 * e)) - h0) / e * 0.8 - t2 * (land_(normalize(u + t2 * e)) - h0) / e * 0.8);
+comp_66=`      float day = saturate(dot(n, sun) * 0.9 + 0.12);
+comp_67=`      float terminator = smoothstep(-0.15, 0.25, dot(u, sun));
+comp_68=`      float lum_ = dot(pic_, float3(0.3, 0.5, 0.2));
+comp_69=`      planet = pic_ * (0.06 + 1.15 * day) + tone * 0.02;
+comp_70=`      planet += pic_ * pic_ * (1 - terminator) * 0.55;
+comp_71=`      planet += pow(saturate(dot(reflect(rd, n), sun)), 24) * 0.35 * lum_;
+comp_72=`      // The rings' shadow on the ground.
+comp_73=`      float ts = -p.y / sun.y; float3 ps = p + sun * ts; float rs = length(ps.xz);
+comp_74=`      if (ts > 0 && rs > 1.33 && rs < 2.35) planet *= 0.45 + 0.35 * (1 - spec(saturate((rs - 1.33) / 1.02)));
+comp_75=`      float fres = pow(1 - saturate(dot(-rd, u)), 3.0);
+comp_76=`      planet += fres * tone * q4 * (0.25 + 0.9 * terminator);
+comp_77=`    }
+comp_78=`  }
+comp_79=`  // The air around it.
+comp_80=`  float bb = -b; float3 pc = ro + rd * bb; float dc = length(pc);
+comp_81=`  float air = exp(-max(dc - 1.0, 0) * 9) * q4;
+comp_82=`  float3 halo = tone * air * (0.20 + 0.75 * saturate(dot(normalize(pc), sun) * 0.6 + 0.5));
+comp_83=`  if (tp < 90) {
+comp_84=`    col = planet;
+comp_85=`    if (tr > 0 && tr < tp) col = lerp(col, ring, ringa);
+comp_86=`  } else {
+comp_87=`    col = lerp(col + halo, ring + halo * 0.4, ringa);
+comp_88=`  }
+comp_89=`  ret = fin(col * 1.3, uv);
+comp_90=`}

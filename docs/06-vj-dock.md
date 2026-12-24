@@ -49,7 +49,7 @@ The controller is a **side rack** (decisions D23 and D41): the logo, a line of f
 │ └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │    a time
 │   Fade ━━━━━━━━━━━━━━━●  100%  [A ▾]         │
 │   Wave◔  Drift X◑  Drift Y◕  …  Echo○        │  ◄ the preset's own macros
-│   Filters ↗  312 of 9,741 presets    [Clear] │  ◄ ↗ to the library
+│   Filters ↗  312 of 9,783 presets    [Clear] │  ◄ ↗ to the library
 │   [particles…]  [Favourites ▾]  [Any tag ▾]  │  ◄ what Next and auto pick
 │   Music [ASIO] · Hybrid, every 30 s [Settings]│ ◄ audio, auto,
 │                                              │    link and follow

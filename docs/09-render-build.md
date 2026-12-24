@@ -67,13 +67,24 @@ Selected with `delivery_path = zero_copy`; readback is the default until T21 pas
 ## OBS sources as preset textures (M7)
 
 - `texture_source_uuid` names any OBS video source.
-- **Each frame on the graphics thread** (only while a deck's preset actually samples `sampler_camera`/`sampler_video`, which the deck reports after loading):
+- **Each frame on the graphics thread** (only while a deck's preset actually samples `sampler_camera`, `sampler_video` or `sampler_subject`, which the deck reports after loading):
   1. render the source into a `gs_texrender` at the texture size (default 512×512, up to 1024);
   2. copy it to a `gs_stagesurface`, and map the one from the previous frame (asynchronous, one frame of latency);
   3. publish into the deck's upload mailbox.
 - **On the deck thread:** upload into a GL texture shared with the root. projectM sees it through the texture-load callback as a texture that it **doesn't own**, with the **top row first** (flip it, per ADR-0015).
 - **Later:** the reverse of Path W (D3D shared texture → `wglDXRegisterObjectNV` for reading) removes the readback.
 - **Report** the source in `enum_active_sources`, so OBS keeps it active while it is in use.
+
+### The subject (D57)
+
+`sampler_subject` is the same texture; naming it asks for the subject in the alpha.
+- **The source's own transparency comes first.** The capture starts from nothing, not from opaque black, so what a background-removal or chroma-key filter took away has alpha 0. Red, green and blue are what they were, as over black.
+- **An opaque picture gets a guess** (`core::SubjectMatte`), made on the deck's thread, and only when the loaded preset names `sampler_subject`: the minimum barrier distance from the top and side edges on 128 x 128 cells, the largest shape kept, blended over about two pictures. It keeps no image of the empty room, so a subject may sit still. **Measured:** 0.86 ms a picture (Release, this machine).
+- **Another MilkDOBS as the source (D58):** `TextureInput` recognises it by its source ID, and the deck uses `SubjectMatte::fromLight`: alpha 0 up to a brightness of 10 of 255, 1 from 90 on, never more than the picture's own. A hidden source renders all the same.
+- **Its limits:** a busy background, or skin and clothes close to the wall's colour. It is not a person detector.
+- Tests: `SubjectMatteTests`, `DeckTests` (`[subject]`, and `[originals]`: every shader of ours compiles); in OBS: `subject-alpha.ps1` and `chain.ps1`.
+- To look at such a preset without a camera: `mdo-bench --mode shots --solo-preset <file> --input performer|cutout --film-step 24`, which draws a dancing figure. `--input <film>` plays a file of raw 512 x 512 RGBA pictures, 30 a second, and `--input light:<film>` plays it as the picture of another MilkDOBS.
+- **Names a preset's shaders must not use:** `lum`, `mid`, `bass`, `treb`, `vol`, `rad`, `ang`, and `uv` as the name of a function's parameter. MilkDrop defines them, and a clash makes projectM draw a stock shader instead.
 
 ## projectM
 
@@ -153,7 +164,7 @@ docs/  records/                                         # this kit
 - `textures/` (the MilkDrop texture pack).
 
 **The presets (Windows, D50).** "Cream of the CrOBS" is not in the plugin's folder. The installer offers it, ticked, and asks for a folder; the release has it as a zip too.
-- `New-PresetPack.ps1` fetches the original pack and the textures at pinned commits, checks their SHA-256 and converts the presets with `mdo-convert`. 67 that projectM cannot load are left out. It adds the pack's licence and README, and `presets/MilkDOBS Originals/`. 9,741 presets; they add about 5 MB to the installer.
+- `New-PresetPack.ps1` fetches the original pack and the textures at pinned commits, checks their SHA-256 and converts the presets with `mdo-convert`. 67 that projectM cannot load are left out. It adds the pack's licence and README, and `presets/MilkDOBS Originals/`. 9,783 presets; they add about 5 MB to the installer.
 - The default folder is `%ProgramData%\MilkDOBS\Presets`. A folder of more than 61 characters is refused, because the longest path inside the pack is 197 and Windows programs stop at 259.
 - The installer writes the folder to `data\presets-folder.txt`; new sources start with it.
 - Uninstalling removes only the files it installed. An upgrade without the presets leaves the earlier ones and the note.

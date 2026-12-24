@@ -91,7 +91,7 @@ Through Path W: the same with `Settings=@{quality=100; delivery_path='zero_copy'
 
 ## Not covered
 
-- T21's texture input (not built yet, M5).
+- T21's texture input under a switch storm. (`app-fixes-texture.ps1` checks which way up it is, `subject-alpha.ps1` its transparency, `chain.ps1` one MilkDOBS as the texture source of another.)
 - T25 without `OBS_SOURCE_SRGB` (the flag is fixed at build time).
 - T24 on AMD and Intel.
 - T64's 1,000 deletions: the script deletes 25 times.

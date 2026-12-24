@@ -27,6 +27,7 @@ param(
   [int]$VideoBitrate = 6000,
   [int]$Sources = 1,           # T21, T50: MilkDOBS sources 1..N, tiled; 2..N listen to their own media source
   [int]$SyncOffsetMs = 0,      # T15: the Music source's sync offset (Advanced Audio Properties)
+  [string]$ChainPresets,       # a second, hidden MilkDOBS with this preset folder is the first one's texture source
   [switch]$Clap,               # T15: MilkDOBS on the left half, the media source's own video on the right half
   [string]$CollectionFile,     # T52: open this scene collection file instead ({PRESETS} and {WAV} are filled in)
   [switch]$MissingFilesCheck   # T30: leave OBS's missing-files check on. Turned off, OBS leaks one allocation for each
@@ -126,7 +127,7 @@ foreach ($k in $Settings.Keys) { # $null leaves the key out, as in a source that
   if ($null -eq $Settings[$k]) { $collection.sources[2].settings.Remove($k) } else { $collection.sources[2].settings[$k] = $Settings[$k] }
 }
 if ($SyncOffsetMs -ne 0) { $collection.sources[1].sync = [long]$SyncOffsetMs * 1000000 } # OBS saves it in ns
-if ($SecondWav -and $Sources -lt 2) { $Sources = 2 }
+if (($SecondWav -or $ChainPresets) -and $Sources -lt 2) { $Sources = 2 }
 $template = $collection | ConvertTo-Json -Depth 8
 for ($i = 2; $i -le $Sources; $i++) {
   $musicN = '6d696c6b-646f-4273-8d75-7369630000{0:d2}' -f $i; $vizN = '6d696c6b-646f-4273-8d76-697a000000{0:d2}' -f $i
@@ -138,6 +139,12 @@ for ($i = 2; $i -le $Sources; $i++) {
   $collection.sources += $m, $v
   $collection.sources[0].settings.items += (Item "Music$i" $musicN (2 * $i - 1)), (Item "MilkDOBS$i" $vizN (2 * $i))
   $collection.sources[0].settings.id_counter = 2 * $i
+}
+if ($ChainPresets) { # as a user would: the one that only feeds the other is switched off in the scene
+  $collection.sources[2].settings.texture_source_uuid = $collection.sources[4].uuid
+  $collection.sources[4].settings.preset_folder = (Resolve-Path $ChainPresets).Path
+  $collection.sources[4].settings.Remove('texture_source_uuid')
+  $collection.sources[0].settings.items[3].visible = $false
 }
 if ($Sources -gt 2) { # tile the pictures; OBS renders covered items too, so this only helps a screenshot
   $n = 0

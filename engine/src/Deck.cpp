@@ -10,6 +10,7 @@
 #include "Platform.h"
 #include "milkdobs/core/MilkdawpPreset.h"
 #include "milkdobs/core/PresetClock.h"
+#include "milkdobs/core/SubjectMatte.h"
 #include "milkdobs/engine/FramePublisher.h"
 
 namespace milkdobs::engine {
@@ -33,7 +34,10 @@ bool sameText(std::string_view a, std::string_view b) noexcept {
          std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return lower(x) == lower(y); });
 }
 
-bool isInputName(std::string_view name) noexcept { return sameText(name, "camera") || sameText(name, "video"); }
+bool isSubjectName(std::string_view name) noexcept { return sameText(name, "subject"); }
+bool isInputName(std::string_view name) noexcept {
+  return sameText(name, "camera") || sameText(name, "video") || isSubjectName(name);
+}
 
 void onTextureLoad(const char* name, ProjectMTextureLoadData* data, void* userData) {
   const unsigned int texture = *static_cast<const unsigned int*>(userData);
@@ -44,9 +48,9 @@ void onTextureLoad(const char* name, ProjectMTextureLoadData* data, void* userDa
     data->channels = 4;
   }
 }
-} // namespace
 
-bool samplesInputTexture(std::string_view text) noexcept {
+/// Whether the preset has a sampler whose name (without `sampler_` and a wrap/filter prefix) `wanted` accepts.
+bool namesSampler(std::string_view text, bool (*wanted)(std::string_view) noexcept) noexcept {
   constexpr std::string_view kSampler = "sampler_";
   const auto inName = [](char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
@@ -69,13 +73,17 @@ bool samplesInputTexture(std::string_view text) noexcept {
       if (name.size() > 3 && name[2] == '_') {
         name.remove_prefix(3); // fc_, pw_, ...: projectM drops any two letters here
       }
-      if (isInputName(name)) {
+      if (wanted(name)) {
         return true;
       }
     }
   }
   return false;
 }
+} // namespace
+
+bool samplesInputTexture(std::string_view text) noexcept { return namesSampler(text, &isInputName); }
+bool samplesSubject(std::string_view text) noexcept { return namesSampler(text, &isSubjectName); }
 
 // Everything that only the deck thread touches.
 struct Deck::ThreadState {
@@ -88,6 +96,9 @@ struct Deck::ThreadState {
   std::uint64_t frameNumber = 0;
   core::PresetClock clock;
   unsigned int inputTexture = 0; // made when a preset first samples it; projectM reads it but never owns it
+  std::unique_ptr<core::SubjectMatte> matte; // made with subjectPicture, when a preset first samples the subject
+  std::vector<std::uint8_t> subjectPicture;  // the picture with the subject as its alpha
+  bool wantsSubject = false;                 // the loaded preset samples it
   std::int64_t lastV = -1; // video time of the last frame, warm-up frames included
 };
 
@@ -382,8 +393,15 @@ void Deck::burnIfRequested() {
 }
 
 /// Before a preset loads: gives projectM a texture to find, black, if the preset samples one.
-void Deck::prepareInput(bool sampled) {
+void Deck::prepareInput(bool sampled, bool subject) {
   auto& s = *ts_;
+  s.wantsSubject = subject;
+  if (subject && !s.matte) {
+    s.matte = std::make_unique<core::SubjectMatte>();
+    s.subjectPicture.resize(static_cast<std::size_t>(kInputTextureSize) * kInputTextureSize * 4);
+  } else if (subject) {
+    s.matte->reset();
+  }
   if (!sampled || samplesInput_.load(std::memory_order_relaxed)) {
     samplesInput_.store(sampled, std::memory_order_release);
     return;
@@ -420,10 +438,21 @@ void Deck::uploadInput() {
   if (!picture.fresh || picture.frame->width != kInputTextureSize || picture.frame->height != kInputTextureSize) {
     return;
   }
+  const std::uint8_t* pixels = picture.frame->rgba.data();
+  if (ts_->wantsSubject && picture.frame->rgba.size() == ts_->subjectPicture.size()) {
+    std::copy(picture.frame->rgba.begin(), picture.frame->rgba.end(), ts_->subjectPicture.begin());
+    if (inputIsLight_.load(std::memory_order_relaxed)) {
+      core::SubjectMatte::fromLight(ts_->subjectPicture);
+      ts_->matte->reset();
+    } else {
+      (void)ts_->matte->apply(ts_->subjectPicture, kInputTextureSize);
+    }
+    pixels = ts_->subjectPicture.data();
+  }
   // Top row first, and projectM takes a texture's first row as its top: no flip here (MilkDAWp2 ADR-0015).
   glBindTexture(GL_TEXTURE_2D, ts_->inputTexture);
   glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kInputTextureSize, kInputTextureSize, GL_RGBA, GL_UNSIGNED_BYTE,
-                  picture.frame->rgba.data());
+                  pixels);
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 
@@ -499,7 +528,7 @@ void Deck::executeLoad(const Command& command) {
   state_.store(DeckState::Preparing, std::memory_order_release);
   s.failure.clear();
 
-  prepareInput(samplesInputTexture(*command.text));
+  prepareInput(samplesInputTexture(*command.text), samplesSubject(*command.text));
   const auto start = Clock::now();
   record.startNs = std::chrono::duration_cast<std::chrono::nanoseconds>(start.time_since_epoch()).count();
   s.instance->loadPresetData(command.text->c_str(), !command.hardCut);

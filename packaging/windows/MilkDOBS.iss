@@ -5,7 +5,7 @@
 ; the staged plugin folder, never by hand:
 ;
 ;   ISCC /DVersion=0.1.0-dev /DNumericVersion=0.1.0 /DStage=<...>\stage\milkdobs
-;        [/DPresets=<...>\Presets /DPresetCount=9741 /DLongestPreset=197]
+;        [/DPresets=<...>\Presets /DPresetCount=9783 /DLongestPreset=197]
 ;        /DOutputDir=<dir> /DOutputBase=MilkDOBS-0.1.0-dev-windows-x64-setup MilkDOBS.iss
 ;
 ; It installs %ProgramData%\obs-studio\plugins\milkdobs, its uninstaller entry and, unless the user unticks them, the

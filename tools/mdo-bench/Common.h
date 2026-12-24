@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <string>
@@ -31,6 +32,10 @@ struct Options {
   fs::path outDir = "bench-out";
   fs::path t23Preset; // a deterministic preset for t23
   fs::path soloPreset; // solo mode: one preset on one deck, frame by frame
+  std::string input;   // shots: what the texture input shows: "" nothing | performer | cutout (Performer.cpp) | a film
+  int frames = 240;    // shots: how many to draw
+  int filmStep = 0;    // shots: also save every Nth frame, as film-NNNN.ppm
+  int filmFrom = 0;    // shots: ... from this frame on
   int width = 1920;
   int height = 1080;
   int fps = 60;
@@ -133,7 +138,12 @@ int runT22(const Options& opt, const std::shared_ptr<const milkdobs::engine::Pro
            const milkdobs::engine::GlContext& root);
 int runT23(const Options& opt, const std::shared_ptr<const milkdobs::engine::ProjectMLibrary>& lib,
            const milkdobs::engine::GlContext& root);
-/// Saves pictures of opt.soloPreset at fixed frames, to compare two projectM builds.
+/// Reads one picture of a film for the texture input, over and over: a file of raw 512 x 512 RGBA8 pictures, top row first,
+/// 30 a second. False when there is none.
+bool readFilm(std::ifstream& film, std::vector<std::uint8_t>& rgba, int size);
+/// A person dancing, for the texture input: size squared, RGBA8, top row first. In a room, or cut out on nothing.
+void drawPerformer(std::vector<std::uint8_t>& rgba, int size, double seconds, bool cutOut);
+/// Saves pictures of opt.soloPreset at fixed frames, to compare two projectM builds.
 int runShots(const Options& opt, const std::shared_ptr<const milkdobs::engine::ProjectMLibrary>& lib,
              const milkdobs::engine::GlContext& root);
 

@@ -22,6 +22,9 @@ target_link_libraries(milkdobs_engine_tests PRIVATE
   Catch2::Catch2WithMain
 )
 
+target_compile_definitions(milkdobs_engine_tests PRIVATE
+  MILKDOBS_ORIGINALS_DIR="${CMAKE_SOURCE_DIR}/presets/MilkDOBS Originals")
+
 include(Catch)
 # The labels (engine, gpu) come from the test tags. PROPERTIES LABELS "engine;gpu" would split at the semicolon and take
 # Catch2's SKIP_RETURN_CODE with it, so that ctest called a skipped test failed.

@@ -1,0 +1,7 @@
+# The subject's alpha from a source that is partly see-through (docs/09 "The subject"). Run by subject-alpha.ps1. About 12 s.
+wait_live 60000
+wait 4000
+stats
+screenshot
+wait 1500
+quit

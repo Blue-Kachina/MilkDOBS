@@ -1,0 +1,98 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Each beat rings the body like a bell: its outline comes off as a wave of
+// light and grows outward in the shape of the subject, one behind the other,
+// one colour to a beat.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Shockwave Aura
+mdw_tags=milkdobs,camera,subject,aura,beat
+mdw_renderer=projectm
+mdw_ctl_1_name=Speed
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0.3
+mdw_ctl_1_max=2.5
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Width
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0.4
+mdw_ctl_2_max=3
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Reach
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0.96
+mdw_ctl_3_max=1.015
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Body
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=offset
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=-1
+mdw_ctl_4_max=0
+mdw_ctl_4_default=0
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=part = if(above(mdw_bpm, 0), mdw_beat_phase, time * 2) * 1;
+per_frame_3=part = part - floor(part);
+per_frame_4=tick = above(lastpart - part, 0.4);
+per_frame_5=lastpart = part;
+per_frame_6=count = count + tick;
+per_frame_7=q1 = 0.007 + 0.007 * pulse;
+per_frame_8=q2 = 0.010;
+per_frame_9=q3 = 0.982;
+per_frame_10=q4 = 1;
+per_frame_11=q5 = count * 0.137;
+per_frame_12=q6 = pow(1 - if(above(mdw_bpm, 0), mdw_beat_phase, time * 2 - floor(time * 2)), 8);
+warp_1=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+warp_2=`shader_body
+warp_3=`{
+warp_4=`  float2 px = float2(texsize.y * texsize.z, 1);
+warp_5=`  // Away from the body: down the slope of its matte, and of itself further out.
+warp_6=`  float2 g = 0;
+warp_7=`  float full = 0;
+warp_8=`  for (int i = 0; i < 12; i++) {
+warp_9=`    float t = 6.2831853 * i / 12;
+warp_10=`    float2 d = float2(cos(t), sin(t));
+warp_11=`    float m = tex2D(sampler_fc_subject, uv_orig + d * px * 0.05).w + tex2D(sampler_fc_subject, uv_orig + d * px * 0.14).w * 0.7 + tex2D(sampler_fc_subject, uv_orig + d * px * 0.3).w * 0.4;
+warp_12=`    g -= d * m;
+warp_13=`    full += m;
+warp_14=`  }
+warp_15=`  float2 radial = (uv_orig - float2(0.5, 0.62)) / px;
+warp_16=`  float2 away = normalize(g + radial * 0.5 + 0.0001);
+warp_17=`  float3 back = tex2D(sampler_main, uv_orig - away * px * q1).xyz * q3 - 0.004;
+warp_18=`  float2 w = px * q2;
+warp_19=`  float a = tex2D(sampler_fc_subject, uv_orig + float2(w.x, 0)).w - tex2D(sampler_fc_subject, uv_orig - float2(w.x, 0)).w;
+warp_20=`  float b = tex2D(sampler_fc_subject, uv_orig + float2(0, w.y)).w - tex2D(sampler_fc_subject, uv_orig - float2(0, w.y)).w;
+warp_21=`  float edge = saturate(sqrt(a * a + b * b) * 1.6 - 0.2);
+warp_22=`  ret = max(back, edge * hue(q5) * q6 * 1.4);
+warp_23=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`shader_body
+comp_8=`{
+comp_9=`  float4 s = who(uv);
+comp_10=`  float3 rings = tex2D(sampler_main, uv).xyz + GetBlur1(uv) * 0.8;
+comp_11=`  ret = rings * (1 - s.w) + s.xyz * saturate(q4) * (0.85 + 0.35 * q6) + rings * s.w * 0.25;
+comp_12=`}

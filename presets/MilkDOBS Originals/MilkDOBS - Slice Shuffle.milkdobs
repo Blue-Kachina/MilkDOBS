@@ -1,0 +1,99 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// The subject cut into slices like a deck of cards. Each beat deals them anew,
+// off to the sides with their colours torn apart, and they slide back into a
+// whole you before the next.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Slice Shuffle
+mdw_tags=milkdobs,camera,subject,glitch,beat
+mdw_renderer=projectm
+mdw_ctl_1_name=Slices
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=offset
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=-14
+mdw_ctl_1_max=30
+mdw_ctl_1_default=0
+mdw_ctl_2_name=Throw
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=2.5
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Colour split
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=4
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Smear
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=1.12
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=part = if(above(mdw_bpm, 0), mdw_beat_phase, time * 2) * 1;
+per_frame_2=part = part - floor(part);
+per_frame_3=tick = above(lastpart - part, 0.4);
+per_frame_4=lastpart = part;
+per_frame_5=count = count + tick;
+per_frame_6=bt = if(above(mdw_bpm, 0), mdw_beat_phase, time * 2 - floor(time * 2));
+per_frame_7=q1 = 18;
+per_frame_8=q2 = 0.42 * pow(1 - bt, 2.5);
+per_frame_9=q3 = 0.03 * pow(1 - bt, 1.5) + 0.002;
+per_frame_10=q4 = 0.86;
+per_frame_11=q5 = count - floor(count / 97) * 97;
+per_frame_12=q6 = mdw_bar_phase;
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+warp_8=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+warp_9=`shader_body
+warp_10=`{
+warp_11=`  float row = floor(uv_orig.y * floor(q1 + 0.5));
+warp_12=`  float go = hash(float2(row, q5)) - 0.5;
+warp_13=`  float3 back = tex2D(sampler_main, uv_orig - float2(sign(go) * 0.012, 0)).xyz * q4 - 0.003;
+warp_14=`  float4 s = who(uv_orig - float2(go * q2, 0));
+warp_15=`  ret = max(back, s.xyz * hue(q6 + row * 0.07) * 0.9);
+warp_16=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+comp_8=`shader_body
+comp_9=`{
+comp_10=`  float rows = floor(q1 + 0.5);
+comp_11=`  float row = floor(uv.y * rows);
+comp_12=`  float go = hash(float2(row, q5)) - 0.5;
+comp_13=`  float2 p = uv - float2(go * q2, 0);
+comp_14=`  float4 a = who(p - float2(q3, 0)); float4 b = who(p); float4 c = who(p + float2(q3, 0));
+comp_15=`  float cover = max(b.w, max(a.w, c.w));
+comp_16=`  float gap = smoothstep(0, 0.06, frac(uv.y * rows)) * smoothstep(0, 0.06, 1 - frac(uv.y * rows));
+comp_17=`  gap = lerp(1, gap, saturate(abs(go) * q2 * 30));
+comp_18=`  float3 back = tex2D(sampler_main, uv).xyz * 0.8;
+comp_19=`  ret = lerp(back, float3(a.x, b.y, c.z) * gap * 1.1, cover);
+comp_20=`}

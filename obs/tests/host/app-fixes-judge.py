@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Judges app-fixes-texture.ps1 and app-fixes-unicode.ps1. Exit code 0 is PASS.
+"""Judges app-fixes-texture.ps1, app-fixes-unicode.ps1, subject-alpha.ps1 and chain.ps1. Exit code 0 is PASS.
 
   python -I app-fixes-judge.py texture <obs log> <first screenshot.png> <second screenshot.png>
   python -I app-fixes-judge.py unicode <obs log>
+  python -I app-fixes-judge.py subject <screenshot.png>
   python -I app-fixes-judge.py selftest
 
 texture: a video with a red top left, green top right, blue bottom left and white bottom right quarter is the preset
@@ -65,6 +66,15 @@ def texture(lines, first, second):
     return c.done()
 
 
+def subject(shot):
+    """subject-alpha.ps1: yellow (alpha and picture) on the left, black on the right."""
+    c = host().Checks("the subject's alpha comes from the source")
+    left, right = patch(shot, 0.25, 0.5), patch(shot, 0.75, 0.5)
+    c.need(left[0] >= 180 and left[1] >= 180 and left[2] <= 80, f"the opaque half is {left}, expected yellow")
+    c.need(max(right) <= 20, f"the see-through half is {right}, expected black")
+    return c.done()
+
+
 def unicode(lines):
     h = host()
     c = h.Checks("app-fixes non-ASCII preset folder")
@@ -112,6 +122,10 @@ def selftest():
     assert texture(log, shot([red, green, blue, white]), shot([red] * 4)) != 0  # still showing after None
     assert texture([stats(tex_in="none", tex_captures=0), log[1]], shot([red, green, blue, white]), dark) != 0
 
+    yellow = (250, 250, 5)
+    assert subject(shot([yellow, black, yellow, black])) == 0
+    assert subject(shot([green, black, green, black])) != 0  # the alpha was lost
+
     scan = "[milkdobs] MilkDOBS: 2 presets in 'C:\\x'"
     good = [scan, stats(), stats(takes=1, live=SECOND), stats(takes=2)]
     assert unicode(good) == 0
@@ -130,6 +144,8 @@ def main(argv):
     if argv[:1] == ["texture"] and len(argv) == 4:
         h = host()
         return texture(h.read(argv[1]), h.read_png(argv[2]), h.read_png(argv[3]))
+    if argv[:1] == ["subject"] and len(argv) == 2:
+        return subject(host().read_png(argv[1]))
     if argv[:1] == ["unicode"] and len(argv) == 2:
         return unicode(host().read(argv[1]))
     print(__doc__)

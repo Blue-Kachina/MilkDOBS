@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // An OBS source as a preset texture (docs/09 "OBS sources as preset textures"): the strip's `texture_source_uuid`, which a
-// preset samples as `sampler_camera` or `sampler_video`.
+// preset samples as `sampler_camera`, `sampler_video` or `sampler_subject`.
 //
 // Once per video frame, and only while a deck that renders samples it: the picture staged in the previous frame is copied
 // into that deck's input mailbox, then the source is drawn again and staged. One frame of latency.
@@ -66,6 +66,7 @@ private:
   std::string key_;     // worker
   std::string refused_; // worker: logged once
   std::atomic<bool> bound_{false};
+  std::atomic<bool> visualizer_{false}; ///< The source is another MilkDOBS.
   std::atomic<std::uint64_t> captures_{0};
 
   // Made by the worker inside the graphics context, before bound_ is first true.

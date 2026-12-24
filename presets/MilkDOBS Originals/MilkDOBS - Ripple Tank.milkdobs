@@ -1,0 +1,221 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Water that behaves like water. Your outline touches the surface, and the song
+// makes it shiver: every note starts real waves that cross, bounce and break the
+// light, with you down there on the floor of the pool.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Ripple Tank
+mdw_tags=milkdobs,camera,subject,water,simulation
+mdw_renderer=projectm
+mdw_ctl_1_name=Splash
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0
+mdw_ctl_1_max=2.5
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Calm
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=offset
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=-0.012
+mdw_ctl_2_max=0.006
+mdw_ctl_2_default=0
+mdw_ctl_3_name=Refraction
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=2.5
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Colour
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_bSpectrum=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0
+wavecode_0_a=1
+wave_0_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 1.5 / q30) / q32;
+wave_0_per_point2=v = value1 * (1.2 + 1.8 * sample); peak = max(peak * 0.99999, v);
+wave_0_per_point3=slot = int(sample * 511.5); most = max(megabuf(slot) * 0.996, v); megabuf(slot) = most;
+wave_0_per_point4=r = pow(min(v / max(max(most, peak * 0.12), 0.003), 1), 0.9); g = 0; b = 0; a = 1;
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=0
+wavecode_1_scaling=1
+wavecode_1_smoothing=0
+wavecode_1_a=1
+wave_1_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 4.5 / q30) / q32;
+wave_1_per_point2=peak = max(peak * 0.99999, abs(value1));
+wave_1_per_point3=r = 0; g = 0.5 + 0.48 * value1 / max(peak, 0.02); b = 0; a = 1;
+per_frame_1=dt = if(above(mdw_dt, 0), min(mdw_dt, 0.1), 1 / max(fps, 20));
+per_frame_2=knock = max(knock * pow(0.002, dt), min(max(bass - 1.15, 0) * 0.9, 1));
+per_frame_3=kick = kick + (knock - kick) * (1 - pow(0.0000000000001, dt));
+per_frame_4=snap = max(snap * pow(0.0004, dt), min(max(treb - 1.1, 0) * 0.8, 1));
+per_frame_5=flow = flow + dt * (0.25 + 0.7 * min(bass_att, 2) + 1.3 * kick);
+per_frame_6=alone = if(above(knock, 0.55), if(above(armed, 0), 1, 0), 0);
+per_frame_7=armed = if(above(knock, 0.55), 0, if(below(knock, 0.3), 1, armed));
+per_frame_8=since = if(alone, 0, since + dt);
+per_frame_9=bt = if(above(mdw_bpm, 0), mdw_beat_phase, min(since * 2, 1));
+per_frame_10=hit = if(above(mdw_bpm, 0), above(last - bt, 0.4), alone);
+per_frame_11=last = bt;
+per_frame_12=beats = beats + hit;
+per_frame_13=q20 = kick;
+per_frame_14=q21 = snap;
+per_frame_15=q22 = flow;
+per_frame_16=q23 = pow(1 - bt, 3) * min(bass_att, 1);
+per_frame_17=q24 = if(above(mdw_bpm, 0), mdw_bar_phase, flow * 0.25 - floor(flow * 0.25));
+per_frame_18=q25 = beats - 1 + 1 - pow(1 - bt, 3);
+per_frame_19=q26 = beats;
+per_frame_20=q30 = max(pixelsy, 100);
+per_frame_21=q31 = aspectx;
+per_frame_22=q32 = aspecty;
+per_frame_23=q1 = 0.05 * min(bass_att, 2) + 0.34 * kick;
+per_frame_24=q2 = 0.988;
+per_frame_25=q3 = 1;
+per_frame_26=q4 = 1;
+per_frame_27=q5 = 0.35 + 0.35 * sin(flow * 1.9);
+per_frame_28=q6 = 0.5 + 0.42 * sin(beats * 2.4);
+per_frame_29=q7 = 0.45 + 0.38 * cos(beats * 3.7);
+per_frame_30=q8 = below(bt, 0.12) * min(bass_att, 1.3);
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`// And its waveform at t (0 to 1), -1 to 1.
+warp_8=`float wav(float t) { return tex2D(sampler_fc_main, float2(t, 1 - 9.5 * texsize.w)).y * 2 - 1; }
+warp_9=`// The height of the water at a point of the store, -1 to 1, and how it is written.
+warp_10=`float height(float2 p) { float3 c = tex2D(sampler_pc_main, p).xyz; return (floor(c.x * 255 + 0.5) * 256 + floor(c.y * 255 + 0.5)) / 32767.5 - 1; }
+warp_11=`float moved(float2 p) { return height(p) - height(p + float2(0.5, 0)); }
+warp_12=`float3 pack(float h) { float v = floor((h + 1) * 32767.5 + 0.5); float hi = floor(v / 256); return float3(hi / 255, (v - hi * 256) / 255, 0); }
+warp_13=`// At a point of the picture, smoothly between the stored ones.
+warp_14=`float soft(float2 p) {
+warp_15=`  float low = 1 - 15 * texsize.w;
+warp_16=`  float2 s = float2(clamp(p.x, 0.002, 0.998) * 0.5, max(p.y > low ? 2 * low - p.y : p.y, 0.002)) * texsize.xy - 0.5;
+warp_17=`  float2 i = floor(s); float2 f = s - i;
+warp_18=`  i = i + 0.5;
+warp_19=`  float a = height(i * texsize.zw); float b = height((i + float2(1, 0)) * texsize.zw);
+warp_20=`  float c = height((i + float2(0, 1)) * texsize.zw); float d = height((i + float2(1, 1)) * texsize.zw);
+warp_21=`  return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+warp_22=`}
+warp_23=`shader_body
+warp_24=`{
+warp_25=`  // Left half: the height of the water now. Right half: one step ago. Two channels each, for the fine steps.
+warp_26=`  float2 p = (floor(uv_orig * texsize.xy) + 0.5) * texsize.zw;
+warp_27=`  float right = p.x > 0.5 ? 1 : 0;
+warp_28=`  if (right > 0.5) ret = tex2D(sampler_pc_main, p - float2(0.5, 0)).xyz;
+warp_29=`  else {
+warp_30=`    float2 e = max(floor(texsize.y / 150 + 0.5), 2) * float2(1, 2) * texsize.zw;
+warp_31=`    // The mean of a ring of eight, so that a wave is round.
+warp_32=`    float2 k = e * 0.7071;
+warp_33=`    float mean = (height(p - float2(e.x, 0)) + height(p + float2(e.x, 0)) + height(p - float2(0, e.y)) + height(p + float2(0, e.y))
+warp_34=`      + height(p + k) + height(p - k) + height(p + float2(k.x, -k.y)) + height(p + float2(-k.x, k.y))) * 0.125;
+warp_35=`    float now = height(p);
+warp_36=`    // Its speed, smoothed over a small neighbourhood: thick enough to have no grain.
+warp_37=`    // At least half of it is its own, so that no step can grow without end.
+warp_38=`    float speed = (now - height(p + float2(0.5, 0))) * 0.52;
+warp_39=`    float2 o = texsize.zw * float2(1, 2);
+warp_40=`    speed += (moved(p + float2(o.x, 0)) + moved(p - float2(o.x, 0)) + moved(p + float2(0, o.y)) + moved(p - float2(0, o.y))) * 0.06;
+warp_41=`    speed += (moved(p + o * 2) + moved(p - o * 2) + moved(p + float2(o.x, -o.y) * 2) + moved(p + float2(-o.x, o.y) * 2)) * 0.06;
+warp_42=`    float close_ = (height(p + o) + height(p - o) + height(p + float2(o.x, -o.y)) + height(p + float2(-o.x, o.y))) * 0.25;
+warp_43=`    float h = (now + speed * q2 + (mean - now) * 0.60 + (close_ - now) * 0.10) * 0.997;
+warp_44=`    float2 at = float2(p.x * 2, p.y);
+warp_45=`    // The body's edge pushes the water, by the waveform; drops fall on the hats.
+warp_46=`    float2 w = float2(0.010, 0.017);
+warp_47=`    float m = who(at).w;
+warp_48=`    float edge = abs(m - who(at + float2(w.x, 0)).w) + abs(m - who(at + float2(0, w.y)).w);
+warp_49=`    h += edge * (0.6 + 0.4 * wav(at.y)) * q1 * 0.050 * sin(q22 * 7);
+warp_50=`    float2 dd = (at - float2(q6, q7)) * float2(texsize.x * texsize.w, 1);
+warp_51=`    h -= q8 * q1 * 0.35 * exp(-dot(dd, dd) * 900);
+warp_52=`    float2 bank = min(at, 1 - at);
+warp_53=`    h *= smoothstep(0.0, 0.03, min(bank.x, bank.y - 13 * texsize.w));
+warp_54=`    ret = pack(clamp(h, -0.99, 0.99));
+warp_55=`  }
+warp_56=`  if (uv_orig.y > 1 - 12 * texsize.w) {
+warp_57=`    float loud = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 1.5 * texsize.w)).x;
+warp_58=`    float wave = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 4.5 * texsize.w)).y;
+warp_59=`    float was = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 9.5 * texsize.w)).x;
+warp_60=`    ret = uv_orig.y > 1 - 7 * texsize.w ? float3(0, 0, 0) : float3(max(lerp(was, loud, 0.45), was * 0.90 - 0.002), wave, 0);
+warp_61=`  }
+warp_62=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_8=`// The height of the water at a point of the store, -1 to 1, and how it is written.
+comp_9=`float height(float2 p) { float3 c = tex2D(sampler_pc_main, p).xyz; return (floor(c.x * 255 + 0.5) * 256 + floor(c.y * 255 + 0.5)) / 32767.5 - 1; }
+comp_10=`float moved(float2 p) { return height(p) - height(p + float2(0.5, 0)); }
+comp_11=`float3 pack(float h) { float v = floor((h + 1) * 32767.5 + 0.5); float hi = floor(v / 256); return float3(hi / 255, (v - hi * 256) / 255, 0); }
+comp_12=`// At a point of the picture, smoothly between the stored ones.
+comp_13=`float soft(float2 p) {
+comp_14=`  float low = 1 - 15 * texsize.w;
+comp_15=`  float2 s = float2(clamp(p.x, 0.002, 0.998) * 0.5, max(p.y > low ? 2 * low - p.y : p.y, 0.002)) * texsize.xy - 0.5;
+comp_16=`  float2 i = floor(s); float2 f = s - i;
+comp_17=`  i = i + 0.5;
+comp_18=`  float a = height(i * texsize.zw); float b = height((i + float2(1, 0)) * texsize.zw);
+comp_19=`  float c = height((i + float2(0, 1)) * texsize.zw); float d = height((i + float2(1, 1)) * texsize.zw);
+comp_20=`  return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+comp_21=`}
+comp_22=`// Bright light rolls off instead of clipping, and a little noise hides the steps in dark gradients.
+comp_23=`float3 fin(float3 c, float2 p) {
+comp_24=`  c = max(c, 0);
+comp_25=`  c = c * (1 + c * 0.12) / (1 + c * 0.55) * 1.35;
+comp_26=`  return c + (frac(sin(dot(p, float2(12.9898, 78.233)) + time) * 43758.5453) - 0.5) / 160;
+comp_27=`}
+comp_28=`shader_body
+comp_29=`{
+comp_30=`  float2 e = float2(5.0 * texsize.z, 5.0 * texsize.w);
+comp_31=`  float hc = soft(uv);
+comp_32=`  float2 g = float2(soft(uv + float2(e.x, 0)) - soft(uv - float2(e.x, 0)), soft(uv + float2(0, e.y)) - soft(uv - float2(0, e.y)));
+comp_33=`  float bend = soft(uv + e * 2.5) + soft(uv - e * 2.5) + soft(uv + float2(-e.x, e.y) * 2.5) + soft(uv + float2(e.x, -e.y) * 2.5) - 4 * hc;
+comp_34=`  float3 n = normalize(float3(-g * 9.0, 1));
+comp_35=`  float asp = texsize.x * texsize.w;
+comp_36=`  float2 off = n.xy * float2(1 / asp, 1) * 0.085 * q3;
+comp_37=`  // Red bends least, blue most.
+comp_38=`  float4 a = who(uv + off * 0.88); float4 b = who(uv + off); float4 c = who(uv + off * 1.12);
+comp_39=`  float3 body = float3(a.x, b.y, c.z); float cover = b.w;
+comp_40=`  float2 q = uv + off * 1.4;
+comp_41=`  float2 t = frac(q * float2(asp, 1) * 9) - 0.5;
+comp_42=`  float grout = smoothstep(0.44, 0.48, max(abs(t.x), abs(t.y)));
+comp_43=`  float2 id = floor(q * float2(asp, 1) * 9);
+comp_44=`  float speck = frac(sin(dot(id, float2(12.9898, 78.233))) * 43758.5);
+comp_45=`  float3 deep = lerp(float3(0.03, 0.36, 0.55), float3(0.05, 0.55, 0.50), speck) + (hue(q24 + speck * 0.2) - 0.5) * 0.14 * q4;
+comp_46=`  float3 pool = deep * (0.55 + 0.3 * speck) * (1 - 0.35 * grout) * (0.9 - 0.45 * length(uv - 0.5));
+comp_47=`  float light = saturate(1 + bend * -9.0);          // where the surface is a lens, the light gathers
+comp_48=`  light = pow(light, 2.2);
+comp_49=`  float3 col = lerp(pool, body * 0.95 + deep * 0.10, cover) * (0.55 + 0.55 * light);
+comp_50=`  col += pow(light, 3) * 0.05 * lerp(float3(1, 1, 0.9), hue(q24), saturate(q4 * 0.5));
+comp_51=`  float spec1 = pow(saturate(dot(n, normalize(float3(-0.38, -0.5, 0.8)))), 60);
+comp_52=`  float spec2 = pow(saturate(dot(n, normalize(float3(0.5, -0.25, 0.8)))), 50);
+comp_53=`  col += spec1 * float3(1, 0.97, 0.9) * 0.9 + spec2 * hue(q24 + 0.55) * 0.55;
+comp_54=`  col += (1 - n.z) * float3(0.5, 0.8, 1.0) * 0.8;
+comp_55=`  ret = fin(col * 1.35, uv);
+comp_56=`}

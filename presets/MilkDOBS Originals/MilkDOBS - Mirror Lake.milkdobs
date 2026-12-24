@@ -1,0 +1,104 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// You stand waist-deep in a lake at night. The sky above is made of your own
+// light, drawn up into an aurora, and the bass rolls through the reflection in
+// the water.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Mirror Lake
+mdw_tags=milkdobs,camera,subject,landscape,reflection
+mdw_renderer=projectm
+mdw_ctl_1_name=Horizon
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=offset
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=-0.2
+mdw_ctl_1_max=0.18
+mdw_ctl_1_default=0
+mdw_ctl_2_name=Waves
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=3
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Aurora
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=2.5
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Size
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0.6
+mdw_ctl_4_max=1.4
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=q1 = 0.66;
+per_frame_3=q2 = 0.5 + 0.9 * max(bass_att - 0.6, 0) + 0.7 * pulse;
+per_frame_4=q3 = 1;
+per_frame_5=q4 = 0.78;
+per_frame_6=q5 = mdw_bar_phase;
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+warp_8=`// The feedback picture at p; nothing comes in from outside it.
+warp_9=`float3 old(float2 p) {
+warp_10=`  float2 e = step(0, p) * step(p, 1);
+warp_11=`  return tex2D(sampler_fc_main, p).xyz * e.x * e.y;
+warp_12=`}
+warp_13=`shader_body
+warp_14=`{
+warp_15=`  // The aurora: the subject's light drawn upward and bent by a slow wind.
+warp_16=`  float bend = tex2D(sampler_noise_lq, float2(uv_orig.x * 0.12 + time * 0.004, uv_orig.y * 0.06 - time * 0.008)).x - 0.5;
+warp_17=`  float3 back = old(uv_orig + float2(bend * 0.012, 0.011)) * 0.978 - 0.0025;
+warp_18=`  float2 p = float2((uv_orig.x - 0.5) / 1.5 + 0.5, uv_orig.y);
+warp_19=`  float4 s = who(p);
+warp_20=`  float streak = tex2D(sampler_noise_lq, float2(uv_orig.x * 0.5, time * 0.01)).x;
+warp_21=`  ret = max(back, s.w * (0.3 + dot(s.xyz, 0.3)) * streak * streak * hue(0.38 + uv_orig.x * 0.35 + 0.08 * sin(time * 0.2)) * 1.1);
+warp_22=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+comp_8=`shader_body
+comp_9=`{
+comp_10=`  float water = uv.y > q1 ? 1 : 0;
+comp_11=`  float2 at = uv;
+comp_12=`  float depth = (uv.y - q1) / (1 - q1);
+comp_13=`  if (water > 0.5) {
+comp_14=`    at.y = 2 * q1 - uv.y;
+comp_15=`    float roll = sin(depth * 38 / (0.35 + depth) - time * 4) + 0.6 * sin(uv.x * 21 + depth * 50 - time * 2.3);
+comp_16=`    at += float2(roll * 0.010, roll * 0.006) * q2 * (0.25 + depth);
+comp_17=`  }
+comp_18=`  float4 s = who(float2((at.x - 0.5) / q4 + 0.5, (at.y - q1) / q4 + 0.93));
+comp_19=`  float3 sky = tex2D(sampler_main, at).xyz * q3 + GetBlur2(at) * 0.6 * q3 + lerp(float3(0.01, 0.015, 0.05), float3(0.05, 0.06, 0.13), at.y / q1);
+comp_20=`  float star = step(0.9975, hash(floor(at * float2(320, 180)))) * (0.4 + 0.6 * hash(floor(at * float2(320, 180)) + floor(time * 5)));
+comp_21=`  sky += star * (1 - water) * saturate(1 - at.y / q1);
+comp_22=`  float3 c = lerp(sky, s.xyz * 0.95, s.w);
+comp_23=`  float glint = water * smoothstep(0.02, 0, abs(depth)) * 0.25;
+comp_24=`  ret = c * lerp(1, 0.62 - 0.25 * depth, water) + water * float3(0, 0.012, 0.03) + glint;
+comp_25=`}

@@ -1,0 +1,86 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// The outline of the subject is the waveform: a neon tube that shakes with the
+// treble, streams outward on the bass and leaves its light hanging in the air.
+// The body inside stays dark, so the tube is all there is of you.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Neon Skin
+mdw_tags=milkdobs,camera,subject,outline,glow
+mdw_renderer=projectm
+mdw_ctl_1_name=Width
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0.4
+mdw_ctl_1_max=3
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Shake
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=4
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Body
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=offset
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=-0.12
+mdw_ctl_3_max=0.88
+mdw_ctl_3_default=0
+mdw_ctl_4_name=Flow
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=-1
+mdw_ctl_4_max=3
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=q1 = 0.006;
+per_frame_3=q2 = 0.006 * max(treb_att - 0.4, 0);
+per_frame_4=q3 = 0.12;
+per_frame_5=q4 = 1;
+per_frame_6=q5 = mdw_bar_phase;
+per_frame_7=q6 = 0.6 + 0.9 * pulse;
+per_frame_8=zoom = 1 + (0.008 + 0.022 * pulse) * q4;
+per_frame_9=rot = 0.003 * sin(time * 0.4) * q4;
+warp_1=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+warp_2=`shader_body
+warp_3=`{
+warp_4=`  float2 shake = (tex2D(sampler_noise_mq, uv_orig * 0.09 + time * float2(0.05, 0.04)).xy - 0.5) * q2 * 5;
+warp_5=`  float2 p = uv_orig + shake;
+warp_6=`  float2 w = float2(q1 * texsize.y * texsize.z, q1);
+warp_7=`  float a = tex2D(sampler_fc_subject, p + float2(w.x, 0)).w - tex2D(sampler_fc_subject, p - float2(w.x, 0)).w;
+warp_8=`  float b = tex2D(sampler_fc_subject, p + float2(0, w.y)).w - tex2D(sampler_fc_subject, p - float2(0, w.y)).w;
+warp_9=`  float edge = saturate(sqrt(a * a + b * b) * 1.4 - 0.15);
+warp_10=`  float3 back = tex2D(sampler_main, uv).xyz * 0.955 - 0.004;
+warp_11=`  ret = max(back, edge * hue(q5 + uv_orig.y * 0.5) * q6);
+warp_12=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`shader_body
+comp_8=`{
+comp_9=`  float3 tube = tex2D(sampler_main, uv).xyz;
+comp_10=`  float3 glow = GetBlur1(uv) * 0.9 + GetBlur2(uv) * 0.9;
+comp_11=`  float4 s = who(uv);
+comp_12=`  ret = s.xyz * saturate(q3) + tube * 1.3 + glow * (1 - s.w * 0.6);
+comp_13=`  ret += pow(saturate(max(tube.x, max(tube.y, tube.z))), 4) * 0.5;
+comp_14=`}

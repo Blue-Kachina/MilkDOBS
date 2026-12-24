@@ -1,0 +1,99 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Something grows on you. The light on the subject seeds a living pattern, a
+// maze of ridges like coral that follows the body, spreads past its edges and
+// dies off slowly where you no longer are.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Coral Growth
+mdw_tags=milkdobs,camera,subject,organic,reaction
+mdw_renderer=projectm
+mdw_ctl_1_name=Scale
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0.6
+mdw_ctl_1_max=1.6
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Growth
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0.2
+mdw_ctl_2_max=1.8
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Camera
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=offset
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=-0.25
+mdw_ctl_3_max=0.75
+mdw_ctl_3_default=0
+mdw_ctl_4_name=Colour
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=q1 = 1;
+per_frame_3=q2 = 1;
+per_frame_4=q3 = 0.25;
+per_frame_5=q4 = 1;
+per_frame_6=q5 = mdw_bar_phase;
+per_frame_7=q6 = pulse;
+per_frame_8=zoom = 1.0015 + 0.006 * pulse;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`  // x: the pattern. y: where it may live, spreading out from the body and drying up.
+warp_4=`  float2 px = texsize.zw * 3.2 * q1;
+warp_5=`  float core = tex2D(sampler_fc_main, uv).x;
+warp_6=`  float ring = 0;
+warp_7=`  float wide = 0;
+warp_8=`  for (int i = 0; i < 8; i++) {
+warp_9=`    float t = 0.7853982 * i;
+warp_10=`    float2 d = float2(cos(t), sin(t));
+warp_11=`    ring += tex2D(sampler_fc_main, uv + d * px).x;
+warp_12=`    wide += tex2D(sampler_fc_main, uv + d * px * 2.6).x;
+warp_13=`  }
+warp_14=`  ring /= 8; wide /= 8;
+warp_15=`  float4 s = tex2D(sampler_fc_subject, uv_orig);
+warp_16=`  float life = max(tex2D(sampler_fc_main, uv).y * 0.988 - 0.002, s.w);
+warp_17=`  float noise = tex2D(sampler_noise_lq, uv_orig * 2.3 + rand_frame.xy).x - 0.5;
+warp_18=`  float next = 0.5 + ((core + ring) * 0.5 - wide) * 5.5 + (lum(s.xyz) - 0.45) * 0.22 * s.w + noise * 0.05;
+warp_19=`  core = lerp(core, saturate(next), 0.45 * q2);
+warp_20=`  ret = float3(lerp(0, core, smoothstep(0.02, 0.15, life)), life, 0);
+warp_21=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_8=`shader_body
+comp_9=`{
+comp_10=`  float2 px = texsize.zw * 2;
+comp_11=`  float3 st = tex2D(sampler_main, uv).xyz;
+comp_12=`  float2 g = float2(tex2D(sampler_main, uv + float2(px.x, 0)).x - tex2D(sampler_main, uv - float2(px.x, 0)).x,
+comp_13=`                    tex2D(sampler_main, uv + float2(0, px.y)).x - tex2D(sampler_main, uv - float2(0, px.y)).x);
+comp_14=`  float light = saturate(0.55 - dot(g, float2(0.6, 0.8)) * 0.9);
+comp_15=`  float4 s = who(uv);
+comp_16=`  float3 coral = lerp(hue(q5 + 0.55 + uv.y * 0.3) * 0.25, hue(q5 + st.y * 0.35) * 0.8 + 0.3, smoothstep(0.3, 0.7, st.x));
+comp_17=`  coral = lerp(st.x, coral, saturate(q4)) * light * 1.5 * smoothstep(0.02, 0.5, st.y);
+comp_18=`  ret = coral * (1 + 0.4 * q6) + s.xyz * saturate(q3) * (0.4 + st.x);
+comp_19=`}

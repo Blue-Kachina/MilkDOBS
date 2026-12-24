@@ -244,6 +244,10 @@ TEST_CASE("timestamp index: contention. A reader never sees a torn packet while 
     }
   });
 
+  // All the packets take 10 ms: on a busy machine the writer would be done before the reader's first look.
+  while (queries.load(std::memory_order_relaxed) == 0) {
+    std::this_thread::yield();
+  }
   std::vector<float> samples(480 * 2, 0.5f);
   for (std::uint64_t n = 0; n < 20000; ++n) {
     ring.writeStamped(samples.data(), 480, 1'000'000'000 + static_cast<std::int64_t>(n) * 10'000'000);

@@ -1,0 +1,112 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// A ring of you on a turntable. The ring moves on by one place each beat and
+// rests in between, the nearest one in full light, those behind smaller and
+// darker, over a mirror floor.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Clone Carousel
+mdw_tags=milkdobs,camera,subject,clones,beat
+mdw_renderer=projectm
+mdw_ctl_1_name=Clones
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=offset
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=-4
+mdw_ctl_1_max=4
+mdw_ctl_1_default=0
+mdw_ctl_2_name=Size
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0.6
+mdw_ctl_2_max=1.6
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Ring
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0.3
+mdw_ctl_3_max=1.6
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Tint
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=bt = if(above(mdw_bpm, 0), mdw_beat_phase, time * 2 - floor(time * 2));
+per_frame_2=count = count + above(last - bt, 0.5);
+per_frame_3=last = bt;
+per_frame_4=ease = 1 - pow(1 - bt, 3);
+per_frame_5=q1 = 6;
+per_frame_6=q2 = 1;
+per_frame_7=q3 = 1;
+per_frame_8=q4 = 0.5;
+per_frame_9=q5 = count + ease;
+per_frame_10=q6 = pow(1 - bt, 4);
+per_frame_11=q7 = time * 0.6;
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`shader_body
+warp_8=`{
+warp_9=`  // Only a haze: the clones' light, rising.
+warp_10=`  float4 s = who(uv_orig);
+warp_11=`  ret = max(tex2D(sampler_main, uv + float2(0, 0.004)).xyz * 0.95 - 0.004, s.xyz * 0.25);
+warp_12=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_8=`shader_body
+comp_9=`{
+comp_10=`  float n = clamp(floor(q1 + 0.5), 2, 10);
+comp_11=`  float3 col = 0;
+comp_12=`  float nearest = -9;
+comp_13=`  float mirror = uv.y > 0.86 ? 1 : 0;
+comp_14=`  float2 at = uv;
+comp_15=`  if (mirror > 0.5) at.y = 1.72 - uv.y + 0.004 * sin(uv.y * 220 + time * 5);
+comp_16=`  for (int i = 0; i < 10; i++) {
+comp_17=`    float turn = 6.2831853 * (i - q5) / n;
+comp_18=`    float z = cos(turn);
+comp_19=`    float size = (0.58 + 0.20 * z) * q2;
+comp_20=`    float foot = 0.93 + 0.05 * z;
+comp_21=`    float2 p = float2((at.x - 0.5 - 0.36 * q3 * sin(turn)) / size + 0.5, (at.y - foot) / size + 1);
+comp_22=`    float4 s = who(p);
+comp_23=`    if (i < n && s.w > 0.5 && z > nearest) {
+comp_24=`      nearest = z;
+comp_25=`      float light = 0.3 + 0.7 * smoothstep(-1, 1, z);
+comp_26=`      col = s.xyz * lerp(float3(1, 1, 1), hue(i / n) * 1.5, saturate(q4) * (1 - light * 0.7)) * light * (1 + 0.3 * q6 * step(0.9, z));
+comp_27=`    }
+comp_28=`  }
+comp_29=`  float floorlight = saturate(1 - abs(uv.y - 0.86) * 9);
+comp_30=`  float beam = 0;
+comp_31=`  for (int j = 0; j < 4; j++) {
+comp_32=`    float lean = (at.x - 0.2 - 0.2 * j) - (at.y + 0.1) * 0.45 * sin(q7 + j * 1.9);
+comp_33=`    beam += smoothstep(0.10 * (at.y + 0.25), 0, abs(lean)) * (0.75 - 0.5 * at.y);
+comp_34=`  }
+comp_35=`  float3 back = GetBlur2(uv) * 0.5 + 0.06 * floorlight + beam * hue(q5 / n + at.x * 0.3) * (0.42 + 0.4 * q6);
+comp_36=`  if (nearest < -5) col = back;
+comp_37=`  ret = col * (1 - 0.72 * mirror);
+comp_38=`}

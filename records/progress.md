@@ -1298,6 +1298,64 @@ The red run of `00c9146` was something else: GitHub had no macOS runner for the 
 
 ---
 
+## Session 34 · 23 December 2026 · The subject of the camera, and 18 presets that play with it
+
+**Intended outcome:** originals in which the subject of the camera takes the place of MilkDrop's lines and shapes. Decision D57.
+
+**Built**
+- **The cut-out was thrown away before:** the capture was cleared to opaque black, so a background-removal or chroma-key filter left no trace a preset could read. It now starts from nothing; red, green and blue are unchanged.
+- **`sampler_subject`:** the texture input with the subject as its alpha. `core::SubjectMatte` guesses it when the picture is opaque. The deck does this work only for a preset that names it.
+- **18 presets**, tag `subject`, each with macros and beat variables; listed in the originals' README.
+- **`mdo-bench --mode shots`:** `--input performer|cutout` draws a dancing figure for the texture input; `--film-step`, `--frames`, and the render time.
+
+**Found on the way:** projectM replaces a shader that does not compile by a stock one and says so only in its log. Six of the first drafts had that (`lum` and `mid` are MilkDrop's own names). The `[originals]` test now loads all 31 originals and fails on it; checked with a preset broken on purpose.
+
+| Check | Result |
+|---|---|
+| `build.ps1` Release and Debug; ctest with the projectM and pack variables set | 539 and 488 tests, none failed, none skipped |
+| GCC in WSL, `-fsyntax-only -Werror`, `SubjectMatte.cpp` and its tests | no errors; the engine's changed files were not checked with it |
+| Pictures of all 18 with a cut-out and with an opaque room; every macro at its lowest and at its highest | looked at; no shader errors |
+| Render time, 1080p, 80 frames each, RTX 4070 Ti SUPER, CPU and GPU together | p50 0.5 to 0.8 ms; p99 under 1.6 ms but for Liquid Chrome 4.2 and Meltdown 6.0, not looked into. The guess adds 0.86 ms on the CPU |
+| Portable OBS 33.0.3 (`obs-33.0.3-m3`) with this DLL: `subject-alpha.ps1`, `app-fixes-texture.ps1` | PASS, PASS |
+| `New-PresetPack.ps1`, `New-Package.ps1` to `build-night-release/package-34` | 9,759 presets, 31 originals; setup `88b02d50...1d1e`, zip `2da726b8...bc7a`; the DLL is the one run in OBS |
+
+**Not run:** a real camera or a real background-removal filter (the figure is drawn, and the OBS test uses a see-through video); T20 and T21 with these presets; CI. The guess has only seen drawn rooms.
+
+---
+
+## Session 35 · 24 December 2026 · 24 more originals that hear every note, and one MilkDOBS inside another
+
+**Intended outcome:** more presets like those of session 34, as reactive as the best MilkDrop ones, and good for the picture of another MilkDOBS. Decision D58.
+
+**Built**
+- **24 presets, 55 in all:** 19 with the subject, 5 "worlds" (tag `world`) for a whole picture. The originals' README lists them.
+- **The spectrum in a shader:** two custom waves write spectrum and waveform into the lowest rows of the feedback picture. `spec(f)` and `wav(t)` read them. Plain MilkDrop, no change to projectM.
+- **`SubjectMatte::fromLight`:** when the texture source is a MilkDOBS, what shines in its picture is the subject.
+- **`mdo-bench --mode shots`:** `--input <film>`, `--input light:<film>`, `--film-from N`.
+- **`run-portable.ps1 -ChainPresets`** and `chain.ps1`.
+
+**Found on the way**
+- `uv` cannot be the name of a shader function's parameter; the whole shader is then replaced by a stock one.
+- Kicks went from black to a full bright picture in one frame. They now rise over a few frames. Largest change between two frames in Voxel Dancer: 119 of 255 before, 21 after (mean of a 160 x 90 grey picture).
+- **`timestamp index: contention` failed once** beside a build. The writer was done before the reader's first look (`queries > 0`; never a torn packet; 173 failures in 304 starved runs). The writer now waits for the reader: 168 of 168 pass in the same conditions. No product code changed.
+- **`GlContext: decks come and go` failed once** in Debug with the driver's `0xC00710DD` known from an earlier session, then once in 69 runs alone. The earlier note says never alone; that is no longer so. Not fixed.
+
+| Check | Result |
+|---|---|
+| ctest, Release | 540 tests: none failed in the last run; the pack test run by itself, passed |
+| ctest, Debug | 489 tests: `GlContext: decks come and go` failed as above, the others passed; the pack test run by itself, passed |
+| GCC in WSL, `-fsyntax-only -Werror`, `SubjectMatte.cpp` and the two changed core tests | no errors; the engine's and OBS files were not checked with it |
+| Pictures of all 24: a cut-out dancer in the groove, the breakdown and the drop of a made-up song; an opaque room; 9:16; every macro at its lowest and highest | looked at; three faults found and corrected (Ripple Tank grew without end at 540 lines, Voxel Dancer's camera left the scene, Supernova went black) |
+| Ten of them with Prism's picture as the input | looked at |
+| Render time, 1080p, 12 of the heaviest, one at a time, RTX 4070 Ti SUPER | p50 0.8 to 2.1 ms, p99 1.1 to 2.6 ms. Shatter is the slowest |
+| Portable OBS 33.0.3 with this DLL: `chain.ps1` (the feeding source hidden), `subject-alpha.ps1`, `app-fixes-texture.ps1` | PASS, PASS, PASS |
+| The same OBS, Ringworld fed by a hidden Prism, 1080p60, about 6 s | the picture is right; frame p50 1.9 and 2.0 ms, p99 2.4 and 2.8 ms; no late ticks; Prism's deck had one 57.6 ms frame and 2 skipped ticks, not looked into |
+| `New-PresetPack.ps1`, `New-Package.ps1` to `build-night-release/package-35` | 9,783 presets, 55 originals; setup `4e531bf0...0c43`, zip `30f5460f...efc6`; the DLL is the one run in OBS |
+
+**Not run:** a real camera, or real music; 22 of the 24 new presets inside OBS (their pictures come from `mdo-bench`, the same engine); T20 and T21 with these presets or with two chained sources; CI.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.

@@ -1,0 +1,92 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// The subject between you and a floodlight. Its colours are drawn out into
+// shafts that sweep the room from a light wandering behind it, and burst on
+// the beat.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - God Rays
+mdw_tags=milkdobs,camera,subject,rays,light
+mdw_renderer=projectm
+mdw_ctl_1_name=Rays
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0
+mdw_ctl_1_max=2.2
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Length
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0.92
+mdw_ctl_2_max=1.04
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Colour
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=2.2
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Body
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=offset
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=-0.75
+mdw_ctl_4_max=0.25
+mdw_ctl_4_default=0
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=q1 = 0.8 + 0.7 * pulse;
+per_frame_3=q2 = 0.95;
+per_frame_4=q3 = 0.45;
+per_frame_5=q4 = 0.75;
+per_frame_6=q5 = mdw_bar_phase;
+per_frame_7=q6 = 0.5 + 0.22 * sin(time * 0.43);
+per_frame_8=q7 = 0.40 + 0.12 * cos(time * 0.31);
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+warp_8=`shader_body
+warp_9=`{
+warp_10=`  float2 sun = float2(q6, q7);
+warp_11=`  float2 from = sun + (uv_orig - sun) * 0.955;
+warp_12=`  float3 back = tex2D(sampler_fc_main, from).xyz * 0.6 + tex2D(sampler_fc_main, sun + (uv_orig - sun) * 0.975).xyz * 0.4;
+warp_13=`  float4 s = who(uv_orig);
+warp_14=`  float2 d = (uv_orig - sun) * float2(texsize.x * texsize.w, 1);
+warp_15=`  float lamp = saturate(0.09 / (length(d) + 0.05) - 0.12) * (1 - s.w);
+warp_16=`  float rim = saturate(s.w * (1 - tex2D(sampler_fc_subject, sun + (uv_orig - sun) * 1.05).w) * 1.5);
+warp_17=`  ret = back * q2 - 0.003 + (s.xyz * s.xyz * 0.10 + rim * s.xyz * 0.5) + lamp * 0.10 * lerp(float3(1, 0.95, 0.85), hue(q5), saturate(q3));
+warp_18=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_8=`shader_body
+comp_9=`{
+comp_10=`  float3 rays = tex2D(sampler_main, uv).xyz;
+comp_11=`  float4 s = who(uv);
+comp_12=`  float3 tint = lerp(float3(1, 1, 1), hue(q5 + length(uv - float2(q6, q7)) * 0.5) * 1.6, saturate(q3));
+comp_13=`  float3 body = s.xyz * saturate(q4) * 0.9;
+comp_14=`  ret = rays * tint * q1 * (1 - s.w * 0.65) + body;
+comp_15=`}

@@ -41,5 +41,5 @@ ships too, states no licence; it holds the textures originally released with Mil
 
 If an author asks for a preset or a texture to be removed, we remove it, and we follow any removal upstream makes.
 
-The folder "MilkDOBS Originals" in the pack holds 13 presets by the author of MilkDOBS, under GPL-3.0-or-later like the
+The folder "MilkDOBS Originals" in the pack holds 55 presets by the author of MilkDOBS, under GPL-3.0-or-later like the
 rest of it.

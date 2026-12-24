@@ -89,6 +89,8 @@ include/milkdobs/core/PresetClock.h
   src/RemoteJson.cpp
   include/milkdobs/core/OscFeedback.h
   src/OscFeedback.cpp
+  include/milkdobs/core/SubjectMatte.h
+  src/SubjectMatte.cpp
   include/milkdobs/core/EventPump.h
 )
 

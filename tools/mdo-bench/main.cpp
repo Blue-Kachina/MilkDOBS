@@ -27,7 +27,8 @@ void usage() {
       "          [--switches 500] [--interval-ms 500] [--compiles 200]\n"
       "          [--no-gpu-timestamps] [--no-inflight-limit] [--park-early] [--delivery-slack 0|1|2]\n"
       "          [--sources 3] [--align-switches]   (multi)\n"
-      "          [--t23-preset <file>] [--iterations 1000] [--threads 8]\n");
+      "          [--t23-preset <file>] [--iterations 1000] [--threads 8]\n"
+      "          shots: [--input performer|cutout|film.rgba|light:film.rgba] [--film-step N [--film-from N]] [--frames 240]\n");
 }
 
 } // namespace
@@ -48,6 +49,14 @@ int main(int argc, char** argv) {
       opt.wavPath = argv[++i];
     } else if (is("--out")) {
       opt.outDir = argv[++i];
+    } else if (is("--input")) {
+      opt.input = argv[++i];
+    } else if (is("--frames")) {
+      opt.frames = std::atoi(argv[++i]);
+    } else if (is("--film-step")) {
+      opt.filmStep = std::atoi(argv[++i]);
+    } else if (is("--film-from")) {
+      opt.filmFrom = std::atoi(argv[++i]);
     } else if (is("--t23-preset")) {
       opt.t23Preset = argv[++i];
     } else if (is("--solo-preset")) {

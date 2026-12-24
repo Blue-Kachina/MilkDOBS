@@ -1,0 +1,193 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Whatever you feed it, held in a ball of glass. The world curls up in there,
+// splits into colours at the rim and floats over black water. Made for the
+// picture of another MilkDOBS, and just as good for a camera.
+mdw_format=1
+mdw_title=MilkDOBS - Crystal Ball
+mdw_tags=milkdobs,camera,video,world,glass,3d
+mdw_renderer=projectm
+mdw_ctl_1_name=Size
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0.5
+mdw_ctl_1_max=1.25
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Dispersion
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=3
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Ripples
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=3
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Backdrop
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2.5
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_bSpectrum=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0
+wavecode_0_a=1
+wave_0_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 1.5 / q30) / q32;
+wave_0_per_point2=v = value1 * (1.2 + 1.8 * sample); peak = max(peak * 0.99999, v);
+wave_0_per_point3=slot = int(sample * 511.5); most = max(megabuf(slot) * 0.996, v); megabuf(slot) = most;
+wave_0_per_point4=r = pow(min(v / max(max(most, peak * 0.12), 0.003), 1), 0.9); g = 0; b = 0; a = 1;
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=0
+wavecode_1_scaling=1
+wavecode_1_smoothing=0
+wavecode_1_a=1
+wave_1_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 4.5 / q30) / q32;
+wave_1_per_point2=peak = max(peak * 0.99999, abs(value1));
+wave_1_per_point3=r = 0; g = 0.5 + 0.48 * value1 / max(peak, 0.02); b = 0; a = 1;
+per_frame_1=dt = if(above(mdw_dt, 0), min(mdw_dt, 0.1), 1 / max(fps, 20));
+per_frame_2=knock = max(knock * pow(0.002, dt), min(max(bass - 1.15, 0) * 0.9, 1));
+per_frame_3=kick = kick + (knock - kick) * (1 - pow(0.0000000000001, dt));
+per_frame_4=snap = max(snap * pow(0.0004, dt), min(max(treb - 1.1, 0) * 0.8, 1));
+per_frame_5=flow = flow + dt * (0.25 + 0.7 * min(bass_att, 2) + 1.3 * kick);
+per_frame_6=alone = if(above(knock, 0.55), if(above(armed, 0), 1, 0), 0);
+per_frame_7=armed = if(above(knock, 0.55), 0, if(below(knock, 0.3), 1, armed));
+per_frame_8=since = if(alone, 0, since + dt);
+per_frame_9=bt = if(above(mdw_bpm, 0), mdw_beat_phase, min(since * 2, 1));
+per_frame_10=hit = if(above(mdw_bpm, 0), above(last - bt, 0.4), alone);
+per_frame_11=last = bt;
+per_frame_12=beats = beats + hit;
+per_frame_13=q20 = kick;
+per_frame_14=q21 = snap;
+per_frame_15=q22 = flow;
+per_frame_16=q23 = pow(1 - bt, 3) * min(bass_att, 1);
+per_frame_17=q24 = if(above(mdw_bpm, 0), mdw_bar_phase, flow * 0.25 - floor(flow * 0.25));
+per_frame_18=q25 = beats - 1 + 1 - pow(1 - bt, 3);
+per_frame_19=q26 = beats;
+per_frame_20=q30 = max(pixelsy, 100);
+per_frame_21=q31 = aspectx;
+per_frame_22=q32 = aspecty;
+per_frame_23=q1 = 0.60 + 0.035 * q23;
+per_frame_24=q2 = 1;
+per_frame_25=q3 = 0.5 + 1.3 * kick;
+per_frame_26=q4 = 0.55;
+per_frame_27=q5 = flow * 0.12;
+per_frame_28=q6 = 0.05 * sin(flow * 0.7);
+warp_1=`// The feedback picture at p; nothing from outside it, or from the rows that hold the sound.
+warp_2=`float3 old(float2 p) {
+warp_3=`  float2 e = step(0, p) * step(p, float2(1, 1 - 13 * texsize.w));
+warp_4=`  return tex2D(sampler_fc_main, p).xyz * e.x * e.y;
+warp_5=`}
+warp_6=`shader_body
+warp_7=`{
+warp_8=`  float2 d = uv_orig - 0.5;
+warp_9=`  float3 back = old(0.5 + d * 0.982) * 0.94 - 0.004;
+warp_10=`  float3 c = tex2D(sampler_fc_video, uv_orig).xyz;
+warp_11=`  ret = max(back, c * c * 0.7);
+warp_12=`  if (uv_orig.y > 1 - 12 * texsize.w) {
+warp_13=`    float loud = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 1.5 * texsize.w)).x;
+warp_14=`    float wave = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 4.5 * texsize.w)).y;
+warp_15=`    float was = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 9.5 * texsize.w)).x;
+warp_16=`    ret = uv_orig.y > 1 - 7 * texsize.w ? float3(0, 0, 0) : float3(max(lerp(was, loud, 0.45), was * 0.90 - 0.002), wave, 0);
+warp_17=`  }
+warp_18=`}
+comp_1=`// The whole picture of the texture source, mirrored at its edges so that it has no end.
+comp_2=`float3 vid(float2 p) { p = abs(frac(p * 0.5) * 2 - 1); return tex2D(sampler_fc_video, 1 - p).xyz; }
+comp_3=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_4=`// The picture out of focus, a little (1), more (2) or very much (3); without the light of the rows that hold the sound.
+comp_5=`float3 glow1(float2 p) { return GetBlur1(p) * smoothstep(0.0, 0.05, 1 - p.y); }
+comp_6=`float3 glow2(float2 p) { return GetBlur2(p) * smoothstep(0.0, 0.09, 1 - p.y); }
+comp_7=`float3 glow3(float2 p) { return GetBlur3(p) * smoothstep(0.0, 0.16, 1 - p.y); }
+comp_8=`// Bright light rolls off instead of clipping, and a little noise hides the steps in dark gradients.
+comp_9=`float3 fin(float3 c, float2 p) {
+comp_10=`  c = max(c, 0);
+comp_11=`  c = c * (1 + c * 0.12) / (1 + c * 0.55) * 1.35;
+comp_12=`  return c + (frac(sin(dot(p, float2(12.9898, 78.233)) + time) * 43758.5453) - 0.5) / 160;
+comp_13=`}
+comp_14=`shader_body
+comp_15=`{
+comp_16=`  float asp = texsize.x * texsize.w;
+comp_17=`  float2 v = (uv - 0.5) * float2(asp, 1);
+comp_18=`  float3 ro = float3(0, -0.10, -2.1);
+comp_19=`  float3 rd = normalize(float3(v, 1.15));
+comp_20=`  float3 c = float3(0, -0.10 + q6, 0);
+comp_21=`  float water = 0.62;
+comp_22=`  float3 col = 0; float dim = 1; float3 add_ = 0;
+comp_23=`  // Straight, or by way of the water.
+comp_24=`  float tw = (water - ro.y) / rd.y;
+comp_25=`  float3 oc = ro - c;
+comp_26=`  float b = dot(oc, rd); float h = b * b - dot(oc, oc) + q1 * q1;
+comp_27=`  float wet = 0;
+comp_28=`  if (h < 0 && rd.y > 0 && tw > 0) {
+comp_29=`    float3 p = ro + rd * tw;
+comp_30=`    float r = length(p.xz);
+comp_31=`    float wave = sin(r * 22 - q22 * 6) * exp(-r * 0.9) * 0.05 * q3 + (tex2D(sampler_noise_hq, p.xz * 0.12 + q22 * 0.01).x - 0.5) * 0.10;
+comp_32=`    float3 n = normalize(float3(wave * p.x / max(r, 0.1), -1, wave * p.z / max(r, 0.1)));
+comp_33=`    dim = 0.22 + 0.6 * pow(1 - saturate(dot(-rd, n)), 3);
+comp_34=`    ro = p; rd = reflect(rd, n); wet = 1;
+comp_35=`    oc = ro - c; b = dot(oc, rd); h = b * b - dot(oc, oc) + q1 * q1;
+comp_36=`    if (b > 0) h = -1;
+comp_37=`    float caustic = 0.10 / (0.12 + abs(length(p.xz - float2(0, 0.05)) - 0.35));
+comp_38=`    add_ = glow3(float2(0.5, 0.5)) * caustic * 0.55 * exp(-r * 1.1) * (0.6 + q20);
+comp_39=`  }
+comp_40=`  if (h > 0) {
+comp_41=`    float t = -b - sqrt(h);
+comp_42=`    float3 p = ro + rd * t; float3 n = (p - c) / q1;
+comp_43=`    float cosi = saturate(dot(-rd, n));
+comp_44=`    float fres = 0.04 + 0.96 * pow(1 - cosi, 5);
+comp_45=`    float3 inner = 0;
+comp_46=`    for (int k = 0; k < 3; k++) {
+comp_47=`      float ior = 1.42 + (k - 1) * 0.035 * q2;
+comp_48=`      float3 r1 = refract(rd, n, 1 / ior);
+comp_49=`      float l = -2 * dot(r1, n) * q1;
+comp_50=`      float3 p2 = p + r1 * l; float3 n2 = (p2 - c) / q1;
+comp_51=`      float3 r2 = refract(r1, -n2, ior);
+comp_52=`      if (dot(r2, r2) < 0.01) r2 = reflect(r1, -n2);
+comp_53=`      float3 hitp = p2 + r2 * ((4.0 - p2.z) / max(r2.z, 0.15));
+comp_54=`      float2 q = 0.5 - hitp.xy / float2(asp, 1) * 0.40;
+comp_55=`      float3 s = vid(q);
+comp_56=`      if (k == 0) inner.x = s.x; 
+comp_57=`      if (k == 1) inner.y = s.y;
+comp_58=`      if (k == 2) inner.z = s.z;
+comp_59=`    }
+comp_60=`    float3 rr = reflect(rd, n);
+comp_61=`    float3 sky = vid(rr.xy * 0.45 + 0.5);
+comp_62=`    float light = pow(saturate(dot(rr, normalize(float3(-0.6, -0.75, -0.5)))), 90) * 2.2 + pow(saturate(dot(rr, normalize(float3(0.8, -0.2, -0.4)))), 40) * 0.6;
+comp_63=`    float edge = pow(1 - cosi, 2.5);
+comp_64=`    col = inner * 0.95 * (1 - fres) + sky * fres * 1.3 + light + edge * hue(q24 + n.x * 0.35 + n.y * 0.2) * 0.35 * (0.6 + 1.2 * q20);
+comp_65=`  } else {
+comp_66=`    float2 q = rd.xy / max(rd.z, 0.2) * 0.42 / float2(asp, 1) + 0.5;
+comp_67=`    float3 back = glow3(saturate(q)) * 0.75 + glow2(saturate(q)) * 0.35;
+comp_68=`    col = back * q4 * (1 - 0.35 * length(v));
+comp_69=`    float near_ = saturate(1 - sqrt(max(-h, 0)) * 2.2);
+comp_70=`    col += near_ * near_ * hue(q24 + 0.1) * 0.10 * (0.5 + 1.5 * q20);
+comp_71=`  }
+comp_72=`  col = col * dim + add_;
+comp_73=`  col += wet * smoothstep(0.02, 0.0, abs(uv.y - 0.5 - 0.0)) * 0.0;
+comp_74=`  ret = fin(col * 1.2, uv);
+comp_75=`}

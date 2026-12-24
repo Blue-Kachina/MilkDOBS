@@ -1,0 +1,206 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Night drive. The spectrum rolls towards you as a range of neon mountains,
+// loud notes as peaks, and you stand on the horizon before a setting sun as big
+// as the sky.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Outrun
+mdw_tags=milkdobs,camera,subject,landscape,neon,spectrum
+mdw_renderer=projectm
+mdw_ctl_1_name=Mountains
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0
+mdw_ctl_1_max=2.5
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Sun
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0.5
+mdw_ctl_2_max=1.6
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Colour
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=offset
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=-0.5
+mdw_ctl_3_max=0.5
+mdw_ctl_3_default=0
+mdw_ctl_4_name=Size
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0.6
+mdw_ctl_4_max=1.4
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_bSpectrum=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0
+wavecode_0_a=1
+wave_0_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 1.5 / q30) / q32;
+wave_0_per_point2=v = value1 * (1.2 + 1.8 * sample); peak = max(peak * 0.99999, v);
+wave_0_per_point3=slot = int(sample * 511.5); most = max(megabuf(slot) * 0.996, v); megabuf(slot) = most;
+wave_0_per_point4=r = pow(min(v / max(max(most, peak * 0.12), 0.003), 1), 0.9); g = 0; b = 0; a = 1;
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=0
+wavecode_1_scaling=1
+wavecode_1_smoothing=0
+wavecode_1_a=1
+wave_1_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 4.5 / q30) / q32;
+wave_1_per_point2=peak = max(peak * 0.99999, abs(value1));
+wave_1_per_point3=r = 0; g = 0.5 + 0.48 * value1 / max(peak, 0.02); b = 0; a = 1;
+per_frame_1=dt = if(above(mdw_dt, 0), min(mdw_dt, 0.1), 1 / max(fps, 20));
+per_frame_2=knock = max(knock * pow(0.002, dt), min(max(bass - 1.15, 0) * 0.9, 1));
+per_frame_3=kick = kick + (knock - kick) * (1 - pow(0.0000000000001, dt));
+per_frame_4=snap = max(snap * pow(0.0004, dt), min(max(treb - 1.1, 0) * 0.8, 1));
+per_frame_5=flow = flow + dt * (0.25 + 0.7 * min(bass_att, 2) + 1.3 * kick);
+per_frame_6=alone = if(above(knock, 0.55), if(above(armed, 0), 1, 0), 0);
+per_frame_7=armed = if(above(knock, 0.55), 0, if(below(knock, 0.3), 1, armed));
+per_frame_8=since = if(alone, 0, since + dt);
+per_frame_9=bt = if(above(mdw_bpm, 0), mdw_beat_phase, min(since * 2, 1));
+per_frame_10=hit = if(above(mdw_bpm, 0), above(last - bt, 0.4), alone);
+per_frame_11=last = bt;
+per_frame_12=beats = beats + hit;
+per_frame_13=q20 = kick;
+per_frame_14=q21 = snap;
+per_frame_15=q22 = flow;
+per_frame_16=q23 = pow(1 - bt, 3) * min(bass_att, 1);
+per_frame_17=q24 = if(above(mdw_bpm, 0), mdw_bar_phase, flow * 0.25 - floor(flow * 0.25));
+per_frame_18=q25 = beats - 1 + 1 - pow(1 - bt, 3);
+per_frame_19=q26 = beats;
+per_frame_20=q30 = max(pixelsy, 100);
+per_frame_21=q31 = aspectx;
+per_frame_22=q32 = aspecty;
+per_frame_23=q1 = 1;
+per_frame_24=q2 = 0.40 + 0.02 * kick;
+per_frame_25=q3 = 0;
+per_frame_26=q4 = 0.57;
+per_frame_27=scroll = scroll + dt * 0.22;
+per_frame_28=q5 = dt * 0.22;
+per_frame_29=q6 = scroll;
+warp_1=`// The sound now, from the lowest rows of the picture (see the custom waves): how loud at pitch f (0 low, 1 high).
+warp_2=`float spec(float f) { return tex2D(sampler_fc_main, float2(0.004 + 0.6 * f * f, 1 - 9.5 * texsize.w)).x; }
+warp_3=`shader_body
+warp_4=`{
+warp_5=`  // The picture is the spectrum's history: pitch across, the past further down.
+warp_6=`  float2 from = uv_orig - float2(0, q5);
+warp_7=`  ret = tex2D(sampler_fc_main, from).xyz;
+warp_8=`  if (uv_orig.y < q5 + 2 * texsize.w) { float s = spec(abs(uv_orig.x * 2 - 1)); ret = float3(s, 0, 0); }
+warp_9=`  if (uv_orig.y > 1 - 12 * texsize.w) {
+warp_10=`    float loud = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 1.5 * texsize.w)).x;
+warp_11=`    float wave = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 4.5 * texsize.w)).y;
+warp_12=`    float was = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 9.5 * texsize.w)).x;
+warp_13=`    ret = uv_orig.y > 1 - 7 * texsize.w ? float3(0, 0, 0) : float3(max(lerp(was, loud, 0.45), was * 0.90 - 0.002), wave, 0);
+warp_14=`  }
+warp_15=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+comp_8=`// The sound now, from the lowest rows of the picture (see the custom waves): how loud at pitch f (0 low, 1 high).
+comp_9=`float spec(float f) { return tex2D(sampler_fc_main, float2(0.004 + 0.6 * f * f, 1 - 9.5 * texsize.w)).x; }
+comp_10=`// A colour, turned around the colour wheel by a (0 to 1).
+comp_11=`float3 turnhue(float3 c, float a) {
+comp_12=`  float3 k = 0.57735;
+comp_13=`  float s = sin(a * 6.2831853); float o = cos(a * 6.2831853);
+comp_14=`  return max(c * o + cross(k, c) * s + k * dot(k, c) * (1 - o), 0);
+comp_15=`}
+comp_16=`// Bright light rolls off instead of clipping, and a little noise hides the steps in dark gradients.
+comp_17=`float3 fin(float3 c, float2 p) {
+comp_18=`  c = max(c, 0);
+comp_19=`  c = c * (1 + c * 0.12) / (1 + c * 0.55) * 1.35;
+comp_20=`  return c + (frac(sin(dot(p, float2(12.9898, 78.233)) + time) * 43758.5453) - 0.5) / 160;
+comp_21=`}
+comp_22=`shader_body
+comp_23=`{
+comp_24=`  float asp = texsize.x * texsize.w;
+comp_25=`  float hor = 0.60;
+comp_26=`  float2 v = (uv - float2(0.5, hor)) * float2(asp, 1);
+comp_27=`  float3 pink = turnhue(float3(1.0, 0.16, 0.62), q3);
+comp_28=`  float3 cyan = turnhue(float3(0.10, 0.85, 1.0), q3);
+comp_29=`  float3 gold = turnhue(float3(1.0, 0.72, 0.18), q3);
+comp_30=`  // Sky and stars.
+comp_31=`  float up = saturate(-v.y / hor);
+comp_32=`  float3 col = lerp(turnhue(float3(0.42, 0.06, 0.42), q3), float3(0.015, 0.01, 0.06), pow(up, 0.55));
+comp_33=`  float2 sg = floor(uv * float2(asp, 1) * 130);
+comp_34=`  col += step(0.992, hash(sg)) * up * (0.5 + 0.9 * spec(hash(sg + 5)));
+comp_35=`  // The sun, cut into stripes that sink.
+comp_36=`  float2 sv = v - float2(0, -0.235);
+comp_37=`  float sd = length(sv);
+comp_38=`  float cut = (sv.y / q2 + 1) * 0.5;
+comp_39=`  float bars = frac(cut * 9 - q22 * 0.12);
+comp_40=`  float gap = step(saturate((cut - 0.42) * 0.95), bars);
+comp_41=`  float disc = smoothstep(q2 + 0.002, q2 - 0.002, sd) * gap * step(v.y, 0);
+comp_42=`  col = lerp(col, lerp(gold, pink, saturate(cut * 1.25)) * 1.25, disc);
+comp_43=`  col += pink * 0.42 * exp(-max(sd - q2, 0) * 6) * (0.6 + 0.9 * q20) * (1 - disc);
+comp_44=`  // You, against the light: the shadows violet, the light side cyan and pink.
+comp_45=`  float2 p = float2(v.x / asp, v.y) / q4 + float2(0.5, 0.955);
+comp_46=`  float4 s = who(p);
+comp_47=`  float l = dot(s.xyz, float3(0.35, 0.5, 0.15));
+comp_48=`  float rim = saturate(s.w - 0.5 * tex2D(sampler_fc_subject, p + float2(0.010, 0.004)).w - 0.5 * tex2D(sampler_fc_subject, p + float2(-0.010, 0.004)).w);
+comp_49=`  float3 duo = lerp(float3(0.07, 0.015, 0.16), pink, smoothstep(0.08, 0.5, l));
+comp_50=`  duo = lerp(duo, cyan * 1.15 + 0.15, smoothstep(0.42, 0.9, l));
+comp_51=`  duo *= 0.88 + 0.12 * sin(uv.y * texsize.y * 1.5708);
+comp_52=`  col = lerp(col, duo + rim * gold * 2.2, s.w);
+comp_53=`  // The land: marched from near to far through the history.
+comp_54=`  float3 rd = float3(v.x, v.y + 0.0, 0.62);
+comp_55=`  float z = 0.55; float lastz = z; float hit = 0; float h = 0; float x = 0; float y = 0;
+comp_56=`  for (int i = 0; i < 90; i++) {
+comp_57=`    x = rd.x / rd.z * z; y = -0.34 + rd.y / rd.z * z * -1;     // our eye is 0.34 above the plain
+comp_58=`    y = 0.34 - rd.y / rd.z * z;
+comp_59=`    float valley = smoothstep(0.35, 2.2, abs(x));
+comp_60=`    float past = saturate(z / 9);
+comp_61=`    h = tex2D(sampler_fc_main, float2(0.5 + clamp(x, -4.2, 4.2) * 0.095, past * 0.93 + 3 * texsize.w)).x;
+comp_62=`    h = h * h * valley * 1.9 * q1;
+comp_63=`    if (y < h) { hit = 1; break; }
+comp_64=`    lastz = z; z *= 1.033;
+comp_65=`    if (z > 9.2) break;
+comp_66=`  }
+comp_67=`  if (hit > 0.5) {
+comp_68=`    float a = lastz; float b = z;
+comp_69=`    for (int j = 0; j < 5; j++) {
+comp_70=`      z = (a + b) * 0.5; x = rd.x / rd.z * z; y = 0.34 - rd.y / rd.z * z;
+comp_71=`      h = tex2D(sampler_fc_main, float2(0.5 + clamp(x, -4.2, 4.2) * 0.095, saturate(z / 9) * 0.93 + 3 * texsize.w)).x;
+comp_72=`      h = h * h * smoothstep(0.35, 2.2, abs(x)) * 1.9 * q1;
+comp_73=`      if (y < h) b = z; else a = z;
+comp_74=`    }
+comp_75=`    float2 g = abs(frac(float2(x * 3.2, (z / 9 * 0.93 - q6) * 26)) - 0.5);
+comp_76=`    float wide = 0.014 * z + 0.02;
+comp_77=`    float lines = max(smoothstep(0.5 - wide * 1.6, 0.5, g.x), smoothstep(0.5 - wide * 1.6, 0.5, g.y));
+comp_78=`    float fog = exp(-z * 0.23);
+comp_79=`    float peak = saturate(h * 1.5);
+comp_80=`    float3 land = float3(0.03, 0.008, 0.07) + pink * 0.10 * peak;
+comp_81=`    land += lerp(cyan, pink, saturate(abs(x) * 0.35)) * lines * (0.55 + 1.7 * peak + 0.8 * q20);
+comp_82=`    land += lerp(cyan, gold, peak) * peak * peak * 0.35;
+comp_83=`    float shine = exp(-abs(x) * 2.2) * 0.35;
+comp_84=`    land += pink * shine * (0.35 + 0.65 * q20);
+comp_85=`    col = lerp(lerp(col, pink * 0.55, 0.45), land, fog);
+comp_86=`  }
+comp_87=`  col += pink * 0.22 * exp(-abs(v.y) * 26);
+comp_88=`  ret = fin(col * 1.3, uv);
+comp_89=`}

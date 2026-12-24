@@ -1,0 +1,95 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Falling characters that only you make visible: the rain is faint over empty
+// space and bright where the subject stands, lit by the camera picture cell by
+// cell. The columns drop faster on the beat.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Code Rain
+mdw_tags=milkdobs,camera,subject,matrix,glyphs
+mdw_renderer=projectm
+mdw_ctl_1_name=Columns
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=offset
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=-50
+mdw_ctl_1_max=80
+mdw_ctl_1_default=0
+mdw_ctl_2_name=Rain
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=3
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Colour
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=offset
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=-0.33
+mdw_ctl_3_max=0.67
+mdw_ctl_3_default=0
+mdw_ctl_4_name=Picture
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2.5
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=fall = fall + mdw_dt * (5 + 14 * pulse);
+per_frame_3=q1 = 96;
+per_frame_4=q2 = 1;
+per_frame_5=q3 = 0.33;
+per_frame_6=q4 = 1;
+per_frame_7=q5 = fall;
+per_frame_8=q6 = floor(time * 8);
+per_frame_9=q7 = 0.8 + 0.5 * pulse;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`  ret = max(tex2D(sampler_main, uv_orig).xyz * 0.9 - 0.004, tex2D(sampler_fc_subject, uv_orig).w * 0.4);
+warp_4=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_8=`float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+comp_9=`shader_body
+comp_10=`{
+comp_11=`  float2 grid = float2(floor(q1 + 0.5), 0);
+comp_12=`  grid.y = floor(grid.x * texsize.w * texsize.x * 0.0 + grid.x * texsize.y * texsize.z * 0.72);
+comp_13=`  float2 cell = floor(uv * grid);
+comp_14=`  float2 in_cell = frac(uv * grid);
+comp_15=`  float4 s = who((cell + 0.5) / grid);
+comp_16=`  float bright = s.w * (0.15 + 1.1 * lum(s.xyz)) * q4;
+comp_17=`  // Each column has heads with a tail behind them.
+comp_18=`  float speed = 0.5 + hash(float2(cell.x, 3)) * 0.9;
+comp_19=`  float len = 14 + 22 * hash(float2(cell.x, 9));
+comp_20=`  float tail = frac((cell.y - q5 * speed) / len + hash(float2(cell.x, 5)));
+comp_21=`  float drop = pow(tail, 3);
+comp_22=`  float head = step(1 - 1.2 / len, tail);
+comp_23=`  // A glyph: 5 x 7 dots, mirrored now and then, changing at its own pace.
+comp_24=`  float2 dotp = floor(in_cell * float2(6, 8));
+comp_25=`  float seed = hash(cell + floor((q6 + hash(cell) * 40) / 9));
+comp_26=`  float lit = step(0.48, hash(float2(dotp.x + dotp.y * 7, seed * 91)));
+comp_27=`  lit *= step(dotp.x, 4.5) * step(dotp.y, 6.5);
+comp_28=`  float3 ink = hue(q3 * -1 + 0.0) ;
+comp_29=`  float level = bright * (0.55 + 0.75 * drop) + drop * 0.13 * q2;
+comp_30=`  ret = lit * (ink * level * 1.3 + (head * (0.25 + bright) + bright * bright * 0.35) * q7) + ink * GetBlur2(uv).x * 0.16;
+comp_31=`}

@@ -1,0 +1,291 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// Saint-Remy, June 1889, and you are in the painting. The night wheels around its
+// stars, faster with the bass, each star burns with its own part of the music,
+// and you are laid on in the same thick strokes.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Starry Night
+mdw_tags=milkdobs,camera,subject,painting,vangogh
+mdw_renderer=projectm
+mdw_ctl_1_name=Wind
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0
+mdw_ctl_1_max=2.5
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Stars
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=2.2
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Strokes
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0.4
+mdw_ctl_3_max=2
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Impasto
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2.5
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_bSpectrum=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0
+wavecode_0_a=1
+wave_0_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 1.5 / q30) / q32;
+wave_0_per_point2=v = value1 * (1.2 + 1.8 * sample); peak = max(peak * 0.99999, v);
+wave_0_per_point3=slot = int(sample * 511.5); most = max(megabuf(slot) * 0.996, v); megabuf(slot) = most;
+wave_0_per_point4=r = pow(min(v / max(max(most, peak * 0.12), 0.003), 1), 0.9); g = 0; b = 0; a = 1;
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=0
+wavecode_1_scaling=1
+wavecode_1_smoothing=0
+wavecode_1_a=1
+wave_1_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 4.5 / q30) / q32;
+wave_1_per_point2=peak = max(peak * 0.99999, abs(value1));
+wave_1_per_point3=r = 0; g = 0.5 + 0.48 * value1 / max(peak, 0.02); b = 0; a = 1;
+per_frame_1=dt = if(above(mdw_dt, 0), min(mdw_dt, 0.1), 1 / max(fps, 20));
+per_frame_2=knock = max(knock * pow(0.002, dt), min(max(bass - 1.15, 0) * 0.9, 1));
+per_frame_3=kick = kick + (knock - kick) * (1 - pow(0.0000000000001, dt));
+per_frame_4=snap = max(snap * pow(0.0004, dt), min(max(treb - 1.1, 0) * 0.8, 1));
+per_frame_5=flow = flow + dt * (0.25 + 0.7 * min(bass_att, 2) + 1.3 * kick);
+per_frame_6=alone = if(above(knock, 0.55), if(above(armed, 0), 1, 0), 0);
+per_frame_7=armed = if(above(knock, 0.55), 0, if(below(knock, 0.3), 1, armed));
+per_frame_8=since = if(alone, 0, since + dt);
+per_frame_9=bt = if(above(mdw_bpm, 0), mdw_beat_phase, min(since * 2, 1));
+per_frame_10=hit = if(above(mdw_bpm, 0), above(last - bt, 0.4), alone);
+per_frame_11=last = bt;
+per_frame_12=beats = beats + hit;
+per_frame_13=q20 = kick;
+per_frame_14=q21 = snap;
+per_frame_15=q22 = flow;
+per_frame_16=q23 = pow(1 - bt, 3) * min(bass_att, 1);
+per_frame_17=q24 = if(above(mdw_bpm, 0), mdw_bar_phase, flow * 0.25 - floor(flow * 0.25));
+per_frame_18=q25 = beats - 1 + 1 - pow(1 - bt, 3);
+per_frame_19=q26 = beats;
+per_frame_20=q30 = max(pixelsy, 100);
+per_frame_21=q31 = aspectx;
+per_frame_22=q32 = aspecty;
+per_frame_23=q1 = 1 + 1.4 * kick;
+per_frame_24=q2 = 1;
+per_frame_25=q3 = 1;
+per_frame_26=q4 = 1;
+per_frame_27=q5 = 0.07 + 0.05 * kick;
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`// The feedback picture at p; nothing from outside it, or from the rows that hold the sound.
+warp_8=`float3 old(float2 p) {
+warp_9=`  float2 e = step(0, p) * step(p, float2(1, 1 - 13 * texsize.w));
+warp_10=`  return tex2D(sampler_fc_main, p).xyz * e.x * e.y;
+warp_11=`}
+warp_12=`// The sound now, from the lowest rows of the picture (see the custom waves): how loud at pitch f (0 low, 1 high).
+warp_13=`float spec(float f) { return tex2D(sampler_fc_main, float2(0.004 + 0.6 * f * f, 1 - 9.5 * texsize.w)).x; }
+warp_14=`// The stars of the painting: place, size. The first is the moon.
+warp_15=`float3 star(int i) {
+warp_16=`  if (i == 0) return float3(1.48, 0.17, 0.085);
+warp_17=`  if (i == 1) return float3(0.86, 0.40, 0.050);
+warp_18=`  if (i == 2) return float3(0.20, 0.16, 0.040);
+warp_19=`  if (i == 3) return float3(0.47, 0.32, 0.028);
+warp_20=`  if (i == 4) return float3(1.20, 0.33, 0.030);
+warp_21=`  if (i == 5) return float3(0.13, 0.50, 0.034);
+warp_22=`  if (i == 6) return float3(1.08, 0.10, 0.026);
+warp_23=`  return float3(1.63, 0.50, 0.032);
+warp_24=`}
+warp_25=`// Which way the strokes go: along the night's great wave, around the stars, and around your outline.
+warp_26=`float2 wind(float2 at, float asp) {
+warp_27=`  float2 v = at * float2(asp, 1);
+warp_28=`  float2 f = float2(1, 0.42 * cos(v.x * 3.6 + sin(v.y * 5) * 0.7 + q22 * 0.05));
+warp_29=`  for (int i = 0; i < 8; i++) {
+warp_30=`    float3 s = star(i);
+warp_31=`    float2 d = v - float2(s.x * asp / 1.7778, s.y);
+warp_32=`    float near_ = exp(-dot(d, d) / (s.z * s.z * 9));
+warp_33=`    f = lerp(f, normalize(float2(-d.y, d.x) + 0.0001), saturate(near_ * 1.5));
+warp_34=`  }
+warp_35=`  float2 e = float2(0.012, 0);
+warp_36=`  float2 g = float2(who(at + e.xy).w - who(at - e.xy).w, who(at + e.yx * 1.7).w - who(at - e.yx * 1.7).w);
+warp_37=`  float4 b = who(at);
+warp_38=`  float2 h = float2(dot(who(at + e.xy).xyz - who(at - e.xy).xyz, 0.333), dot(who(at + e.yx).xyz - who(at - e.yx).xyz, 0.333));
+warp_39=`  g += h * 0.8 * b.w;
+warp_40=`  float gl = length(g);
+warp_41=`  float2 round_ = float2(-g.y, g.x) / max(gl, 0.0001);
+warp_42=`  if (dot(round_, f) < 0) round_ = -round_;
+warp_43=`  f = lerp(f, round_, saturate(gl * 2.2));
+warp_44=`  f = lerp(f, float2(0.25, 1), b.w * saturate(1 - gl * 6) * 0.8);
+warp_45=`  return normalize(f + 0.0001);
+warp_46=`}
+warp_47=`float3 sky(float2 at, float asp) {
+warp_48=`  float2 v = at * float2(asp, 1);
+warp_49=`  float wave = sin(v.y * 9 + 1.6 * sin(v.x * 3.6 + q22 * 0.05) + sin(v.x * 9) * 0.3);
+warp_50=`  float3 c = lerp(float3(0.03, 0.08, 0.30), float3(0.10, 0.32, 0.62), 0.5 + 0.5 * wave);
+warp_51=`  c = lerp(c, float3(0.42, 0.66, 0.78), pow(saturate(wave), 6) * 0.75);
+warp_52=`  for (int i = 0; i < 8; i++) {
+warp_53=`    float3 s = star(i);
+warp_54=`    float2 d = v - float2(s.x * asp / 1.7778, s.y);
+warp_55=`    float loud = spec(0.10 + 0.11 * i);
+warp_56=`    float r = length(d) / (s.z * (0.75 + 0.75 * loud) * max(q2, 0.01));
+warp_57=`    float rings = 0.5 + 0.5 * cos(r * 5.5 - q22 * 0.8);
+warp_58=`    float3 fire = lerp(float3(1.0, 0.80, 0.18), float3(1.0, 0.97, 0.72), smoothstep(1.0, 0.2, r));
+warp_59=`    c = lerp(c, fire * (0.75 + 0.35 * rings), saturate(exp(-r * r * 0.32) * (0.6 + 0.55 * rings + 0.35 * loud)) * saturate(q2 * 2));
+warp_60=`  }
+warp_61=`  // The hills and the village below.
+warp_62=`  float hill = 0.80 + 0.045 * sin(v.x * 3.1 + 0.8) + 0.02 * sin(v.x * 8);
+warp_63=`  float ground = smoothstep(hill - 0.004, hill + 0.004, at.y);
+warp_64=`  float3 land = lerp(float3(0.05, 0.13, 0.26), float3(0.10, 0.27, 0.25), 0.5 + 0.5 * sin(v.y * 60 + 4 * sin(v.x * 6)));
+warp_65=`  float2 h = float2(floor(v.x * 16), floor(v.y * 17));
+warp_66=`  float lamp = step(0.80, frac(sin(dot(h, float2(12.9898, 78.233))) * 43758.5)) * smoothstep(0.32, 0.12, length(frac(float2(v.x * 16, v.y * 17)) - 0.5));
+warp_67=`  land += lamp * float3(1.0, 0.72, 0.2) * (0.4 + 1.2 * spec(frac(h.x * 0.37)));
+warp_68=`  return lerp(c, land, ground);
+warp_69=`}
+warp_70=`shader_body
+warp_71=`{
+warp_72=`  float asp = texsize.x * texsize.w;
+warp_73=`  float4 s = who(uv_orig);
+warp_74=`  float2 v = uv_orig * float2(asp, 1);
+warp_75=`  float2 f = wind(uv_orig, asp);
+warp_76=`  // The wet canvas is dragged along the strokes; fresh paint goes on hair by hair.
+warp_77=`  float2 from_ = uv_orig - f * float2(1 / asp, 1) * 0.0032 * q1 * (1 - 0.72 * s.w);
+warp_78=`  float3 back = old(clamp(from_, 0.002, 1 - float2(0.002, 14 * texsize.w)));
+warp_79=`  float2 across = float2(-f.y, f.x);
+warp_80=`  float hair = tex2D(sampler_noise_mq, float2(dot(v, f) * 0.35, dot(v, across) * 5.5) * 0.55 / q3 + rand_frame.xy * 0.0).x;
+warp_81=`  float blob = tex2D(sampler_noise_hq, v * 1.9 / q3 + floor(time * 9) * 0.137).x;
+warp_82=`  float3 paint = s.w > 0.5 ? s.xyz * 1.05 : sky(uv_orig, asp);
+warp_83=`  paint *= 0.72 + 0.55 * hair;
+warp_84=`  paint += (tex2D(sampler_noise_mq, v * 1.3 / q3 + floor(time * 7) * 0.21).xyz - 0.5) * 0.15;
+warp_85=`  float lay = smoothstep(0.52, 0.72, blob) * q5 * 3.2 + s.w * 0.16;
+warp_86=`  ret = lerp(back, saturate(paint), saturate(lay));
+warp_87=`  if (uv_orig.y > 1 - 12 * texsize.w) {
+warp_88=`    float loud = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 1.5 * texsize.w)).x;
+warp_89=`    float wave = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 4.5 * texsize.w)).y;
+warp_90=`    float was = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 9.5 * texsize.w)).x;
+warp_91=`    ret = uv_orig.y > 1 - 7 * texsize.w ? float3(0, 0, 0) : float3(max(lerp(was, loud, 0.45), was * 0.90 - 0.002), wave, 0);
+warp_92=`  }
+warp_93=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`// The feedback picture, without the rows that hold the sound.
+comp_8=`float3 pic(float2 p) { float low = 1 - 13.5 * texsize.w; return tex2D(sampler_fc_main, float2(p.x, p.y > low ? 2 * low - p.y : p.y)).xyz; }
+comp_9=`// The sound now, from the lowest rows of the picture (see the custom waves): how loud at pitch f (0 low, 1 high).
+comp_10=`float spec(float f) { return tex2D(sampler_fc_main, float2(0.004 + 0.6 * f * f, 1 - 9.5 * texsize.w)).x; }
+comp_11=`// The stars of the painting: place, size. The first is the moon.
+comp_12=`float3 star(int i) {
+comp_13=`  if (i == 0) return float3(1.48, 0.17, 0.085);
+comp_14=`  if (i == 1) return float3(0.86, 0.40, 0.050);
+comp_15=`  if (i == 2) return float3(0.20, 0.16, 0.040);
+comp_16=`  if (i == 3) return float3(0.47, 0.32, 0.028);
+comp_17=`  if (i == 4) return float3(1.20, 0.33, 0.030);
+comp_18=`  if (i == 5) return float3(0.13, 0.50, 0.034);
+comp_19=`  if (i == 6) return float3(1.08, 0.10, 0.026);
+comp_20=`  return float3(1.63, 0.50, 0.032);
+comp_21=`}
+comp_22=`// Which way the strokes go: along the night's great wave, around the stars, and around your outline.
+comp_23=`float2 wind(float2 at, float asp) {
+comp_24=`  float2 v = at * float2(asp, 1);
+comp_25=`  float2 f = float2(1, 0.42 * cos(v.x * 3.6 + sin(v.y * 5) * 0.7 + q22 * 0.05));
+comp_26=`  for (int i = 0; i < 8; i++) {
+comp_27=`    float3 s = star(i);
+comp_28=`    float2 d = v - float2(s.x * asp / 1.7778, s.y);
+comp_29=`    float near_ = exp(-dot(d, d) / (s.z * s.z * 9));
+comp_30=`    f = lerp(f, normalize(float2(-d.y, d.x) + 0.0001), saturate(near_ * 1.5));
+comp_31=`  }
+comp_32=`  float2 e = float2(0.012, 0);
+comp_33=`  float2 g = float2(who(at + e.xy).w - who(at - e.xy).w, who(at + e.yx * 1.7).w - who(at - e.yx * 1.7).w);
+comp_34=`  float4 b = who(at);
+comp_35=`  float2 h = float2(dot(who(at + e.xy).xyz - who(at - e.xy).xyz, 0.333), dot(who(at + e.yx).xyz - who(at - e.yx).xyz, 0.333));
+comp_36=`  g += h * 0.8 * b.w;
+comp_37=`  float gl = length(g);
+comp_38=`  float2 round_ = float2(-g.y, g.x) / max(gl, 0.0001);
+comp_39=`  if (dot(round_, f) < 0) round_ = -round_;
+comp_40=`  f = lerp(f, round_, saturate(gl * 2.2));
+comp_41=`  f = lerp(f, float2(0.25, 1), b.w * saturate(1 - gl * 6) * 0.8);
+comp_42=`  return normalize(f + 0.0001);
+comp_43=`}
+comp_44=`float3 sky(float2 at, float asp) {
+comp_45=`  float2 v = at * float2(asp, 1);
+comp_46=`  float wave = sin(v.y * 9 + 1.6 * sin(v.x * 3.6 + q22 * 0.05) + sin(v.x * 9) * 0.3);
+comp_47=`  float3 c = lerp(float3(0.03, 0.08, 0.30), float3(0.10, 0.32, 0.62), 0.5 + 0.5 * wave);
+comp_48=`  c = lerp(c, float3(0.42, 0.66, 0.78), pow(saturate(wave), 6) * 0.75);
+comp_49=`  for (int i = 0; i < 8; i++) {
+comp_50=`    float3 s = star(i);
+comp_51=`    float2 d = v - float2(s.x * asp / 1.7778, s.y);
+comp_52=`    float loud = spec(0.10 + 0.11 * i);
+comp_53=`    float r = length(d) / (s.z * (0.75 + 0.75 * loud) * max(q2, 0.01));
+comp_54=`    float rings = 0.5 + 0.5 * cos(r * 5.5 - q22 * 0.8);
+comp_55=`    float3 fire = lerp(float3(1.0, 0.80, 0.18), float3(1.0, 0.97, 0.72), smoothstep(1.0, 0.2, r));
+comp_56=`    c = lerp(c, fire * (0.75 + 0.35 * rings), saturate(exp(-r * r * 0.32) * (0.6 + 0.55 * rings + 0.35 * loud)) * saturate(q2 * 2));
+comp_57=`  }
+comp_58=`  // The hills and the village below.
+comp_59=`  float hill = 0.80 + 0.045 * sin(v.x * 3.1 + 0.8) + 0.02 * sin(v.x * 8);
+comp_60=`  float ground = smoothstep(hill - 0.004, hill + 0.004, at.y);
+comp_61=`  float3 land = lerp(float3(0.05, 0.13, 0.26), float3(0.10, 0.27, 0.25), 0.5 + 0.5 * sin(v.y * 60 + 4 * sin(v.x * 6)));
+comp_62=`  float2 h = float2(floor(v.x * 16), floor(v.y * 17));
+comp_63=`  float lamp = step(0.80, frac(sin(dot(h, float2(12.9898, 78.233))) * 43758.5)) * smoothstep(0.32, 0.12, length(frac(float2(v.x * 16, v.y * 17)) - 0.5));
+comp_64=`  land += lamp * float3(1.0, 0.72, 0.2) * (0.4 + 1.2 * spec(frac(h.x * 0.37)));
+comp_65=`  return lerp(c, land, ground);
+comp_66=`}
+comp_67=`// Bright light rolls off instead of clipping, and a little noise hides the steps in dark gradients.
+comp_68=`float3 fin(float3 c, float2 p) {
+comp_69=`  c = max(c, 0);
+comp_70=`  c = c * (1 + c * 0.12) / (1 + c * 0.55) * 1.35;
+comp_71=`  return c + (frac(sin(dot(p, float2(12.9898, 78.233)) + time) * 43758.5453) - 0.5) / 160;
+comp_72=`}
+comp_73=`shader_body
+comp_74=`{
+comp_75=`  float asp = texsize.x * texsize.w;
+comp_76=`  float2 v = uv * float2(asp, 1);
+comp_77=`  float4 s = who(uv);
+comp_78=`  float2 f = wind(uv, asp);
+comp_79=`  float2 step_ = f * float2(1 / asp, 1) * 0.0030 * q3;
+comp_80=`  // Smeared along the stroke and only a little across: bristles.
+comp_81=`  float3 c = 0; float2 p = uv; float w = 0;
+comp_82=`  for (int i = -5; i <= 5; i++) { float k = 1 - abs(i) / 6.5; c += pic(uv + step_ * i) * k; w += k; }
+comp_83=`  c /= w;
+comp_84=`  float2 across = float2(-f.y, f.x);
+comp_85=`  float hair = tex2D(sampler_noise_mq, float2(dot(v, f) * 0.6, dot(v, across) * 8) * 0.55 / q3).x;
+comp_86=`  float hair2 = tex2D(sampler_noise_mq, float2(dot(v + across * 0.0022, f) * 0.6, dot(v + across * 0.0022, across) * 8) * 0.55 / q3).x;
+comp_87=`  float2 d = texsize.zw * 2;
+comp_88=`  float2 g = float2(dot(pic(uv + float2(d.x, 0)) - pic(uv - float2(d.x, 0)), 0.333), dot(pic(uv + float2(0, d.y)) - pic(uv - float2(0, d.y)), 0.333));
+comp_89=`  g += across * (hair2 - hair) * 0.55;
+comp_90=`  float3 n = normalize(float3(-g * 3.2 * q4, 1));
+comp_91=`  float key = dot(n, normalize(float3(-0.5, -0.6, 0.75)));
+comp_92=`  float3 col = lerp(dot(c, 0.333).xxx, c, 1.4);
+comp_93=`  col *= 0.42 + 0.85 * key;
+comp_94=`  col += pow(saturate(dot(n, normalize(float3(-0.35, -0.42, 0.9)))), 40) * 0.13 * q4;
+comp_95=`  float rim = saturate(s.w - 0.5 * who(uv + float2(0.005, 0)).w - 0.5 * who(uv - float2(0.005, 0.004)).w);
+comp_96=`  col *= 1 - 0.55 * saturate(rim * 2.2);
+comp_97=`  ret = fin(max(col, 0) * 1.4, uv);
+comp_98=`}

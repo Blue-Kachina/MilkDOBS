@@ -1,0 +1,193 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// A classic from 2001 plays behind you: rings of waveform, thrown into a turning
+// tunnel of colour. And you stand before it, carved from clear glass, visible
+// only by how you bend and split its light.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Prism
+mdw_tags=milkdobs,camera,subject,glass,tunnel,waveform
+mdw_renderer=projectm
+mdw_ctl_1_name=Glass
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=0
+mdw_ctl_1_max=2.2
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Tunnel
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=-1.5
+mdw_ctl_2_max=2.5
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Split
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=3
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Rings
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=scale
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=0
+mdw_ctl_4_max=2.5
+mdw_ctl_4_default=1
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_bSpectrum=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0
+wavecode_0_a=1
+wave_0_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 1.5 / q30) / q32;
+wave_0_per_point2=v = value1 * (1.2 + 1.8 * sample); peak = max(peak * 0.99999, v);
+wave_0_per_point3=slot = int(sample * 511.5); most = max(megabuf(slot) * 0.996, v); megabuf(slot) = most;
+wave_0_per_point4=r = pow(min(v / max(max(most, peak * 0.12), 0.003), 1), 0.9); g = 0; b = 0; a = 1;
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=0
+wavecode_1_scaling=1
+wavecode_1_smoothing=0
+wavecode_1_a=1
+wave_1_per_point1=x = 0.5 + (sample - 0.5) / q31; y = 0.5 - (0.5 - 4.5 / q30) / q32;
+wave_1_per_point2=peak = max(peak * 0.99999, abs(value1));
+wave_1_per_point3=r = 0; g = 0.5 + 0.48 * value1 / max(peak, 0.02); b = 0; a = 1;
+per_frame_1=dt = if(above(mdw_dt, 0), min(mdw_dt, 0.1), 1 / max(fps, 20));
+per_frame_2=knock = max(knock * pow(0.002, dt), min(max(bass - 1.15, 0) * 0.9, 1));
+per_frame_3=kick = kick + (knock - kick) * (1 - pow(0.0000000000001, dt));
+per_frame_4=snap = max(snap * pow(0.0004, dt), min(max(treb - 1.1, 0) * 0.8, 1));
+per_frame_5=flow = flow + dt * (0.25 + 0.7 * min(bass_att, 2) + 1.3 * kick);
+per_frame_6=alone = if(above(knock, 0.55), if(above(armed, 0), 1, 0), 0);
+per_frame_7=armed = if(above(knock, 0.55), 0, if(below(knock, 0.3), 1, armed));
+per_frame_8=since = if(alone, 0, since + dt);
+per_frame_9=bt = if(above(mdw_bpm, 0), mdw_beat_phase, min(since * 2, 1));
+per_frame_10=hit = if(above(mdw_bpm, 0), above(last - bt, 0.4), alone);
+per_frame_11=last = bt;
+per_frame_12=beats = beats + hit;
+per_frame_13=q20 = kick;
+per_frame_14=q21 = snap;
+per_frame_15=q22 = flow;
+per_frame_16=q23 = pow(1 - bt, 3) * min(bass_att, 1);
+per_frame_17=q24 = if(above(mdw_bpm, 0), mdw_bar_phase, flow * 0.25 - floor(flow * 0.25));
+per_frame_18=q25 = beats - 1 + 1 - pow(1 - bt, 3);
+per_frame_19=q26 = beats;
+per_frame_20=q30 = max(pixelsy, 100);
+per_frame_21=q31 = aspectx;
+per_frame_22=q32 = aspecty;
+per_frame_23=q1 = 1;
+per_frame_24=q2 = 1;
+per_frame_25=q3 = 1;
+per_frame_26=q4 = 0.6 + 0.6 * min(bass_att, 1.6);
+per_frame_27=dir = if(hit * equal(beats % 8, 0), 0 - (dir + equal(dir, 0)), dir + equal(dir, 0));
+per_frame_28=sdir = sdir + (dir - sdir) * min(dt * 2.5, 1);
+per_frame_29=q5 = 0.016 * sdir;
+per_frame_30=q6 = 0.965 - 0.028 * kick;
+per_frame_31=q7 = 0.17 + 0.05 * sin(flow * 0.4) + 0.05 * kick;
+warp_1=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+warp_2=`// And its waveform at t (0 to 1), -1 to 1.
+warp_3=`float wav(float t) { return tex2D(sampler_fc_main, float2(t, 1 - 9.5 * texsize.w)).y * 2 - 1; }
+warp_4=`float2 turn(float2 p, float a) { float c = cos(a); float s = sin(a); return float2(p.x * c - p.y * s, p.x * s + p.y * c); }
+warp_5=`// The feedback picture at p; nothing from outside it, or from the rows that hold the sound.
+warp_6=`float3 old(float2 p) {
+warp_7=`  float2 e = step(0, p) * step(p, float2(1, 1 - 13 * texsize.w));
+warp_8=`  return tex2D(sampler_fc_main, p).xyz * e.x * e.y;
+warp_9=`}
+warp_10=`shader_body
+warp_11=`{
+warp_12=`  float asp = texsize.x * texsize.w;
+warp_13=`  float2 eye = float2(0.12 * sin(q22 * 0.23), 0.08 * cos(q22 * 0.31));
+warp_14=`  float2 c = (uv_orig - 0.5) * float2(asp, 1) - eye;
+warp_15=`  float r = length(c); float a = atan2(c.y, c.x);
+warp_16=`  float2 from = turn(c, q5 * q2 * (1.4 - r) + 0.004 * sin(a * 6 + q22)) * (1 - (1 - q6) * q2 * (0.7 + r));
+warp_17=`  float3 back = old((from + eye) / float2(asp, 1) + 0.5);
+warp_18=`  back = back * 0.986 - 0.0022;
+warp_19=`  back = lerp(back, back.yzx, 0.012);
+warp_20=`  float t = a / 6.2831853 + 0.5;
+warp_21=`  float w = wav(0.05 + 0.4 * abs(t * 2 - 1));
+warp_22=`  float ring = q7 + w * 0.10 * q4;
+warp_23=`  float line_ = smoothstep(0.0075, 0.001, abs(r - ring)) * q4;
+warp_24=`  float ring2 = q7 * 1.9 - w * 0.14 * q4;
+warp_25=`  float line2 = smoothstep(0.0055, 0.001, abs(r - ring2)) * q4 * 0.7;
+warp_26=`  ret = max(back, line_ * hue(q24 + t * 2) + line2 * hue(q24 + 0.45 - t));
+warp_27=`  if (uv_orig.y > 1 - 12 * texsize.w) {
+warp_28=`    float loud = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 1.5 * texsize.w)).x;
+warp_29=`    float wave = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 4.5 * texsize.w)).y;
+warp_30=`    float was = tex2D(sampler_fc_main, float2(uv_orig.x, 1 - 9.5 * texsize.w)).x;
+warp_31=`    ret = uv_orig.y > 1 - 7 * texsize.w ? float3(0, 0, 0) : float3(max(lerp(was, loud, 0.45), was * 0.90 - 0.002), wave, 0);
+warp_32=`  }
+warp_33=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+comp_8=`// The feedback picture, without the rows that hold the sound.
+comp_9=`float3 pic(float2 p) { float low = 1 - 13.5 * texsize.w; return tex2D(sampler_fc_main, float2(p.x, p.y > low ? 2 * low - p.y : p.y)).xyz; }
+comp_10=`// The picture out of focus, a little (1), more (2) or very much (3); without the light of the rows that hold the sound.
+comp_11=`float3 glow1(float2 p) { return GetBlur1(p) * smoothstep(0.0, 0.05, 1 - p.y); }
+comp_12=`float3 glow2(float2 p) { return GetBlur2(p) * smoothstep(0.0, 0.09, 1 - p.y); }
+comp_13=`float3 glow3(float2 p) { return GetBlur3(p) * smoothstep(0.0, 0.16, 1 - p.y); }
+comp_14=`// Bright light rolls off instead of clipping, and a little noise hides the steps in dark gradients.
+comp_15=`float3 fin(float3 c, float2 p) {
+comp_16=`  c = max(c, 0);
+comp_17=`  c = c * (1 + c * 0.12) / (1 + c * 0.55) * 1.35;
+comp_18=`  return c + (frac(sin(dot(p, float2(12.9898, 78.233)) + time) * 43758.5453) - 0.5) / 160;
+comp_19=`}
+comp_20=`shader_body
+comp_21=`{
+comp_22=`  float asp = texsize.x * texsize.w;
+comp_23=`  float2 px = float2(1 / asp, 1);
+comp_24=`  // The glass is thick in the middle and thin at the edge: its slope from the matte around, plus the folds of your clothes.
+comp_25=`  float2 g = 0; float full = 0;
+comp_26=`  for (int i = 0; i < 12; i++) {
+comp_27=`    float t = 0.5235988 * i;
+comp_28=`    float2 d = float2(cos(t), sin(t));
+comp_29=`    float m = who(uv + d * px * 0.016).w + who(uv + d * px * 0.040).w;
+comp_30=`    g += d * m; full += m;
+comp_31=`  }
+comp_32=`  float4 s = who(uv);
+comp_33=`  float2 e = float2(0.004, 0);
+comp_34=`  float2 fold = float2(dot(who(uv + e.xy).xyz - who(uv - e.xy).xyz, 0.333), dot(who(uv + e.yx * 1.7).xyz - who(uv - e.yx * 1.7).xyz, 0.333));
+comp_35=`  float2 slope = -g * 0.13 - fold * 0.7;
+comp_36=`  float3 n = normalize(float3(slope * q1, 0.62));
+comp_37=`  float2 off = -n.xy * px * 0.30;
+comp_38=`  float cut = 0.16 * q3;
+comp_39=`  float3 back = pic(uv) * 1.0 + glow1(uv) * 0.30 + glow3(uv) * 0.15;
+comp_40=`  float3 through = 0;
+comp_41=`  for (int k = 0; k < 6; k++) {
+comp_42=`    float f = k / 5.0;
+comp_43=`    float3 w = saturate(1.5 - abs(f * 4 - float3(0.5, 2.0, 3.5)) );
+comp_44=`    through += w * (pic(uv + off * (1 - cut + 2 * cut * f)) * 1.3 + glow1(uv + off * (1 - cut + 2 * cut * f)) * 0.5);
+comp_45=`  }
+comp_46=`  through *= 0.55;
+comp_47=`  float thick = saturate(full / 24);
+comp_48=`  float fres = pow(1 - n.z, 2.2);
+comp_49=`  float key = pow(saturate(dot(n, normalize(float3(-0.55, -0.65, 0.75)))), 42);
+comp_50=`  float key2 = pow(saturate(dot(n, normalize(float3(0.7, -0.1, 0.7)))), 26);
+comp_51=`  float3 glass = through * (0.80 + 0.35 * thick) + s.xyz * s.xyz * 0.10;
+comp_52=`  glass += fres * (hue(q24 + n.x * 0.5 + 0.2) * 0.55 + 0.25) * (0.7 + 0.8 * q20);
+comp_53=`  glass += key * 1.1 + key2 * hue(q24 + 0.5) * 0.7;
+comp_54=`  float3 col = lerp(back, glass, s.w);
+comp_55=`  ret = fin(col * 1.2, uv);
+comp_56=`}

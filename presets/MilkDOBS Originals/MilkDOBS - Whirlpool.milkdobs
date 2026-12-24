@@ -1,0 +1,99 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+// MilkDOBS original preset, GPL-3.0-or-later.
+// The drain. The subject is wound around the middle of the picture, tighter
+// with every beat, and what is torn off spirals down after it.
+// The subject is the alpha of sampler_subject.
+mdw_format=1
+mdw_title=MilkDOBS - Whirlpool
+mdw_tags=milkdobs,camera,subject,vortex,feedback
+mdw_renderer=projectm
+mdw_ctl_1_name=Twist
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=scale
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=-2
+mdw_ctl_1_max=2.5
+mdw_ctl_1_default=1
+mdw_ctl_2_name=Pull
+mdw_ctl_2_slot=macro2
+mdw_ctl_2_mode=scale
+mdw_ctl_2_target=q2
+mdw_ctl_2_min=0
+mdw_ctl_2_max=2.5
+mdw_ctl_2_default=1
+mdw_ctl_3_name=Colour
+mdw_ctl_3_slot=macro3
+mdw_ctl_3_mode=scale
+mdw_ctl_3_target=q3
+mdw_ctl_3_min=0
+mdw_ctl_3_max=3
+mdw_ctl_3_default=1
+mdw_ctl_4_name=Subject
+mdw_ctl_4_slot=macro4
+mdw_ctl_4_mode=offset
+mdw_ctl_4_target=q4
+mdw_ctl_4_min=-0.9
+mdw_ctl_4_max=0.1
+mdw_ctl_4_default=0
+fDecay=1.0
+wrap=0
+zoom=1.0
+rot=0.0
+warp=0.0
+fWaveAlpha=0
+ob_size=0
+ib_size=0
+mv_a=0
+per_frame_1=pulse = if(above(mdw_bpm, 0), pow(1 - mdw_beat_phase, 4), min(max(bass_att - 1, 0), 1));
+per_frame_2=q1 = 1.1 * sin(time * 0.45) + 2.4 * pulse * sin(time * 0.45);
+per_frame_3=q2 = 1;
+per_frame_4=q3 = 0.04;
+per_frame_5=q4 = 0.9;
+per_frame_6=q5 = mdw_bar_phase;
+warp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+warp_2=`float4 who(float2 p) {
+warp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+warp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+warp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+warp_6=`}
+warp_7=`float3 hue(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + float3(0, 0.333, 0.667))); }
+warp_8=`// The feedback picture at p; nothing comes in from outside it.
+warp_9=`float3 old(float2 p) {
+warp_10=`  float2 e = step(0, p) * step(p, 1);
+warp_11=`  return tex2D(sampler_fc_main, p).xyz * e.x * e.y;
+warp_12=`}
+warp_13=`shader_body
+warp_14=`{
+warp_15=`  float2 asp = float2(texsize.x * texsize.w, 1);
+warp_16=`  float2 d = (uv_orig - 0.5) * asp;
+warp_17=`  float r = length(d);
+warp_18=`  float a = 0.13 / (0.25 + r * 2);
+warp_19=`  float2 from = float2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) * (1 + 0.014 * q2);
+warp_20=`  float3 back = old(from / asp + 0.5);
+warp_21=`  back = lerp(back, back.zxy, saturate(q3)) * 0.993 - 0.002;
+warp_22=`  back *= smoothstep(0.0, 0.10, r);
+warp_23=`  float4 s = who(uv_orig);
+warp_24=`  float rim = saturate(s.w - tex2D(sampler_fc_subject, uv_orig + (0.5 - uv_orig) * 0.06).w * 0.9 + 0.12) * s.w;
+warp_25=`  ret = lerp(back, lerp(s.xyz * 1.2, hue(q5 + r * 0.9) * (0.35 + lum(s.xyz)), 0.6), rim * 0.85);
+warp_26=`}
+comp_1=`// The subject at p, in its own colours over nothing; nothing outside the picture.
+comp_2=`float4 who(float2 p) {
+comp_3=`  float2 e = smoothstep(-0.002, 0.012, p) * smoothstep(-0.002, 0.012, 1 - p);
+comp_4=`  float4 s = tex2D(sampler_fc_subject, p);
+comp_5=`  return float4(s.xyz, 1) * (s.w * e.x * e.y);
+comp_6=`}
+comp_7=`shader_body
+comp_8=`{
+comp_9=`  float2 asp = float2(texsize.x * texsize.w, 1);
+comp_10=`  float2 d = (uv - 0.5) * asp;
+comp_11=`  float r = length(d);
+comp_12=`  float a = q1 * pow(saturate(1 - r * 1.1), 2);
+comp_13=`  float2 p = float2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) / asp + 0.5;
+comp_14=`  float4 s = who(p);
+comp_15=`  float3 back = tex2D(sampler_main, uv).xyz;
+comp_16=`  ret = back * 1.1 * (1 - s.w * saturate(q4)) + s.xyz * saturate(q4) + GetBlur1(uv) * 0.25;
+comp_17=`}

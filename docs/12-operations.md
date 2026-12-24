@@ -9,7 +9,7 @@ This guide is for **Windows 11 x64 with OBS 33**. What has been measured, what h
 Close OBS first. The installer and zip are built by `tools/package/New-Package.ps1` ([09](09-render-build.md)).
 
 - **Installer:** run `MilkDOBS-<version>-windows-x64-setup.exe`. It is not code-signed, so Windows may warn.
-   - **Cream of the CrOBS** is ticked: 9,741 presets to start with. The next page asks for their folder (`%ProgramData%\MilkDOBS\Presets` unless you change it). Its path can have 61 characters at most.
+   - **Cream of the CrOBS** is ticked: 9,783 presets to start with. The next page asks for their folder (`%ProgramData%\MilkDOBS\Presets` unless you change it). Its path can have 61 characters at most.
 - **Zip:** unzip into `%ProgramData%\obs-studio\plugins\`, so that you get `plugins\milkdobs\milkdobs.dll`. The presets have a zip of their own, `MilkDOBS-<version>-presets.zip`: unzip it into `%ProgramData%\MilkDOBS\Presets`, or anywhere, and choose that folder in the source.
 
 The installer has been tested on a clean CI machine without a GPU: install, install again over the first copy, uninstall, and OBS 33.0.3 loading the module. That test does not show that anything is drawn, and it used the package CI built, not one built on another PC. It has not yet run with the presets.
@@ -51,7 +51,11 @@ Each source has a **Fade** level, and **Fade to** says what fading does:
 
 ## Preset textures from OBS
 
-**Preset texture source** shows one of your video sources (a camera, a video) inside presets that read `sampler_camera` or `sampler_video`. Other presets ignore it, and it then costs nothing.
+**Preset texture source** shows one of your video sources (a camera, a video) inside presets that read `sampler_camera`, `sampler_video` or `sampler_subject`. Other presets ignore it, and it then costs nothing.
+
+**The subject presets** (filter on the tag `subject`) play with you instead of with lines and shapes. Give the camera a background-removal or Chroma Key filter in OBS and they use that cut-out. Without one MilkDOBS guesses who is in front, which needs a calm background.
+
+**A MilkDOBS inside a MilkDOBS:** add a second MilkDOBS source, hide it if you like, and choose it as the first one's Preset texture source. The presets with the tag `world` (Crystal Ball, Cube City, Ringworld, Wormhole, Kaleidoscope Temple) are made for it. Each source has its own preset, macros and quantize. Two sources cannot feed each other.
 
 ## Frame delivery
 
