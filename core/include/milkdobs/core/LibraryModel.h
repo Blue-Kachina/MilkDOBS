@@ -58,7 +58,7 @@ enum class LibraryTab : std::uint8_t { All, Favourites, Rated, Recent, Originals
 /// Which presets a source picks from by itself: Next, Random and auto (docs/06 "Filters"). What somebody chooses by hand
 /// is never held against it.
 struct PresetFilter {
-  std::string text;                  ///< As LibraryQuery::text.
+  std::string text{};                ///< As LibraryQuery::text.
   LibraryTab show = LibraryTab::All;
   std::string tag{};                 ///< Any of these, separated by commas; empty: no filter.
   bool operator==(const PresetFilter&) const = default;
