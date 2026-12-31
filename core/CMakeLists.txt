@@ -76,6 +76,8 @@ include/milkdobs/core/PresetClock.h
   src/LibraryModel.cpp
   include/milkdobs/core/MusicVariables.h
   src/MusicVariables.cpp
+  include/milkdobs/core/MacroDrift.h
+  src/MacroDrift.cpp
   include/milkdobs/core/StripDirector.h
   src/StripDirector.cpp
   include/milkdobs/core/StripAnalysis.h

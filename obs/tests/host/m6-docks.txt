@@ -1,0 +1,48 @@
+# Both docks float, dock and close with their own buttons, and the settings that sit under More, Settings. Needs
+# MILKDOBS_TEST_SHOTS and -Sources 2 -Presets obs\tests\host\presets. About 25 s. Every "test: dock" and "test: library"
+# line must say "done". Each library line ends with where it is: see the comments. Afterwards the first source has
+# auto_mode timed, interval_seconds 47.5, interval_bars 16 and a texture_source_uuid in the saved collection.
+wait_live 90000
+dock show
+dock press library.show
+wait 2000
+dock press library.group.none
+dock press library.sort.rating
+dock press library.sort.name
+dock press library.sort.name
+wait 500
+# one of the two pictures is docked and the other floats: which one comes first depends on OBS's saved layout
+dock press library.menu.floating
+wait 1000
+dock shot library.docks-a
+dock press library.menu.floating
+wait 1000
+dock shot library.docks-b
+# "closed" at the end of this line, and no longer after the next
+dock press library.close
+wait 1000
+dock press library.show
+wait 500
+dock press strip1.more
+wait 500
+dock press strip1.setup
+wait 500
+dock set strip1.auto 2
+wait 1000
+dock set strip1.interval 16
+wait 1000
+dock set strip1.auto 1
+wait 1000
+dock set strip1.interval 47.5
+dock set strip1.texture 1
+wait 1500
+dock shot docks-settings
+dock press size.420x1000
+wait 1000
+dock press master.close
+wait 1000
+dock show
+wait 1000
+dock shot docks-again
+stats
+quit

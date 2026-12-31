@@ -20,8 +20,8 @@ class QWidget;
 
 namespace milkdobs::obs {
 
-/// One entry of the audio-input menu: "none", "mix:1".."mix:6" or an audio source's uuid.
-struct AudioChoice {
+/// One entry of a menu of inputs. Audio: "none", "mix:1".."mix:6" or an audio source's uuid.
+struct InputChoice {
   std::string id;
   std::string name;
 };
@@ -29,9 +29,12 @@ struct AudioChoice {
 /// The settings of one source that the open row shows and the snapshot does not carry.
 struct RowSettings {
   std::string audioId;
+  std::string textureId;         ///< The preset texture source's uuid; "" for none.
   int intervalBars = 8;          ///< Beat and Energy.
   double intervalSeconds = 30.0; ///< Timed and Hybrid.
   std::vector<std::string> tags; ///< Every tag in use among the source's presets.
+  double drift = 0.0;            ///< `macro_drift`, 0-1.
+  std::string driftEvery = "bar";
 };
 
 class DockHost {
@@ -49,7 +52,9 @@ public:
   [[nodiscard]] virtual core::ClockView leaderClock(std::int64_t nowNs) = 0;
   virtual core::Result submit(const core::Command& command) = 0;
 
-  [[nodiscard]] virtual std::vector<AudioChoice> audioInputs() = 0;
+  [[nodiscard]] virtual std::vector<InputChoice> audioInputs() = 0;
+  /// What the presets of strip `id` can show as a texture: "" is none, the others are video sources and scenes.
+  [[nodiscard]] virtual std::vector<InputChoice> textureInputs(const core::StripId& id) = 0;
   [[nodiscard]] virtual RowSettings settingsOf(const core::StripId& id) = 0;
   /// Keeps `audio_source_name` with `audio_source_uuid`, which `set` alone would leave naming the old input.
   virtual void nameAudioInput(const core::StripId& id, const std::string& name) = 0;
@@ -74,6 +79,8 @@ public:
   /// dock has a switch of its own.
   [[nodiscard]] virtual bool floating() = 0;
   virtual void setFloating(bool on) = 0;
+  /// Closes the dock, as OBS's own button does: its Docks menu brings it back.
+  virtual void closeDock() = 0;
 };
 
 } // namespace milkdobs::obs

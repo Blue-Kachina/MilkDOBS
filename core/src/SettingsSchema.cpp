@@ -99,6 +99,9 @@ const std::vector<Spec>& specs() {
     }
     // The preset macro_1 to macro_8 were set for, as preset_live names it. Any other preset starts at its own defaults.
     s.push_back(text("macro_preset", 1024));
+    // D60: how far the named macros drift from those values on the beat grid (0 is off), and how often.
+    s.push_back(real("macro_drift", 0.0, 0.0, 1.0));
+    s.push_back(choice("macro_drift_every", {"beat", "bar", "4bars"}, "bar"));
     s.push_back(real("look_hue", 0.0, -180.0, 180.0));
     s.push_back(real("look_sat", 1.0, 0.0, 2.0));
     s.push_back(real("look_bright", 1.0, 0.0, 2.0));

@@ -1,0 +1,38 @@
+# Macro drift (D60): presets\drift has one preset whose red is Macro 1. Run with -Presets obs\tests\host\presets\drift,
+# -Settings @{auto_mode='manual'} and MILKDOBS_TEST_SHOTS; about 55 s. Pass: every test: dock line says done; repeats=0;
+# the screenshots have the same red before drift is set, different reds while it is on, and the first red again after.
+wait_live 90000
+wait 4000
+dock show
+wait 3000
+dock press strip1.more
+wait 1000
+stats
+screenshot
+wait 2100
+screenshot
+wait 2100
+screenshot
+wait 10000
+stats
+dock set strip1.driftEvery 0
+dock set strip1.drift 1
+wait 6000
+dock shot drift
+screenshot
+wait 2100
+screenshot
+wait 2100
+screenshot
+wait 2100
+screenshot
+wait 2100
+screenshot
+wait 10000
+stats
+dock set strip1.drift 0
+wait 3000
+screenshot
+wait 1500
+stats
+quit

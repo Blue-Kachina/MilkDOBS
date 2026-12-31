@@ -90,6 +90,62 @@ Beat times live in audio time. They are mapped to video time with the same times
 
 **The take-timing check (T14).** The deck trace records `fired_at_V` against the target `Vb`, and the error has to be 0 frames. This can't slip by more than a frame silently: a late READY makes it slip by a whole boundary, which is visible and logged.
 
+## Macro drift
+
+**D60. Built on 31 December 2026. The user tried it the same day and said it looks good; the defaults stay.**
+
+A preset held for many bars tends to settle into a loop. Drift moves a few of its macros a little, in time with the music, so it keeps changing between takes. It must read as someone gently playing the knobs, not as jitter.
+
+### What the user sees
+
+| Setting | Key | Values |
+|---|---|---|
+| Macro drift | `macro_drift` | 0–1, default **0** (off). The largest move is a quarter of this, so 0.4 moves a macro by at most 0.1 either way. |
+| Drift every | `macro_drift_every` | `beat`, `bar` (default), `4bars` |
+
+- Each step, at most two macros get a new target. A move starts on the boundary and glides there over one beat, eased at both ends.
+- `beat` is the liveliest choice and the most likely to look restless.
+- The setting is per source. It is in the properties dialog under Look, and in the controller below the macro knobs.
+- The knobs keep showing the values that are set. They do not move with the drift.
+
+### Rules
+
+1. **Drift is an offset.** It is added to the value in `macro_N` on its way to the preset. It never writes a setting, so `macro_drift` 0 gives exactly the picture without it.
+2. **Only named macros move,** which are those the preset has a control on. A preset loaded without its controls (the plain retry, D49) has none. A plain `.milk` is converted while it is prepared (D49), so it drifts too.
+3. **The result stays in 0–1.** A target past an end is reflected back.
+4. **A knob that moves stops drifting.** When a macro's set value changes on the deck (a hand or a command), its offset returns to 0 at once and stays there until the second bar boundary after the last change. A newly loaded preset is another matter: it starts with no offset and no wait, so after a take it is usually drifting already, under the blend.
+5. **No beat, no drift.** With an invalid clock the offsets glide to 0.
+6. **No jumps.** Except as in rule 4, where the value itself has just changed, the offset changes by no more than a set amount each frame, also when the clock locks again, the leader changes or a parked deck resumes.
+7. **A source follows its own grid,** or the leader's when `follow_leader` is on.
+
+### Where it goes
+
+- **Core** (`core/MacroDrift.h`, no OBS, GL or projectM): `driftShape` gives each macro's target at a beat position, from the mask of named macros, the step length and a seed; the same inputs give the same result. Targets are dealt two to a step, round the named macros in turn. `MacroDrift` adds the amount and keeps the state for rules 4 and 6. The seed comes from the source and the preset, so two sources do not move together.
+- **Beat position:** from `ClockView`: `nextBarIndex × beatsPerBar + nextBeatInBar`, less the part of a beat still to run until `nextBeatNs`.
+- **Deck:** the adapter's `inputs` callback runs one `MacroDrift` per deck over the macros it already reads each frame, on that deck's thread. There is no allocation, lock or log there.
+- **Adapter:** the mask of named macros is published with the macro values, for each slot. The grid for rule 7 is published once a video frame.
+- **Commands:** none new. The existing `set` verb carries both keys, so the dock, websocket and OSC use the same command ([07](07-control-api.md)).
+- **Persistence:** older scene collections have neither key and read as off. Neither key rebuilds the decks. No change to the preset format.
+
+### Not in the first version
+
+- A per-control opt-out in the preset (for controls that count things and would pop). It needs a new `mdw_ctl_N_*` key, and the preset format is a contract.
+- A toggle hotkey.
+- Knobs that show the drifted value.
+- Drift driven by energy or drops.
+
+### Tests
+
+- **Core** (`MacroDriftTests.cpp`): amount 0 returns the set values exactly; results stay in 0–1; same inputs, same output; unnamed macros never move; no frame-to-frame step above the limit, including across a clock that locks again; no beat glides to 0; a changed value clears that macro's offset.
+- **Settings:** the two keys round-trip, and a collection without them reads as off (T52).
+- **Host** (`m6-drift.txt`): a click track, a preset whose red is Macro 1, drift set from the dock to 1 and `beat`; the red holds still with drift off and moves with it on, with no repeats. T20 with drift on has not been run.
+- **By eye:** done on 31 December 2026. The user's verdict was "Looks good": off by default, `bar`, and a largest move of a quarter stay. The settings, presets and music tried were not recorded.
+
+### Open questions
+
+- Whether `beat` is worth offering at all.
+- Whether some converted controls look bad when they move. Counting controls in hand-written presets are the likely ones.
+
 ## Silence and missing audio
 
 - Silence, or no tap, means the Director goes "idle":

@@ -9,6 +9,8 @@
 #include <QAbstractItemModel>
 #include <QPersistentModelIndex>
 #include <QTreeView>
+#include <QWidget>
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -18,6 +20,8 @@
 #include <vector>
 
 #include "milkdobs/core/LibraryModel.h"
+
+class QPushButton;
 
 namespace milkdobs::obs {
 
@@ -60,8 +64,6 @@ public:
   /// True when a badge changed.
   bool setPlaying(LibraryPlaying playing);
   [[nodiscard]] core::LibraryGroup group() const noexcept { return group_; }
-  using QAbstractItemModel::sort; // the overload below does not replace it
-  [[nodiscard]] core::LibrarySort sort() const noexcept { return sort_; }
 
   // ---- By row
   [[nodiscard]] int rows() const noexcept { return static_cast<int>(shown_.size()); }
@@ -112,10 +114,42 @@ private:
   std::vector<core::LibraryBranch> branches_;
   std::vector<Node> nodes_{Node{}}; // [0] is the root
   core::LibraryGroup group_ = core::LibraryGroup::None;
-  core::LibrarySort sort_ = core::LibrarySort::Name;
   LibraryPlaying playing_;
   std::map<int, QString> live_; // by node
   std::map<int, QString> next_;
+};
+
+/// How wide the columns after the name are.
+struct LibraryColumns {
+  int rating = 0;
+  int speed = 0;
+  bool operator==(const LibraryColumns&) const = default;
+};
+
+/// The names of the columns, above the list. A click sorts by that one; a click on the one it is sorted by turns it
+/// round.
+class LibraryHeadings final : public QWidget {
+public:
+  LibraryHeadings(QWidget* parent, std::function<QString(const char*)> text, std::function<void()> changed);
+  [[nodiscard]] core::LibrarySort sort() const noexcept { return sort_; }
+  [[nodiscard]] bool reversed() const noexcept { return reversed_; }
+  /// The list has an order of its own (Recent), so there is nothing to choose.
+  void setFixedOrder(bool on);
+  [[nodiscard]] LibraryColumns columns() const;
+  /// `right`: what the list keeps free at its right, for the scroll bar.
+  void align(int right);
+
+private:
+  struct Heading {
+    core::LibrarySort sort;
+    QPushButton* button;
+  };
+  void showOrder();
+  std::function<QString(const char*)> text_;
+  std::array<Heading, 3> headings_{};
+  core::LibrarySort sort_ = core::LibrarySort::Name;
+  bool reversed_ = false;
+  bool fixed_ = false;
 };
 
 class LibraryTree final : public QTreeView {
@@ -125,6 +159,7 @@ public:
     std::function<void(const std::string& preset)> heart;
     std::function<void()> cue; ///< Double-click or Enter on a preset.
     std::function<void()> opened; ///< A heading was opened or closed.
+    std::function<void()> resized; ///< Also when the scroll bar comes or goes.
   };
   LibraryTree(QWidget* parent, LibraryList* list, std::function<QString(const char*)> text, Hooks hooks);
 
@@ -142,6 +177,7 @@ public:
   void toggle(const QModelIndex& index) { setExpanded(index, !isExpanded(index)); }
   /// Where a preset's heart is, in the viewport.
   [[nodiscard]] QRect heartRect(const QModelIndex& index) const;
+  void setColumns(const LibraryColumns& columns);
 
 protected:
   void drawRow(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
@@ -153,6 +189,7 @@ protected:
   bool viewportEvent(QEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
   void currentChanged(const QModelIndex& current, const QModelIndex& previous) override;
+  void resizeEvent(QResizeEvent* event) override;
 
 private:
   [[nodiscard]] bool opensByDefault(const QModelIndex& index, std::size_t innerGroups) const;
@@ -170,6 +207,7 @@ private:
   bool searching_ = false;
   bool applying_ = false;
   bool swallow_ = false;
+  LibraryColumns columns_;
   QPersistentModelIndex hover_;
 };
 

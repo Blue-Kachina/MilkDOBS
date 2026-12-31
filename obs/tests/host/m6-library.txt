@@ -18,13 +18,13 @@ dock set library.tab 3
 wait 1000
 dock shot library.4-recent
 dock set library.tab 0
-dock set library.sort prepare
+dock press library.sort.prepare
 wait 500
 dock shot library.5-prepare-times
 cmd rate 4
 wait 1000
 dock set library.tab 2
-dock set library.sort rating
+dock press library.sort.rating
 wait 500
 dock shot library.6-rated
 stats

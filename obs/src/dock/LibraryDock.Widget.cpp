@@ -3,11 +3,13 @@
 
 #include "dock/LibraryDock.Widget.h"
 
+#include <QAction>
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPainter>
 #include <QScrollBar>
 #include <QShortcut>
@@ -111,17 +113,27 @@ LibraryWidget::LibraryWidget(Hooks hooks, QWidget* parent)
   auto* all = new QVBoxLayout(this);
   all->setContentsMargins(4, 4, 4, 4);
   all->setSpacing(kGap);
+  auto* logo = new LogoBanner(this);
+  logo->setObjectName(QStringLiteral("library.logo"));
+  logo->setAccessibleName(hooks_.text("Logo"));
+  all->addWidget(logo);
   all->addWidget(buildHeader());
+  auto* list = new QVBoxLayout;
+  list->setSpacing(0);
+  headings_ = new LibraryHeadings(this, hooks_.text, [this] { requery(); });
+  list->addWidget(headings_);
   tree_ = new LibraryTree(this,
                           list_.get(),
                           hooks_.text,
                           {.choose = [this](const std::string&) { updateEditor(); },
                            .heart = [this](const std::string& preset) { toggleFavourite(list_->rowOf(preset)); },
                            .cue = [this] { cueCurrent(); },
-                           .opened = [this] { updateGroups(); }});
+                           .opened = [this] { updateGroups(); },
+                           .resized = [this] { alignHeadings(); }});
   tree_->setObjectName(QStringLiteral("library.list"));
   tree_->setAccessibleName(hooks_.text("List"));
-  all->addWidget(tree_, 1);
+  list->addWidget(tree_, 1);
+  all->addLayout(list, 1);
   folders_ = new FolderTagsPanel(this,
                                  {.text = hooks_.text,
                                   .changed = [this](std::set<std::string> off) { setFoldersOff(std::move(off)); },
@@ -149,15 +161,9 @@ QWidget* LibraryWidget::buildHeader() {
 
   auto* head = new QHBoxLayout;
   head->setSpacing(6);
-  auto* words = new QVBoxLayout;
-  words->setSpacing(0);
   auto* title = new QLabel(text("Heading"), card);
   title->setStyleSheet(QStringLiteral("font-size: 18px; font-weight: bold;"));
-  words->addWidget(title);
-  status_ = new ElidedLabel(card);
-  status_->setObjectName(QStringLiteral("library.status"));
-  words->addWidget(status_);
-  head->addLayout(words, 1);
+  head->addWidget(title, 1);
   auto* reach = groove(head, card);
   reachButtons_ = new QButtonGroup(this);
   for (const auto& [id, name, key, help] :
@@ -175,7 +181,28 @@ QWidget* LibraryWidget::buildHeader() {
     messageOver_->stop();
     updateStatus();
   });
+  auto* ends = new QHBoxLayout;
+  ends->setSpacing(0);
+  auto* more = makeMenuButton(card, QStringLiteral("library.more"), text("Menu"));
+  auto* menu = new QMenu(more);
+  menu->setToolTipsVisible(true);
+  floating_ = menu->addAction(text("Floating"));
+  floating_->setObjectName(QStringLiteral("library.menu.floating"));
+  floating_->setCheckable(true);
+  floating_->setToolTip(text("Floating.Help"));
+  connect(floating_, &QAction::triggered, this, [this](bool on) { hooks_.setFloating(on); });
+  more->setMenu(menu);
+  ends->addWidget(more);
+  close_ = makeCloseButton(card, QStringLiteral("library.close"), text("Close"));
+  close_->setToolTip(text("Close.Help"));
+  close_->hide();
+  connect(close_, &QPushButton::clicked, this, [this] { hooks_.close(); });
+  ends->addWidget(close_);
+  head->addLayout(ends);
   lines->addLayout(head);
+  status_ = new ElidedLabel(card);
+  status_->setObjectName(QStringLiteral("library.status"));
+  lines->addWidget(status_);
 
   search_ = new SearchBox(card, text("Search.clear"));
   search_->setObjectName(QStringLiteral("library.search"));
@@ -204,11 +231,6 @@ QWidget* LibraryWidget::buildHeader() {
   combo(tag_, "library.tags", "Tags");
   tag_->setFocusPolicy(Qt::StrongFocus); // for typing
   tag_->setToolTip(text("Tags.Help"));
-  sort_ = combo(new QComboBox(card), "library.sort", "Sort");
-  for (const auto sort : {core::LibrarySort::Name, core::LibrarySort::Rating, core::LibrarySort::PrepareTime}) {
-    const std::string name(core::librarySortName(sort));
-    sort_->addItem(text(("Sort." + name).c_str()), qs(name));
-  }
   clear_ = makeButton(card, QStringLiteral("library.filters.clear"), text("Filters.clear"), text("Filters.clear.Help"));
   setLook(clear_, {.height = kMinTarget + 2, .flat = true, .pad = 8});
   clear_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
@@ -251,7 +273,6 @@ QWidget* LibraryWidget::buildHeader() {
   connect(search_, &QLineEdit::textChanged, this, [this] { requery(); });
   connect(which_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
   connect(tag_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
-  connect(sort_, &QComboBox::currentIndexChanged, this, [this] { requery(); });
   connect(clear_, &QPushButton::clicked, this, [this] { setFilter({}); });
   connect(groups_, &QButtonGroup::idClicked, this, [this](int id) { setGroup(static_cast<core::LibraryGroup>(id)); });
   connect(foldersButton_, &QPushButton::clicked, this, [this](bool on) { showFolders(on); });
@@ -360,6 +381,17 @@ void LibraryWidget::resizeEvent(QResizeEvent* event) {
   groupBy_->setHidden(grouping_->sizeHint().width() + caption > grouping_->parentWidget()->contentsRect().width() - 18);
 }
 
+/// The list loses the scroll bar's width to it, and the headings are not in the list.
+void LibraryWidget::alignHeadings() {
+  headings_->align(tree_->width() - tree_->viewport()->width());
+  tree_->setColumns(headings_->columns());
+}
+
+void LibraryWidget::setFloats(bool on) {
+  floating_->setChecked(on);
+  close_->setVisible(on);
+}
+
 void LibraryWidget::setFilter(const core::PresetFilter& filter) {
   filling_ = true;
   search_->setText(qs(filter.text));
@@ -383,8 +415,9 @@ void LibraryWidget::requery() {
   core::LibraryQuery query;
   query.text = search_->text().toStdString();
   query.tab = static_cast<core::LibraryTab>(std::max(0, which_->currentIndex()));
-  query.sort =
-      core::parseLibrarySort(sort_->currentData().toString().toStdString()).value_or(core::LibrarySort::Name);
+  query.sort = headings_->sort();
+  query.reversed = headings_->reversed();
+  headings_->setFixedOrder(query.tab == core::LibraryTab::Recent);
   if (const QString tag = tag_->currentData().toString(); !tag.isEmpty()) {
     query.tags = core::PresetMetadata::parseTags(tag.toStdString()); // a source's filter can have several
   }
@@ -434,6 +467,7 @@ void LibraryWidget::showFolders(bool on) {
   const bool hadFocus = folders_->isAncestorOf(focusWidget());
   folders_->setVisible(on);
   tree_->setVisible(!on);
+  headings_->setVisible(!on);
   if (on) {
     folders_->takeFocus();
   } else if (hadFocus) {

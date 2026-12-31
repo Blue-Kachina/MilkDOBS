@@ -203,6 +203,7 @@ private:
   std::vector<std::pair<int, QAction*>> menuFps_;
   QAction* menuProgramFirst_ = nullptr;
   QAction* menuFloating_ = nullptr;
+  QPushButton* close_ = nullptr; ///< Only while the dock floats: docked, it is a part of OBS's window.
   Knob crossfade_;
 };
 

@@ -474,10 +474,19 @@ std::vector<std::size_t> LibraryModel::query(const LibraryQuery& query) const {
     const Entry& x = presets_[a];
     const Entry& y = presets_[b];
     if (query.sort == LibrarySort::Rating && x.info.rating != y.info.rating) {
-      return x.info.rating > y.info.rating;
+      if (x.info.rating == 0 || y.info.rating == 0) {
+        return y.info.rating == 0;
+      }
+      return query.reversed ? x.info.rating < y.info.rating : x.info.rating > y.info.rating;
     }
     if (query.sort == LibrarySort::PrepareTime && x.prepareMs != y.prepareMs) {
-      return x.prepareMs && (!y.prepareMs || *x.prepareMs < *y.prepareMs);
+      if (!x.prepareMs || !y.prepareMs) {
+        return x.prepareMs.has_value();
+      }
+      return query.reversed ? *x.prepareMs > *y.prepareMs : *x.prepareMs < *y.prepareMs;
+    }
+    if (query.sort == LibrarySort::Name && query.reversed && x.nameKey != y.nameKey) {
+      return x.nameKey > y.nameKey;
     }
     return x.nameKey != y.nameKey ? x.nameKey < y.nameKey : x.preset.id < y.preset.id;
   });

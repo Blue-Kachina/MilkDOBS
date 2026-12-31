@@ -85,7 +85,9 @@ void exercise(const std::string& folder, int expected) {
                                store.edit(command.verb, command.args);
                                return true;
                              },
-                             [&](const core::LibraryView& view) { store.setView(view); }});
+                             [&](const core::LibraryView& view) { store.setView(view); },
+                             [](bool) {},
+                             [] {}});
   widget.resize(600, 500);
   widget.show();
 
@@ -105,9 +107,13 @@ void exercise(const std::string& folder, int expected) {
 
   auto* search = widget.findChild<QLineEdit*>("library.search");
   auto* tabs = widget.findChild<QComboBox*>("library.tab");
-  auto* sort = widget.findChild<QComboBox*>("library.sort");
+  std::vector<QAbstractButton*> sorts;
+  for (const char* name : {"library.sort.rating", "library.sort.prepare", "library.sort.name"}) {
+    sorts.push_back(widget.findChild<QAbstractButton*>(name));
+    REQUIRE(sorts.back() != nullptr);
+  }
   auto* view = widget.findChild<QTreeView*>("library.list");
-  REQUIRE((search && tabs && sort && view));
+  REQUIRE((search && tabs && view));
 
   double worstKey = 0.0;
   const auto step = [&](auto&& work) {
@@ -124,8 +130,9 @@ void exercise(const std::string& folder, int expected) {
                               QString()}) {
     step([&] { search->setText(text); });
   }
-  for (int i = 0; i < sort->count(); ++i) {
-    step([&] { sort->setCurrentIndex(i); });
+  for (auto* sort : sorts) {
+    step([&] { sort->click(); });
+    step([&] { sort->click(); }); // and the other way round
   }
   for (int i = tabs->count() - 1; i >= 0; --i) {
     step([&] { tabs->setCurrentIndex(i); });

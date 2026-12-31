@@ -1,0 +1,25 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+mdw_format=1
+mdw_title=drift red
+mdw_ctl_1_name=Red
+mdw_ctl_1_slot=macro1
+mdw_ctl_1_mode=offset
+mdw_ctl_1_target=q1
+mdw_ctl_1_min=-0.5
+mdw_ctl_1_max=0.5
+mdw_ctl_1_default=0
+fDecay=1.0
+fWaveAlpha=0.0
+per_frame_1=q1=0.5;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    ret = float3(0.2, 0.2, 0.2);
+warp_4=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    ret = float3(q1, 0.2, 0.2);
+comp_4=`}

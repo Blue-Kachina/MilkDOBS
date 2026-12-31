@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The MilkDOBS contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "milkdobs/core/LibraryModel.h"
@@ -89,6 +91,16 @@ TEST_CASE("sort by name, rating or the last prepare time", "[library]") {
   library.setPrepareTime("bundle:MilkDOBS Originals/Fractal Sea.milkdawp", 312.0F);
   CHECK(names(library, {"", LibraryTab::All, {}, LibrarySort::PrepareTime}) ==
         Names{"Grid Pulse", "Fractal Sea", "ember lotus", "Geiss - Shockwaves"});
+
+  // The other way round: what has no rating or no time stays at the end.
+  CHECK(names(library, {"", LibraryTab::All, {}, LibrarySort::PrepareTime, true}) ==
+        Names{"Fractal Sea", "Grid Pulse", "ember lotus", "Geiss - Shockwaves"});
+  auto byName = names(library, {"", LibraryTab::All});
+  std::reverse(byName.begin(), byName.end());
+  CHECK(names(library, {"", LibraryTab::All, {}, LibrarySort::Name, true}) == byName);
+  const auto worstFirst = names(library, {"", LibraryTab::All, {}, LibrarySort::Rating, true});
+  CHECK(worstFirst.front() == "Grid Pulse"); // 3 stars; the others have more, or none
+  CHECK(worstFirst.back() == "Geiss - Shockwaves");
 
   // A rescan keeps the times, the ratings and the recent list.
   library.setPresets({{"C:\\mine\\Grid Pulse.milk"}, {"C:\\mine\\Grid Pulse.milk"}});

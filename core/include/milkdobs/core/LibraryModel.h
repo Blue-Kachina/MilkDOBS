@@ -117,6 +117,7 @@ struct LibraryQuery {
   LibraryTab tab = LibraryTab::All;
   std::vector<std::string> tags = {}; ///< Any of these; empty: no filter.
   LibrarySort sort = LibrarySort::Name;
+  bool reversed = false; ///< The other way round. Presets without a rating or a time stay last.
 };
 
 struct LibraryRow {

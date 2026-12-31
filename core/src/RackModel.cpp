@@ -151,6 +151,21 @@ std::vector<Command> rackCommands(RackAction action, const Target& target, const
       set("filter_show", "all");
       set("tag_filter", {});
       break;
+    case RackAction::IntervalBars:
+      set("interval_bars", numberText(value.number), value.number);
+      break;
+    case RackAction::IntervalSeconds:
+      set("interval_seconds", numberText(value.number), value.number);
+      break;
+    case RackAction::TextureInput:
+      set("texture_source_uuid", value.text);
+      break;
+    case RackAction::MacroDrift:
+      set("macro_drift", numberText(value.number), value.number);
+      break;
+    case RackAction::MacroDriftEvery:
+      set("macro_drift_every", value.text);
+      break;
   }
   return out;
 }

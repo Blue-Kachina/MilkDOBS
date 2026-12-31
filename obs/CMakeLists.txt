@@ -127,6 +127,7 @@ if(MILKDOBS_QT_DIR OR NOT WIN32)
   target_link_libraries(milkdobs_dock_widgets PUBLIC milkdobs_obs_logic milkdobs_core Qt6::Widgets PRIVATE milkdobs_dock_images milkdobs_warnings)
   set_target_properties(milkdobs_dock_widgets PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_sources(milkdobs PRIVATE src/dock/ControllerDock.h src/dock/ControllerDock.cpp
+                                  src/dock/DockPlacement.h src/dock/DockPlacement.cpp
                                   src/dock/SourceDisplay.h src/dock/SourceDisplay.cpp
                                   src/dock/LibraryDock.h src/dock/LibraryDock.cpp)
   target_link_libraries(milkdobs PRIVATE milkdobs_dock_widgets Qt6::Widgets)

@@ -54,6 +54,7 @@ New-Item -ItemType Directory -Force $captures | Out-Null
 [General]
 FirstRun=true
 ConfirmOnExit=false
+WarnedAboutClosingDocks=true
 
 [Basic]
 Profile=M3

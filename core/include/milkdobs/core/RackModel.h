@@ -61,8 +61,13 @@ enum class RackAction : std::uint8_t {
   FilterTag,  ///< value.text: a tag, or "" for any.
   FilterClear, ///< All three.
   ReachSide,   ///< value.text: "any", "a" or "b".
+  IntervalBars,    ///< value.number: 1-64, for Beat and Energy.
+  IntervalSeconds, ///< value.number: 1-3600, for Timed and Hybrid.
+  TextureInput,    ///< value.text: a video source's uuid, or "" for none.
+  MacroDrift,      ///< value.number: 0-1.
+  MacroDriftEvery, ///< value.text: "beat", "bar" or "4bars".
 };
-inline constexpr RackAction kLastRackAction = RackAction::ReachSide;
+inline constexpr RackAction kLastRackAction = RackAction::MacroDriftEvery;
 
 /// What a control with a value sends along.
 struct RackValue {

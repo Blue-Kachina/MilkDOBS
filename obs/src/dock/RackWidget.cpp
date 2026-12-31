@@ -333,13 +333,18 @@ void RackWidget::buildHeader(QVBoxLayout* into) {
   message_->setRight();
   line->addWidget(message_, 1);
 
-  auto* more = makeButton(this, QStringLiteral("master.more"), {}, t("Menu"));
-  setLook(more, {.height = kMinTarget, .width = kMinTarget, .flat = true});
-  setGlyph(more, Glyph::More);
-  more->setStyleSheet(more->styleSheet() + QStringLiteral(" QPushButton::menu-indicator { width: 0px; image: none; }"));
+  auto* ends = new QHBoxLayout;
+  ends->setSpacing(0);
+  line->addLayout(ends);
+  auto* more = makeMenuButton(this, QStringLiteral("master.more"), t("Menu"));
   buildMenu(more);
   more->setMenu(menu_);
-  line->addWidget(more);
+  ends->addWidget(more);
+  close_ = makeCloseButton(this, QStringLiteral("master.close"), t("Close"));
+  close_->setToolTip(t("Close.Help"));
+  close_->setVisible(host_.floating());
+  connect(close_, &QPushButton::clicked, this, [this] { host_.closeDock(); });
+  ends->addWidget(close_);
 }
 
 void RackWidget::clearFilters() {
@@ -754,7 +759,9 @@ void RackWidget::refreshMaster(const core::MasterState& m, std::int64_t nowNs) {
     action->setChecked(prefs_.filter == filter);
   }
   menuProgramFirst_->setChecked(prefs_.programFirst);
-  menuFloating_->setChecked(host_.floating());
+  const bool floats = host_.floating();
+  menuFloating_->setChecked(floats);
+  close_->setVisible(floats);
   for (const auto& [fps, action] : menuFps_) {
     action->setChecked(prefs_.thumbnailFps == fps);
   }
@@ -1080,6 +1087,10 @@ bool RackWidget::set(const std::string& control, double value) {
     }
     if (auto* spin = qobject_cast<QSpinBox*>(widget)) {
       spin->setValue(static_cast<int>(value));
+      return true;
+    }
+    if (auto* spin = qobject_cast<QDoubleSpinBox*>(widget)) {
+      spin->setValue(value);
       return true;
     }
   }

@@ -195,6 +195,11 @@ TEST_CASE("every control of docs/06 sends a command the bus takes", "[rack][bus]
       {RackAction::FilterTag, {0.0, "calm", 0}, {Verb::Set}},
       {RackAction::FilterClear, {}, {Verb::Set, Verb::Set, Verb::Set}},
       {RackAction::ReachSide, {0.0, "b", 0}, {Verb::MasterSide}},
+      {RackAction::IntervalBars, {16.0, "", 0}, {Verb::Set}},
+      {RackAction::IntervalSeconds, {12.5, "", 0}, {Verb::Set}},
+      {RackAction::TextureInput, {0.0, "camera-uuid", 0}, {Verb::Set}},
+      {RackAction::MacroDrift, {0.4, "", 0}, {Verb::Set}},
+      {RackAction::MacroDriftEvery, {0.0, "4bars", 0}, {Verb::Set}},
   };
   REQUIRE(controls.size() ==
           static_cast<std::size_t>(kLastRackAction) + 1); // a new action needs a row here
@@ -236,6 +241,15 @@ TEST_CASE("rack controls with a value carry it", "[rack]") {
   CHECK(first(RackAction::FilterShow, {0.0, "rated", 0}).args.value == "rated");
   CHECK(first(RackAction::FilterTag, {0.0, "calm", 0}).args.text == "tag_filter");
   CHECK(rackCommands(RackAction::FilterClear, one).at(1).args.value == "all");
+  CHECK(first(RackAction::IntervalBars, {16.0, "", 0}).args.text == "interval_bars");
+  CHECK(first(RackAction::IntervalBars, {16.0, "", 0}).args.value == "16");
+  CHECK(first(RackAction::IntervalSeconds, {12.5, "", 0}).args.text == "interval_seconds");
+  CHECK(first(RackAction::IntervalSeconds, {12.5, "", 0}).args.value == "12.5");
+  CHECK(first(RackAction::TextureInput, {0.0, "camera-uuid", 0}).args.text == "texture_source_uuid");
+  CHECK(first(RackAction::TextureInput).args.value.empty()); // none
+  CHECK(first(RackAction::MacroDrift, {0.4, "", 0}).args.text == "macro_drift");
+  CHECK(first(RackAction::MacroDriftEvery, {0.0, "4bars", 0}).args.text == "macro_drift_every");
+  CHECK(first(RackAction::MacroDriftEvery, {0.0, "4bars", 0}).args.value == "4bars");
 }
 
 TEST_CASE("one side of the rack: its strips and those without a side, and no selection that nobody sees", "[rack]") {

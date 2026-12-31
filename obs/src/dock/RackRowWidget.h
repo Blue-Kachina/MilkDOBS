@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 
+#include "dock/DockHost.h"
 #include "dock/DockWidgets.h"
 #include "milkdobs/core/RackModel.h"
 
@@ -24,6 +25,7 @@ class QVBoxLayout;
 
 namespace milkdobs::obs {
 
+class IntervalBox;
 class RackWidget;
 
 class RackRowWidget final : public Card {
@@ -123,7 +125,12 @@ private:
   std::array<Knob, 8> macros_;
   std::array<ElidedLabel*, 8> macroNames_{};
   void nameMacro(std::size_t index, const core::RackRow& row);
+  Knob drift_;
+  double driftShown_ = 0.0; ///< What the settings last said, or what was sent since.
+  QLabel* driftValue_ = nullptr;
+  QComboBox* driftEvery_ = nullptr;
   QComboBox* audio_ = nullptr;
+  QComboBox* texture_ = nullptr;
   QLineEdit* filterText_ = nullptr;
   QTimer* filterTyped_ = nullptr; // runs from the last letter until the text is sent
   QComboBox* filterShow_ = nullptr;
@@ -134,7 +141,10 @@ private:
   std::string filterTextShown_;
   QLabel* beat_ = nullptr;
   QComboBox* auto_ = nullptr;
-  QLabel* interval_ = nullptr;
+  IntervalBox* interval_ = nullptr;
+  QLabel* held_ = nullptr; ///< "on hold", beside the interval.
+  core::StripSnapshot::Mode modeShown_ = core::StripSnapshot::Mode::Manual;
+  void showInterval(core::StripSnapshot::Mode mode, const RowSettings& settings);
   ElidedLabel* summary_ = nullptr;
   QPushButton* setup_ = nullptr;
   QWidget* setupBox_ = nullptr; // audio, auto, link and follow: a second step

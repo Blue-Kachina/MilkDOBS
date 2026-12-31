@@ -19,6 +19,7 @@
 #include "dock/LibraryDock.List.h"
 #include "dock/LibraryDock.Store.h"
 
+class QAction;
 class QButtonGroup;
 class QComboBox;
 class QHBoxLayout;
@@ -54,6 +55,9 @@ public:
     std::function<bool(const core::Command& command)> edit;
     /// Keep how the library is looked at.
     std::function<void(const core::LibraryView& view)> keep;
+    /// Makes the dock a window of its own, or puts it back in OBS's.
+    std::function<void(bool on)> setFloating;
+    std::function<void()> close;
   };
 
   explicit LibraryWidget(Hooks hooks, QWidget* parent = nullptr);
@@ -64,6 +68,8 @@ public:
   void apply(LibraryChanges changes);
   void setPlaying(LibraryPlaying playing);
   void setReach(LibraryReach reach);
+  /// Whether the dock is a window of its own now.
+  void setFloats(bool on);
   /// Shown for a few seconds in place of where a cue goes.
   void setMessage(const QString& message);
   void focusSearch();
@@ -99,6 +105,7 @@ private:
   QWidget* buildFooter();
   void fillTags();
   void requery();
+  void alignHeadings();
   void setFoldersOff(std::set<std::string> off);
   void updateCount();
   void updateEditor();
@@ -110,6 +117,8 @@ private:
   LibraryReach reach_;
   std::unique_ptr<LibraryList> list_;
   ElidedLabel* status_ = nullptr;
+  QAction* floating_ = nullptr;
+  QPushButton* close_ = nullptr;
   QTimer* messageOver_;
   QButtonGroup* reachButtons_ = nullptr;
   SearchBox* search_ = nullptr;
@@ -118,10 +127,10 @@ private:
   QPushButton* clear_ = nullptr;
   QHBoxLayout* grouping_ = nullptr;
   QLabel* groupBy_ = nullptr; // gives way to the names after it in a narrow dock
-  QComboBox* sort_ = nullptr;
   QButtonGroup* groups_ = nullptr;
   QPushButton* foldersButton_ = nullptr;
   QPushButton* foldAll_ = nullptr;
+  LibraryHeadings* headings_ = nullptr;
   LibraryTree* tree_ = nullptr;
   FolderTagsPanel* folders_ = nullptr;
   ElidedLabel* name_ = nullptr;

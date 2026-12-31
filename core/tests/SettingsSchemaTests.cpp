@@ -174,6 +174,8 @@ TEST_CASE("defaults: every documented key has its documented default", "[core][s
     CHECK(d.number(macro) == 0.0);
   }
   CHECK(d.text("macro_preset").empty()); // a collection saved without the key: every preset starts at its own defaults
+  CHECK(d.number("macro_drift") == 0.0);  // D60: a collection saved without the keys does not drift
+  CHECK(d.text("macro_drift_every") == "bar");
   CHECK(isLegal(d));
   // Every known key is present, once.
   CHECK(d.values.size() == knownKeys().size());
@@ -203,6 +205,19 @@ TEST_CASE("v1 to v2: every v1 value is kept and delivery slack arrives at its de
   CHECK(r.settings.integer("width") == 1280);
   CHECK(r.settings.number("fade") == 0.5);
   CHECK(r.settings.integer("delivery_slack_frames") == 1);
+}
+
+TEST_CASE("macro drift: the two keys round-trip, and bad values are refused", "[core][settings][drift]") {
+  const LoadResult r = loadJson(R"({"settings_version": 2, "macro_drift": 0.4, "macro_drift_every": "4bars"})");
+  CHECK(r.issues.empty());
+  CHECK(loadSettings(toMap(r)).settings.values == r.settings.values);
+  CHECK(r.settings.number("macro_drift") == 0.4);
+  CHECK(r.settings.text("macro_drift_every") == "4bars");
+  const LoadResult bad = loadJson(R"({"settings_version": 2, "macro_drift": 2, "macro_drift_every": "8bars"})");
+  CHECK(hasIssue(bad, "macro_drift", IssueKind::OutOfRange));
+  CHECK(hasIssue(bad, "macro_drift_every", IssueKind::UnknownEnum));
+  CHECK(bad.settings.number("macro_drift") == 0.0);
+  CHECK(bad.settings.text("macro_drift_every") == "bar");
 }
 
 TEST_CASE("delivery path: a document without the key reads back, and an unknown path does too", "[core][settings][t04]") {

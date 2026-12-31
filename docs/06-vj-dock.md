@@ -49,6 +49,7 @@ The controller is a **side rack** (decisions D23 and D41): the logo, a line of f
 │ └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │    a time
 │   Fade ━━━━━━━━━━━━━━━●  100%  [A ▾]         │
 │   Wave◔  Drift X◑  Drift Y◕  …  Echo○        │  ◄ the preset's own macros
+│   Drift ━●━━━━━━━━━━━━━  0%  [Bar ▾]        │  ◄ macro drift (D60)
 │   Filters ↗  312 of 9,783 presets    [Clear] │  ◄ ↗ to the library
 │   [particles…]  [Favourites ▾]  [Any tag ▾]  │  ◄ what Next and auto pick
 │   Music [ASIO] · Hybrid, every 30 s [Settings]│ ◄ audio, auto,
@@ -72,16 +73,19 @@ While a preset that somebody cued waits for its take, this is in the place of th
 │ └────────────┘ [Preview] [Cancel]            │
 
 ┌ MilkDOBS Library ────────────────────────────┐
-│ Library                                      │
-│ Cues to: 1 Background   [Selected ①|Under …] │  ◄ the last action for 6 s,
+│ (the logo, as in the controller)             │
+├──────────────────────────────────────────────┤
+│ Library    [Selected ①|Under cursor ⓪] [⋮][×]│  ◄ × only while it floats
+│ Cues to: 1 Background                        │  ◄ the last action for 6 s,
 │ [🔍 Search presets              9797 presets] │    then where a cue goes
-│ [All presets ▾] [Any tag ▾] [By name ▾] Clear│
+│ [All presets ▾]    [Any tag ▾]          Clear│
 │ Group by [None|Folder|Author|Tag|Rating] [🗀][⤓]│ ◄ folder tags; close or
 ├──────────────────────────────────────────────┤    open all groups
-│ ▾ Particles                              813 │
+│     Name ˄                   Rating    Speed │  ◄ click to sort, again to
+│ ▾ Particles                              813 │    turn it round
 │   ▾ Blobby                                70 │
-│     ♡ amandio c - pulse        [Live 1] ★ 3  │
-│     ♥ geite' - bornless        [Next 1] ★ 4  │  ◄ drag onto a strip to cue
+│     ♡ amandio c - pulse        [Live 1] ★ 3        │
+│     ♥ geite' - bornless        [Next 1] ★ 4  64 ms │  ◄ drag onto a strip to cue
 │   ▸ Crystal                               41 │
 ├──────────────────────────────────────────────┤
 │ geite' - bornless                            │  ◄ the chosen preset
@@ -90,14 +94,17 @@ While a preset that somebody cued waits for its take, this is in the place of th
 └──────────────────────────────────────────────┘
 ```
 
-The bar beside each thumbnail is the audio meter. The other glyphs stand for icons. Icon-only buttons have a tooltip and an accessible name. With one row open, four sources fit in a dock 400 × 1060 px; audio, auto, link and follow are a second step ("Settings"), which stays open when another row is opened. **The transport bar's buttons are icons only, and so are a row's, except More**; the tooltip names each one and says what it does. The header shows the last action for 6 s, then how many of the sources have a row now ("Showing 2 of 4"). The logo is cropped to a band around its word, which fills the header (D55). In a wide dock it stops growing at 460 px and stays in the middle. A source that is blacked out has the badge "Blackout".
+The bar beside each thumbnail is the audio meter. The other glyphs stand for icons. Icon-only buttons have a tooltip and an accessible name. With one row open, four sources fit in a dock 400 × 1060 px; audio, texture, auto with its interval, link and follow are a second step ("Settings"), which stays open when another row is opened. **The transport bar's buttons are icons only, and so are a row's, except More**; the tooltip names each one and says what it does. The header shows the last action for 6 s, then how many of the sources have a row now ("Showing 2 of 4"). The logo is cropped to a band around its word, which fills the header (D55). In a wide dock it stops growing at 460 px and stays in the middle. A source that is blacked out has the badge "Blackout".
 
 **The library** (D43). It opens grouped by folder; "None" is one flat list. How it is grouped and which folder names are off is kept in `library-view.txt` in the module's config folder.
 - **Groups.** Folder: the preset's two nearest folders, one inside the other. Author: the text before the first " - " in the name, whatever its capitals; authors with one preset are together under "Other authors", and the row then shows the title alone. Tag: a preset is under each of its tags. Rating: most stars first. The groups without a name (No author, No tags, Not rated) come last.
 - **Folder tags.** Every preset has the names of its two nearest folders as tags, taken from its path each time: they are never written to a preset or to the ratings file. The folder button lists the names, to switch off those that say nothing ("presets"). The path counts from the drive, so a source that points straight at `Particles/Blobby` still gives both names.
-- More than 12 groups start closed. A closed group shows the Live and Next badges of what is inside. A search opens every group until it is cleared. "By speed" sorts by the last prepare time and shows it.
+- More than 12 groups start closed. A closed group shows the Live and Next badges of what is inside. A search opens every group until it is cleared.
+- **The headings sort** (D59): Name, Rating and Speed, which is the last prepare time. A click on the one it is sorted by turns it round. Presets without a rating or a time stay last. In a grouped list they sort inside each group. Recent keeps the order of playing, so its headings are off.
 - **Under cursor** is the rack row that the mouse was over last; the line under the title names it. The badges on Selected and Under cursor say how many rows a cue reaches.
 - **Clear** empties the search and sets the list and the tag back to everything. Sorting and grouping are not filters and stay.
+
+**Floating and closing** (D59). Both docks have ⋮ with "Floating window", which works while OBS's docks are locked, and an × while they float. OBS's Docks menu opens a closed dock again.
 
 **About a preset** (the ⓘ button on every row, open or closed: a small disc on the line of the preset's name) is a popover with what is known about the LIVE preset: name, author, folders, folder tags, type, macro names, the last prepare time and the file's path, with Copy. The favourite, the stars and the user's own tags are edited there.
 - **It stays with the preset it was opened for.** Every edit names that preset, so a take while it is open cannot send a rating to another one; it then says that another preset is playing.
@@ -137,6 +144,10 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 | Library: a row's heart, or the Favourite button for the chosen row | `favourite` on or off, with the preset; no strip needed |
 | Library: stars for the chosen row (the number it already has clears them) | `rate` with the preset |
 | Library: tag box for the chosen row (Enter or leaving it stores, Esc undoes) | `tag` with the preset: one that removes and one that adds, as needed |
+| Interval beside Auto (Settings) | `set interval_bars` for Beat and Energy, `set interval_seconds` for Timed and Hybrid; Manual has none |
+| Texture (Settings) | `set texture_source_uuid` |
+| Drift slider and its Beat / Bar / 4 bars list | `set macro_drift`, `set macro_drift_every` |
+| Library's headings, ⋮ and × | None. They change only what is seen. |
 | Filters ↗ | None. It only shows the library. |
 | More | None. It only opens the row. |
 
@@ -159,6 +170,7 @@ The bar beside each thumbnail is the audio meter. The other glyphs stand for ico
 | TAKE / CUT | TAKE arms the cue for the next quantize boundary; pressing again while armed fires it now, so the button then reads "Take now" in amber. CUT fires immediately once READY, with no blend. Both are under More and only there while a cue made by somebody waits (D42); before that the place is a drop zone, which also opens the library when clicked. Cancel forgets the cue. | ControlBus |
 | HOLD, B/O | HOLD freezes auto-advance and keeps LIVE. B/O fades this strip to black or transparent over the blend time; it is a toggle that stays lit. | ControlBus |
 | Macros M1–M8 | Knobs that work like the ones in a DAW (D53): hold and drag up or down, 150 px for the whole range, a tenth of that with Shift. A click alone changes nothing. Ctrl+click, double-click or Delete goes back to the preset's default. **They belong to the preset** (D49): each one brings its own names and starting values, and a knob it does not use is off. A `.milk` gets its macros while it loads. | Snapshot (names, values, defaults) |
+| Drift | How far the named macros move by themselves on the beat grid, and how often (D60, [08](08-audio-timing.md) "Macro drift"). Off at 0, the default. The knobs do not move with it. | Settings |
 | Fade | The vertical or horizontal fader for this strip. It makes the strip transparent by default (lower layers show through) or fades it to black, set per source (`fade_mode`, D44). | Settings |
 
 ## The master section

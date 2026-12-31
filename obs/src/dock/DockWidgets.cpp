@@ -269,14 +269,22 @@ void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor&
       break;
     case Glyph::ArrowDown:
     case Glyph::ArrowRight:
+    case Glyph::ArrowUp:
       if (glyph == Glyph::ArrowRight) {
         painter->translate(0, 16);
         painter->rotate(-90);
+      } else if (glyph == Glyph::ArrowUp) {
+        painter->translate(16, 16);
+        painter->rotate(180);
       }
       path.moveTo(4, 6);
       path.lineTo(8, 10);
       path.lineTo(12, 6);
       painter->drawPath(path);
+      break;
+    case Glyph::Close:
+      painter->drawLine(QPointF(4, 4), QPointF(12, 12));
+      painter->drawLine(QPointF(12, 4), QPointF(4, 12));
       break;
   }
   painter->restore();
@@ -883,6 +891,22 @@ void setGlyph(QPushButton* button, Glyph glyph, int size) {
   button->setIconSize({button->text().isEmpty() ? size : size + 5, size});
 }
 
+QPushButton* makeMenuButton(QWidget* parent, const QString& objectName, const QString& text) {
+  auto* button = makeButton(parent, objectName, {}, text);
+  setLook(button, {.height = kMinTarget, .width = kMinTarget, .flat = true});
+  setGlyph(button, Glyph::More);
+  button->setStyleSheet(button->styleSheet() +
+                        QStringLiteral(" QPushButton::menu-indicator { width: 0px; image: none; }"));
+  return button;
+}
+
+QPushButton* makeCloseButton(QWidget* parent, const QString& objectName, const QString& text) {
+  auto* button = makeButton(parent, objectName, {}, text);
+  setLook(button, {.height = kMinTarget, .width = kMinTarget, .flat = true});
+  setGlyph(button, Glyph::Close);
+  return button;
+}
+
 void setBadge(QAbstractButton* button, int count) {
   constexpr const char* kShown = "milkdobsBadge";
   if (button->property(kShown) == QVariant(count)) {
@@ -901,7 +925,7 @@ void nameControl(QWidget* control, const QString& objectName, const QString& acc
   control->setAccessibleName(accessible);
   control->setToolTip(accessible);
   control->setMinimumHeight(kMinTarget);
-  control->setStyleSheet(QStringLiteral("QComboBox, QSpinBox { margin-top: 0px; margin-bottom: 0px; "
+  control->setStyleSheet(QStringLiteral("QComboBox, QSpinBox, QDoubleSpinBox { margin-top: 0px; margin-bottom: 0px; "
                                         "padding-top: 0px; padding-bottom: 0px; min-height: %1px; }")
                              .arg(kMinTarget)); // as drawn: a theme's margins would be taken from it
   control->setFocusPolicy(Qt::TabFocus);

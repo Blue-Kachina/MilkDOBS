@@ -5,6 +5,7 @@
 // pictures go to dock-shots, for people to look at. LibraryDockTests.cpp times it with a full pack.
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QAbstractItemView>
 #include <QAccessible>
 #include <QApplication>
@@ -43,6 +44,8 @@ struct Fixture {
   std::vector<std::pair<std::string, bool>> cued;
   std::vector<core::LibraryView> kept;
   std::vector<core::Command> edits;
+  std::vector<bool> floated;
+  int closed = 0;
   core::PresetMetadata metadata;
   QPalette before = QApplication::palette();
   LibraryWidget* widget = nullptr;
@@ -83,7 +86,9 @@ struct Fixture {
                                   edits.push_back(command);
                                   return true;
                                 },
-                                [this](const core::LibraryView& view) { kept.push_back(view); }});
+                                [this](const core::LibraryView& view) { kept.push_back(view); },
+                                [this](bool on) { floated.push_back(on); },
+                                [this] { ++closed; }});
     widget->setAttribute(Qt::WA_DontShowOnScreen);
     widget->resize(420, 960);
     widget->show();
@@ -186,10 +191,81 @@ TEST_CASE("the library groups by folder first and every grouping has its picture
   CHECK(f.seen().size() == f.widget->rows());
   CHECK_FALSE(f.find("library.foldall")->isVisible());
   f.shot("library-none");
-  f.find<QComboBox>("library.sort")->setCurrentIndex(2);
+  f.find("library.sort.prepare")->click();
   CHECK(f.widget->presetAt(0) == bornless);
   f.shot("library-speed");
   CHECK(f.kept.size() == 4); // what is sorted or searched is not kept
+}
+
+TEST_CASE("the headings over the list sort it, and are no filter", "[library][dock]") {
+  Fixture f;
+  f.fill();
+  f.find("library.group.none")->click();
+  auto* name = f.find("library.sort.name");
+  auto* rating = f.find("library.sort.rating");
+  auto* speed = f.find("library.sort.prepare");
+  const std::string first = f.widget->presetAt(0);
+  const std::string end = f.widget->presetAt(f.widget->rows() - 1);
+  CHECK(name->isChecked());
+  CHECK(name->accessibleDescription() == "A to Z");
+  name->click(); // the one it is sorted by: the other way round
+  CHECK(name->isChecked());
+  CHECK(name->accessibleDescription() == "Z to A");
+  CHECK(f.widget->presetAt(0) == end);
+  rating->click();
+  CHECK_FALSE(name->isChecked());
+  CHECK(rating->isChecked());
+  CHECK(rating->accessibleDescription() == "Most stars first");
+  CHECK(rating->sizeHint().width() <= rating->width()); // bold and with its arrow, all of it can be read
+  CHECK(f.widget->presetAt(0) == idOf("Waveform/Wire Flower", "Geiss - Drift"));
+  f.shot("library-by-rating");
+  rating->click();
+  CHECK(f.widget->presetAt(0) == idOf("Particles/Blobby", "amandio c - pulse")); // 3 stars, not none
+  CHECK_FALSE(f.find("library.filters.clear")->isEnabled());
+  name->click(); // a new one starts the usual way round
+  CHECK(f.widget->presetAt(0) == first);
+
+  // The columns are where their headings are, with a scroll bar and without.
+  const auto numbersEnd = [&] {
+    const auto* view = f.tree().viewport();
+    CHECK(speed->mapTo(f.widget, QPoint(speed->width(), 0)).x() == view->mapTo(f.widget, QPoint(view->width(), 0)).x() - 4);
+    CHECK(rating->mapTo(f.widget, QPoint(rating->width(), 0)).x() == speed->mapTo(f.widget, QPoint()).x());
+  };
+  QApplication::processEvents();
+  numbersEnd();
+  const int wide = f.tree().viewport()->width();
+  f.widget->resize(420, 600);
+  QApplication::processEvents();
+  CHECK(f.tree().viewport()->width() < wide);
+  numbersEnd();
+
+  f.find<QComboBox>("library.tab")->setCurrentIndex(static_cast<int>(core::LibraryTab::Recent)); // its own order
+  CHECK_FALSE(name->isChecked());
+  CHECK_FALSE(name->isEnabled());
+  f.find<QComboBox>("library.tab")->setCurrentIndex(0);
+  CHECK(name->isChecked());
+  f.widget->showFolders(true);
+  CHECK_FALSE(name->isVisible());
+}
+
+TEST_CASE("the library floats, docks and closes as the controller does", "[library][dock]") {
+  Fixture f;
+  CHECK(f.find<QWidget>("library.logo")->isVisible());
+  auto* close = f.find("library.close");
+  auto* floating = f.widget->findChild<QAction*>("library.menu.floating");
+  REQUIRE(floating != nullptr);
+  CHECK_FALSE(close->isVisible()); // docked
+  floating->trigger();
+  CHECK(f.floated == std::vector<bool>{true});
+  f.widget->setFloats(true);
+  CHECK(close->isVisible());
+  CHECK(floating->isChecked());
+  close->click();
+  CHECK(f.closed == 1);
+  f.fill();
+  f.shot("library-floating");
+  floating->trigger();
+  CHECK(f.floated.back() == false);
 }
 
 TEST_CASE("groups close and open, and a search opens them only for its time", "[library][dock]") {
@@ -350,6 +426,7 @@ TEST_CASE("the library takes the filters of a source, and clears them", "[librar
 TEST_CASE("the groups' names keep apart, also in the narrowest dock", "[library][dock]") {
   Fixture f;
   f.fill();
+  f.widget->setFloats(true);
   for (const int width : {380, 420}) {
     f.widget->resize(width, 960);
     f.shot(width == 380 ? "library-380" : "library-420");
@@ -393,11 +470,12 @@ TEST_CASE("every control of the library can be hit, reached and named", "[librar
   Fixture f;
   f.fill();
   f.widget->selectRow(0);
+  f.widget->setFloats(true); // with its close button
   for (const bool panel : {false, true}) {
     f.widget->showFolders(panel);
     QApplication::processEvents();
     for (auto* control : f.widget->findChildren<QWidget*>()) {
-      const bool ours = control->objectName().startsWith("library.");
+      const bool ours = control->objectName().startsWith("library.") && control->objectName() != "library.logo";
       if (!ours || !control->isVisible() || qobject_cast<QLabel*>(control) != nullptr) {
         continue;
       }

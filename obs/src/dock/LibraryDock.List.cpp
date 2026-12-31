@@ -5,8 +5,10 @@
 
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <QStyledItemDelegate>
 #include <algorithm>
 #include <utility>
@@ -23,6 +25,8 @@ constexpr int kGap = 6;     // between cards, as between the rack's rows
 constexpr int kInset = 4;   // from a card's edge to a row
 constexpr int kIndent = 18; // of a heading inside another
 constexpr int kHeartZone = 32;
+constexpr int kColumnPad = 6; // at each side of a column's words
+constexpr int kArrow = 10;
 constexpr std::size_t kFewGroups = 12; // more than this start closed: a pack has 185 folders and 700 authors
 constexpr double kSmall = 0.92;
 constexpr double kQuiet = 0.72; // how much of the text colour the second line of thought has
@@ -156,7 +160,6 @@ bool LibraryList::requery(const core::LibraryQuery& query, core::LibraryGroup gr
   }
   auto shown = library_->query(query);
   auto branches = library_->group(shown, group);
-  sort_ = query.sort;
   if (shown == shown_ && group == group_ && branches == branches_) {
     if (rows() > 0) {
       emit dataChanged(index(0, 0), index(rowCount() - 1, 0));
@@ -380,6 +383,99 @@ std::vector<QModelIndex> LibraryList::groups(bool inner) const {
 
 // ---- LibraryTree ------------------------------------------------------------------------------------------------
 
+LibraryHeadings::LibraryHeadings(QWidget* parent,
+                                 std::function<QString(const char*)> text,
+                                 std::function<void()> changed)
+    : QWidget(parent), text_(std::move(text)) {
+  auto* line = new QHBoxLayout(this);
+  line->setContentsMargins(kInset, 0, kInset, 0);
+  line->setSpacing(0);
+  constexpr std::array kSorts{core::LibrarySort::Name, core::LibrarySort::Rating, core::LibrarySort::PrepareTime};
+  for (std::size_t i = 0; i < kSorts.size(); ++i) {
+    const auto sort = kSorts[i];
+    const std::string name(core::librarySortName(sort));
+    const bool first = i == 0;
+    auto* button = makeButton(this,
+                              QStringLiteral("library.sort.") + qs(name),
+                              text_(("Sort." + name).c_str()),
+                              text_(("Sort." + name + ".Help").c_str()),
+                              true);
+    setLook(button, {.height = kMinTarget, .plain = true, .flat = true, .pad = kColumnPad - 1});
+    // Words over what they name: the presets' names begin after the hearts, the numbers end at the right.
+    button->setStyleSheet(button->styleSheet() +
+                          QStringLiteral(" QPushButton { text-align: %1; } QPushButton:checked { color: "
+                                         "palette(window-text); }")
+                              .arg(first ? QStringLiteral("left") : QStringLiteral("right")));
+    if (first) {
+      line->addSpacing(kHeartZone + 2 - kColumnPad);
+      button->setLayoutDirection(Qt::RightToLeft); // the arrow comes after the word
+      button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    }
+    line->addWidget(button);
+    if (first) {
+      line->addStretch(1);
+    }
+    connect(button, &QPushButton::clicked, this, [this, sort, changed] {
+      reversed_ = sort == sort_ && !reversed_;
+      sort_ = sort;
+      showOrder();
+      changed();
+    });
+    headings_[i] = {sort, button};
+  }
+  showOrder();
+}
+
+void LibraryHeadings::showOrder() {
+  for (const auto& [sort, button] : headings_) {
+    const std::string name = "Sort." + std::string(core::librarySortName(sort));
+    const bool on = sort == sort_ && !fixed_;
+    const QString order = text_((name + (reversed_ ? ".reversed" : ".on")).c_str());
+    button->setChecked(on);
+    // Not with :checked: Qt then draws bold words in the room that plain ones need.
+    const QString bold = QStringLiteral(" QPushButton { font-weight: bold; }");
+    QString sheet = button->styleSheet().remove(bold);
+    button->setStyleSheet(on ? sheet + bold : sheet);
+    button->setEnabled(!fixed_);
+    button->setAccessibleDescription(on ? order : QString());
+    button->setToolTip(fixed_ ? text_("Sort.recent")
+                              : text_((name + ".Help").c_str()) + (on ? QLatin1Char('\n') + order : QString()));
+    // Up: from little to much, or from A to Z.
+    const bool up = (sort == core::LibrarySort::Rating) == reversed_;
+    if (on) {
+      setGlyph(button, up ? Glyph::ArrowUp : Glyph::ArrowDown, kArrow);
+      button->setIconSize({kArrow, kArrow});
+    } else {
+      button->setIcon({});
+    }
+  }
+}
+
+void LibraryHeadings::setFixedOrder(bool on) {
+  if (on != fixed_) {
+    fixed_ = on;
+    showOrder();
+  }
+}
+
+LibraryColumns LibraryHeadings::columns() const {
+  const auto width = [this](const Heading& heading, const QString& widest) {
+    QFont bold = heading.button->font();
+    bold.setBold(true);
+    const int words = QFontMetrics(bold).horizontalAdvance(heading.button->text()) + kArrow + 10;
+    return std::max(words, fontMetrics().horizontalAdvance(widest)) + 2 * kColumnPad;
+  };
+  return {width(headings_[1], {}), width(headings_[2], text_("Ms").arg(8888))};
+}
+
+void LibraryHeadings::align(int right) {
+  const LibraryColumns wide = columns();
+  headings_[1].button->setFixedWidth(wide.rating);
+  headings_[2].button->setFixedWidth(wide.speed);
+  layout()->setContentsMargins(kInset, 0, kInset + right, 0);
+  layout()->activate(); // with the list, not a moment after it
+}
+
 LibraryTree::LibraryTree(QWidget* parent, LibraryList* list, std::function<QString(const char*)> text, Hooks hooks)
     : QTreeView(parent), list_(list), text_(std::move(text)), hooks_(std::move(hooks)) {
   setModel(list);
@@ -542,10 +638,10 @@ void LibraryTree::drawRow(QPainter* painter, const QStyleOptionViewItem& option,
 
   // From the right: what there is of it.
   int right = face.right() - 7;
-  const auto fromRight = [&](const QString& words, const QColor& colour, int atLeast = 0) {
+  const auto fromRight = [&](const QString& words, const QColor& colour) {
     painter->setFont(small);
     painter->setPen(colour);
-    const int width = std::max(atLeast, QFontMetrics(small).horizontalAdvance(words));
+    const int width = QFontMetrics(small).horizontalAdvance(words);
     painter->drawText(
         QRect(right - width, card.top(), width, card.height()), Qt::AlignRight | Qt::AlignVCenter, words);
     right -= width;
@@ -587,18 +683,18 @@ void LibraryTree::drawRow(QPainter* painter, const QStyleOptionViewItem& option,
     left += indentOf(depth);
     icon(Glyph::Heart, left + 8, 14, row.info.favourite ? text : quiet, row.info.favourite);
     left += kHeartZone + 2;
-    if (list_->sort() == core::LibrarySort::PrepareTime) {
-      fromRight(row.lastPrepareMs ? text_("Ms").arg(static_cast<int>(*row.lastPrepareMs + 0.5F)) : QString(),
-                quiet,
-                QFontMetrics(small).horizontalAdvance(text_("Ms").arg(8888)));
-      right -= 8;
+    // Under their headings, whether there is something to say or not.
+    const int end = face.right() + 1;
+    if (row.lastPrepareMs) {
+      right = end - kColumnPad;
+      fromRight(text_("Ms").arg(static_cast<int>(*row.lastPrepareMs + 0.5F)), quiet);
     }
     if (row.info.rating > 0) {
+      right = end - columns_.speed - kColumnPad;
       fromRight(QString::number(row.info.rating), quiet);
-      right -= 15;
-      icon(Glyph::Star, right, 12, quiet, true);
-      right -= 8;
+      icon(Glyph::Star, right - 15, 12, quiet, true);
     }
+    right = end - columns_.speed - columns_.rating;
     badges();
   }
   const QFont& face_ = chosen || (group && depth == 0) ? strong : plain;
@@ -609,6 +705,20 @@ void LibraryTree::drawRow(QPainter* painter, const QStyleOptionViewItem& option,
                     Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
                     QFontMetrics(face_).elidedText(index.data().toString(), Qt::ElideRight, room.width()));
   painter->restore();
+}
+
+void LibraryTree::setColumns(const LibraryColumns& columns) {
+  if (columns != columns_) {
+    columns_ = columns;
+    viewport()->update();
+  }
+}
+
+void LibraryTree::resizeEvent(QResizeEvent* event) {
+  QTreeView::resizeEvent(event);
+  if (hooks_.resized) {
+    hooks_.resized();
+  }
 }
 
 bool LibraryTree::pressedSpecial(QMouseEvent* event) {

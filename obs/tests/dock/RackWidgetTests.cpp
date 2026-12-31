@@ -50,7 +50,7 @@
 #include "milkdobs/core/ControlBus.h"
 
 using namespace milkdobs;
-using obs::AudioChoice;
+using obs::InputChoice;
 using obs::RackWidget;
 using obs::RowSettings;
 
@@ -185,11 +185,14 @@ public:
     submitted.push_back(command);
     return bus.submit(command);
   }
-  [[nodiscard]] std::vector<AudioChoice> audioInputs() override {
+  [[nodiscard]] std::vector<InputChoice> audioInputs() override {
     return {{"none", "None"}, {"mix:1", "Mix track 1"}, {"mic", "Music [ASIO]"}};
   }
+  [[nodiscard]] std::vector<InputChoice> textureInputs(const core::StripId&) override {
+    return {{"", "None"}, {"cam", "Camera"}, {"scene", "Desk"}};
+  }
   [[nodiscard]] RowSettings settingsOf(const core::StripId&) override {
-    return {"mic", 8, 30.0, {"ambient", "calm", "techno"}};
+    return settings;
   }
   void nameAudioInput(const core::StripId& id, const std::string& name) override { named = id + "=" + name; }
   [[nodiscard]] QWidget* createDisplay(QWidget* parent, const std::string&, int fps) override {
@@ -210,6 +213,9 @@ public:
   void showInLibrary(const core::PresetFilter& filter) override { inLibrary.push_back(filter); }
   [[nodiscard]] bool floating() override { return floats; }
   void setFloating(bool on) override { floats = on; }
+  void closeDock() override { ++closed; }
+  int closed = 0;
+  RowSettings settings{"mic", "cam", 8, 30.0, {"ambient", "calm", "techno"}};
 
   std::int64_t now = 100'000'000'000;
   core::ControlBus bus;
@@ -336,7 +342,7 @@ public:
     QApplication::setPalette(yami);
     qApp->setStyleSheet(QStringLiteral(
         "* { font-family: 'Segoe UI'; font-size: 10pt; }"
-        "QPushButton, QComboBox, QSpinBox { background-color: #3c404d; color: #ffffff; border: 1px solid #3c404d; "
+        "QPushButton, QComboBox, QSpinBox, QDoubleSpinBox { background-color: #3c404d; color: #ffffff; border: 1px solid #3c404d; "
         "border-radius: 4px; height: 22px; margin-top: 2px; margin-bottom: 2px; padding: 4px 16px; }"
         "QPushButton { max-height: 22px; }"
         "QPushButton:checked { background-color: #284cb8; border-color: #476bd7; }"
@@ -394,7 +400,7 @@ TEST_CASE("Controls are drawn at least 28 px high in OBS's theme, also when the 
   int seen = 0;
   for (auto* widget : rack.findChildren<QWidget*>()) {
     const bool boxed = qobject_cast<QPushButton*>(widget) != nullptr || qobject_cast<QComboBox*>(widget) != nullptr ||
-                       qobject_cast<QSpinBox*>(widget) != nullptr;
+                       qobject_cast<QAbstractSpinBox*>(widget) != nullptr;
     if (!boxed || !widget->isVisibleTo(&rack)) {
       continue;
     }
@@ -563,7 +569,7 @@ TEST_CASE("Every control of the rack is named, 28 px and themed, and every strin
   for (auto* widget : rack.findChildren<QWidget*>()) {
     const bool control =
         qobject_cast<QPushButton*>(widget) != nullptr || qobject_cast<QComboBox*>(widget) != nullptr ||
-        qobject_cast<QSpinBox*>(widget) != nullptr ||
+        qobject_cast<QAbstractSpinBox*>(widget) != nullptr ||
         (qobject_cast<QAbstractSlider*>(widget) != nullptr && qobject_cast<QScrollBar*>(widget) == nullptr);
     if (!control || !widget->isVisibleTo(&rack)) {
       continue;
@@ -1062,10 +1068,14 @@ TEST_CASE("The dock's own switch floats and docks it", "[dock]") {
   settle(rack);
   CHECK_FALSE(host.floats);
   CHECK_FALSE(action->isChecked());
+  CHECK_FALSE(rack.press("master.close")); // docked it is a part of OBS's window
   REQUIRE(rack.press("menu.floating"));
   settle(rack);
   CHECK(host.floats);
   CHECK(action->isChecked());
+  CHECK(host.closed == 0);
+  REQUIRE(rack.press("master.close"));
+  CHECK(host.closed == 1);
 }
 
 TEST_CASE("At every width all of a card can be seen and reached, and it fills the card", "[dock][theme]") {
@@ -1388,6 +1398,60 @@ TEST_CASE("The open row's controls send their settings", "[dock]") {
   CHECK(host.named == first + "=Music [ASIO]");
   REQUIRE(rack.set("strip1.audio", 1));
   CHECK(host.named == first + "="); // a mix track has no source name
+
+  // The texture source, and "none", which is an empty value.
+  auto* texture = rack.findChild<QComboBox*>(QStringLiteral("strip1.texture"));
+  CHECK(texture->currentText() == QStringLiteral("Camera"));
+  REQUIRE(rack.set("strip1.texture", 2));
+  CHECK(last(first).args.text == "texture_source_uuid");
+  CHECK(last(first).args.value == "scene");
+  REQUIRE(rack.set("strip1.texture", 0));
+  CHECK(last(first).args.value.empty());
+
+  // Macro drift (D60): the slider and how often.
+  host.sent.clear();
+  REQUIRE(rack.set("strip1.drift", 0.4));
+  rack.refresh(); // as a fader: it sends on the next tick
+  CHECK(last(first).args.text == "macro_drift");
+  CHECK(last(first).args.value == "0.4");
+  auto* every = rack.findChild<QComboBox*>(QStringLiteral("strip1.driftEvery"));
+  REQUIRE(every != nullptr);
+  CHECK(every->currentData().toString() == QStringLiteral("bar"));
+  REQUIRE(rack.set("strip1.driftEvery", 2));
+  CHECK(last(first).args.text == "macro_drift_every");
+  CHECK(last(first).args.value == "4bars");
+
+  // The interval is the one that the mode uses.
+  auto* interval = rack.findChild<QDoubleSpinBox*>(QStringLiteral("strip1.interval"));
+  REQUIRE(interval != nullptr);
+  const auto mode = [&](core::StripSnapshot::Mode to) {
+    host.strip(first).snapshot.mode = to;
+    settle(rack);
+  };
+  mode(core::StripSnapshot::Mode::Hybrid);
+  CHECK(interval->text() == QStringLiteral("every 30 s"));
+  host.sent.clear();
+  REQUIRE(rack.set("strip1.interval", 12.5));
+  CHECK(last(first).args.text == "interval_seconds");
+  CHECK(last(first).args.value == "12.5");
+  host.settings.intervalSeconds = 12.5;
+  host.now += 1'000'000'000;
+  settle(rack);
+  CHECK(interval->text() == QStringLiteral("every 12.5 s"));
+  host.sent.clear();
+  mode(core::StripSnapshot::Mode::Beat); // shown at once, and showing it sends nothing
+  CHECK(interval->text() == QStringLiteral("every 8 bars"));
+  CHECK(host.sent.empty());
+  REQUIRE(rack.set("strip1.interval", 16));
+  CHECK(last(first).args.text == "interval_bars");
+  CHECK(last(first).args.value == "16");
+  CHECK(allText(rack).contains(QStringLiteral("Auto: every 16 bars")));
+  host.settings.intervalBars = 16;
+  host.now += 1'000'000'000;
+  settle(rack);
+  CHECK(shot(rack, "rack-settings"));
+  mode(core::StripSnapshot::Mode::Manual);
+  CHECK_FALSE(rack.set("strip1.interval", 4));
 
   // Follow: choose whom, then how many bars later.
   CHECK_FALSE(rack.set("strip1.followbars", 2)); // nobody followed yet
@@ -1896,7 +1960,7 @@ TEST_CASE("T36: every control of the rack has a name and a state a screen reader
       CHECK(static_cast<bool>(face->state().checked) == b->isChecked());
     } else if (auto* combo = qobject_cast<QComboBox*>(control)) {
       CHECK(face->text(QAccessible::Value) == combo->currentText());
-    } else if (qobject_cast<QAbstractSlider*>(control) != nullptr || qobject_cast<QSpinBox*>(control) != nullptr) {
+    } else if (qobject_cast<QAbstractSlider*>(control) != nullptr || qobject_cast<QAbstractSpinBox*>(control) != nullptr) {
       REQUIRE(face->valueInterface() != nullptr);
       CHECK(face->valueInterface()->currentValue().isValid());
     }
@@ -1940,7 +2004,7 @@ int tabZone(const QString& name) {
   if (name.startsWith(QStringLiteral("strip"))) {
     return name.mid(5, name.indexOf(QLatin1Char('.')) - 5).toInt();
   }
-  return name.startsWith(QStringLiteral("master.reach")) || name.startsWith(QStringLiteral("master.side")) || name == QStringLiteral("master.more") ? 0 : 100;
+  return name.startsWith(QStringLiteral("master.reach")) || name.startsWith(QStringLiteral("master.side")) || name == QStringLiteral("master.more") || name == QStringLiteral("master.close") ? 0 : 100;
 }
 
 TEST_CASE("T36: Tab goes through the header, the rows as they are laid out, then the transport", "[dock][t36]") {
@@ -2089,6 +2153,11 @@ std::vector<const char*> keyboardRoute(core::RackAction action) {
     case A::FilterShow: return {"strip1.filter.show"};
     case A::FilterTag: return {"strip1.filter.tag"};
     case A::FilterClear: return {"strip1.filter.clear"};
+    case A::IntervalBars:
+    case A::IntervalSeconds: return {"strip1.interval"};
+    case A::TextureInput: return {"strip1.texture"};
+    case A::MacroDrift: return {"strip1.drift"};
+    case A::MacroDriftEvery: return {"strip1.driftEvery"};
   }
   return {};
 }

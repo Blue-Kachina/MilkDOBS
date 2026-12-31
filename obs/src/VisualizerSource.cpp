@@ -53,6 +53,7 @@
 #include "milkdobs/core/ControlBus.h"
 #include "milkdobs/core/FrameMailbox.h"
 #include "milkdobs/core/HotkeyMap.h"
+#include "milkdobs/core/MacroDrift.h"
 #include "milkdobs/core/MacroLock.h"
 #include "milkdobs/core/Playlist.h"
 #include "milkdobs/core/PresetFile.h"
@@ -152,10 +153,16 @@ struct Holder {
 /// default values once the outer class is complete, and SeqlockSnapshot needs them inside it.
 struct Knobs {
   float speed = 1.0F;
+  float drift = 0.0F; ///< `macro_drift` (D60)
+  core::DriftEvery driftEvery = core::DriftEvery::Bar;
 };
 /// Macro 1-8 of one deck. Each deck has its own: during a blend the outgoing picture keeps the values it was seen with.
 struct MacroValues {
   std::array<float, core::kMacroCount> value{};
+  // Of the deck's preset, for drift (D60). The settings carry only `value`.
+  std::uint8_t named = 0;  ///< Bit N: the preset has a control on macro N.
+  std::uint64_t preset = 0; ///< The load it came with.
+  std::uint64_t seed = 0;
 };
 
 class VisualizerSource final : public StripEndpoint, public CuePicture {
@@ -413,6 +420,7 @@ private:
   std::uint32_t composeGeneration_ = 0;
   core::SeqlockSnapshot<core::MusicView> music_; // also read by both decks and the ControlBus
   core::SeqlockSnapshot<Knobs> knobs_;
+  core::SeqlockSnapshot<core::ClockView> driftClock_; ///< The leader's grid for a follower, else this source's own.
   std::array<core::SeqlockSnapshot<MacroValues>, 2> deckMacros_;
   core::SeqlockSnapshot<core::VisualControls> lookTarget_;
   core::StripSnapshotCell snapshot_;
@@ -1064,13 +1072,24 @@ engine::Deck::Config VisualizerSource::deckConfig(int index) {
   c.threadPriority = index == live_ ? 1 : -1; // docs/02 "Thread priorities"
   c.traceCapacity = deckTraceCapacity(isTestRun());
   c.textureSearchPaths = textureDirs_;
-  c.inputs = [this, index](std::int64_t v) {
+  auto drift = std::make_shared<core::MacroDrift>(); // this deck's thread only
+  c.inputs = [this, index, drift](std::int64_t v) {
     const core::MusicView music = music_.read();
     const Knobs knobs = knobs_.read();
     engine::FrameInputs inputs;
     inputs.music = core::musicVariablesAt(music.clock, music.onset, v);
     const MacroValues macros = deckMacros_[static_cast<std::size_t>(index)].read();
-    std::copy(macros.value.begin(), macros.value.end(), inputs.macros.begin());
+    core::DriftFrame frame;
+    frame.values = macros.value;
+    frame.named = macros.named;
+    frame.preset = macros.preset;
+    frame.seed = macros.seed;
+    frame.amount = knobs.drift;
+    frame.every = knobs.driftEvery;
+    frame.clock = driftClock_.read();
+    frame.frameNs = v;
+    const auto drifted = drift->apply(frame);
+    std::copy(drifted.begin(), drifted.end(), inputs.macros.begin());
     inputs.speed = knobs.speed;
     return inputs;
   };
@@ -1607,6 +1626,8 @@ void VisualizerSource::applySettings(const core::Settings& s) {
   Knobs knobs;
   const core::VisualControls look = visualControlsFrom(s);
   knobs.speed = look.speed;
+  knobs.drift = static_cast<float>(s.number("macro_drift"));
+  knobs.driftEvery = core::parseDriftEvery(s.text("macro_drift_every")).value_or(core::DriftEvery::Bar);
   knobs_.publish(knobs);
   compositor_.prepare(width(), height(), look); // first: video_render must find the targets ready
   lookTarget_.publish(look);
@@ -1666,7 +1687,7 @@ void VisualizerSource::applyMacros() {
   }
   if (settings_.text("macro_preset") == live) {
     macrosResent_ = false;
-    slots_[static_cast<std::size_t>(incomingOrLive())].values = macrosOf(settings_);
+    slots_[static_cast<std::size_t>(incomingOrLive())].values.value = macrosOf(settings_).value;
     publishMacros(incomingOrLive());
   } else if (!macrosResent_) {
     macrosResent_ = true; // once: a name the settings cannot hold must not send them round for ever
@@ -1741,13 +1762,19 @@ bool VisualizerSource::requestLoad(int slot, const std::string& path, bool plain
   s.plain = plain;
   s.macros = std::move(preset.macros);
   if (!liveStarted_ && settings_.text("macro_preset") == presetId(path)) {
-    s.values = macrosOf(settings_); // the picture the collection was saved with
+    s.values.value = macrosOf(settings_).value; // the picture the collection was saved with
   } else {
     const auto start = core::macrosAfterPresetChange(false, s.macros.defaults);
     for (std::size_t i = 0; i < start.size(); ++i) {
       s.values.value[i] = start[i].value_or(0.0F);
     }
   }
+  s.values.named = 0;
+  for (std::size_t i = 0; i < s.macros.names.size(); ++i) {
+    s.values.named |= static_cast<std::uint8_t>((s.macros.names[i].empty() ? 0U : 1U) << i);
+  }
+  s.values.preset = token;
+  s.values.seed = std::hash<std::string>{}(uuid_ + '\n' + presetId(path));
   publishMacros(slot); // before the deck's warm-up frames read them
   decks_[static_cast<std::size_t>(slot)]->requestLoad(std::make_shared<const std::string>(std::move(preset.text)), token, true);
   return true;
@@ -2101,6 +2128,13 @@ void VisualizerSource::stepDirector(std::int64_t v, std::int64_t interval) {
   music_.publish(music);
   const bool newOnset = music.onset.has && music.onset.lastOnsetNs != previousOnset;
   onsets_.fetch_add(newOnset ? 1 : 0, std::memory_order_relaxed);
+  // Drift follows the same grid as takes do (docs/08 "Macro drift" rule 7).
+  core::ClockView grid = music.clock;
+  if (followLeader_) {
+    const core::ClockView leader = Runtime::instance().leaderClock(v);
+    grid = leader.valid ? leader : grid;
+  }
+  driftClock_.publish(grid);
   if (!director_ || !decksReady_ || !liveStarted_) {
     return;
   }
@@ -2115,12 +2149,7 @@ void VisualizerSource::stepDirector(std::int64_t v, std::int64_t interval) {
   }
   core::DirectorFrame frame;
   frame.nextFrameNs = v + kLookaheadFrames * interval;
-  frame.clock = music.clock;
-  if (followLeader_) {
-    // The leader's grid, or this strip's own while nobody leads or the leader hears nothing (docs/08).
-    const core::ClockView leader = Runtime::instance().leaderClock(v);
-    frame.clock = leader.valid ? leader : frame.clock;
-  }
+  frame.clock = grid; // the leader's grid, or this strip's own while nobody leads or the leader hears nothing (docs/08)
   if (heard.dropNs) {
     director_->onDrop(*heard.dropNs);
     frame.clock.nextDropNs = frame.nextFrameNs; // a take armed for the drop goes now: drops are heard, not predicted
@@ -2686,6 +2715,8 @@ obs_properties_t* VisualizerSource::properties() {
     const std::string label = std::string(obs_module_text("MilkDOBS.Macro")) + " " + std::to_string(i);
     obs_properties_add_float_slider(props, ("macro_" + std::to_string(i)).c_str(), label.c_str(), 0.0, 1.0, 0.01);
   }
+  slider("macro_drift", "MilkDOBS.Drift", 0.0, 1.0);
+  choices("macro_drift_every", "MilkDOBS.DriftEvery", {"beat", "bar", "4bars"});
   slider("look_hue", "MilkDOBS.Look.Hue", -180.0, 180.0);
   slider("look_sat", "MilkDOBS.Look.Saturation", 0.0, 2.0);
   slider("look_bright", "MilkDOBS.Look.Brightness", 0.0, 2.0);

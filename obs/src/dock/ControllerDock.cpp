@@ -7,7 +7,6 @@
 #include <QDockWidget>
 #include <QGuiApplication>
 #include <QLineEdit>
-#include <QMainWindow>
 #include <QPointer>
 #include <QScreen>
 #include <QTimer>
@@ -23,6 +22,7 @@
 
 #include "CuePreviewSource.h"
 #include "Runtime.h"
+#include "dock/DockPlacement.h"
 #include "dock/LibraryDock.Store.h"
 #include "dock/LibraryDock.h"
 #include "dock/RackWidget.h"
@@ -36,8 +36,6 @@ namespace {
 
 /// The dock's view preferences, per scene collection. Persisted: never rename (proposed, docs/06).
 constexpr const char* kSaveKey = "milkdobs_dock_v1";
-constexpr int kFirstWidth = 420; // docs/06: opens narrow, in a window of its own
-constexpr int kFirstHeight = 960;
 
 bool addAudioChoice(void* param, obs_source_t* source) {
   const std::uint32_t flags = obs_source_get_output_flags(source);
@@ -46,13 +44,26 @@ bool addAudioChoice(void* param, obs_source_t* source) {
     return true;
   }
   const char* name = obs_source_get_name(source);
-  static_cast<std::vector<AudioChoice>*>(param)->push_back(
-      AudioChoice{obs_source_get_uuid(source), name != nullptr ? name : "?"});
+  static_cast<std::vector<InputChoice>*>(param)->push_back(
+      InputChoice{obs_source_get_uuid(source), name != nullptr ? name : "?"});
   return true;
 }
 
-QDockWidget* controllerDock();
-void floatBesideWindow(QDockWidget* dock);
+struct TextureChoices {
+  std::vector<InputChoice>* out;
+  const char* self; // a source cannot be its own texture
+};
+
+/// The same ones as the source's properties list.
+bool addTextureChoice(void* param, obs_source_t* source) {
+  const auto& choices = *static_cast<const TextureChoices*>(param);
+  const char* uuid = obs_source_get_uuid(source);
+  if ((obs_source_get_output_flags(source) & OBS_SOURCE_VIDEO) != 0 && std::strcmp(uuid, choices.self) != 0) {
+    const char* name = obs_source_get_name(source);
+    choices.out->push_back(InputChoice{uuid, name != nullptr ? name : "?"});
+  }
+  return true;
+}
 
 class ObsDockHost final : public DockHost {
 public:
@@ -108,8 +119,8 @@ public:
   }
   core::Result submit(const core::Command& command) override { return Runtime::instance().bus().submit(command); }
 
-  [[nodiscard]] std::vector<AudioChoice> audioInputs() override {
-    std::vector<AudioChoice> out{{"none", obs_module_text("MilkDOBS.None")}};
+  [[nodiscard]] std::vector<InputChoice> audioInputs() override {
+    std::vector<InputChoice> out{{"none", obs_module_text("MilkDOBS.None")}};
     for (int mix = 1; mix <= 6; ++mix) {
       out.push_back({"mix:" + std::to_string(mix),
                      std::string(obs_module_text("MilkDOBS.MixTrack")) + " " + std::to_string(mix)});
@@ -118,13 +129,24 @@ public:
     return out;
   }
 
+  [[nodiscard]] std::vector<InputChoice> textureInputs(const core::StripId& id) override {
+    std::vector<InputChoice> out{{"", obs_module_text("MilkDOBS.None")}};
+    TextureChoices choices{&out, id.c_str()};
+    obs_enum_sources(&addTextureChoice, &choices);
+    obs_enum_scenes(&addTextureChoice, &choices);
+    return out;
+  }
+
   [[nodiscard]] RowSettings settingsOf(const core::StripId& id) override {
     RowSettings out;
     if (obs_source_t* source = obs_get_source_by_uuid(id.c_str())) {
       obs_data_t* data = obs_source_get_settings(source);
       out.audioId = obs_data_get_string(data, "audio_source_uuid");
+      out.textureId = obs_data_get_string(data, "texture_source_uuid");
       out.intervalBars = static_cast<int>(obs_data_get_int(data, "interval_bars"));
       out.intervalSeconds = obs_data_get_double(data, "interval_seconds");
+      out.drift = obs_data_get_double(data, "macro_drift");
+      out.driftEvery = obs_data_get_string(data, "macro_drift_every");
       obs_data_release(data);
       obs_source_release(source);
     }
@@ -204,27 +226,9 @@ public:
     showLibraryDock();
   }
 
-  [[nodiscard]] bool floating() override {
-    const auto* dock = controllerDock();
-    return dock != nullptr && dock->isFloating();
-  }
-
-  void setFloating(bool on) override {
-    auto* dock = controllerDock();
-    auto* window = qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()));
-    if (dock == nullptr || window == nullptr || dock->isFloating() == on) {
-      return;
-    }
-    if (on) {
-      floatBesideWindow(dock);
-      return;
-    }
-    if (window->dockWidgetArea(dock) == Qt::NoDockWidgetArea) {
-      window->addDockWidget(Qt::RightDockWidgetArea, dock);
-    }
-    dock->setFloating(false); // where it was docked last, or at the right side
-    window->resizeDocks({dock}, {kFirstWidth}, Qt::Horizontal);
-  }
+  [[nodiscard]] bool floating() override;
+  void setFloating(bool on) override;
+  void closeDock() override;
 
 private:
   static QDockWidget* showLibraryDock() {
@@ -246,6 +250,16 @@ private:
 std::unique_ptr<ObsDockHost> gHost;
 QPointer<RackWidget> gRack; // OBS's window owns the widget
 
+bool ObsDockHost::floating() {
+  return dockFloats(gRack.data());
+}
+void ObsDockHost::setFloating(bool on) {
+  setDockFloating(gRack.data(), on, {});
+}
+void ObsDockHost::closeDock() {
+  closeDockOf(gRack.data());
+}
+
 /// Test hook, T31 "within 1 UI tick": sampled far faster than the rack ticks, on the thread the rack is on.
 struct Watching {
   TallyWatch watch;
@@ -253,37 +267,8 @@ struct Watching {
 };
 std::unique_ptr<Watching> gWatch;
 
-QDockWidget* dockOf(QWidget* widget) {
-  for (QWidget* w = widget != nullptr ? widget->parentWidget() : nullptr; w != nullptr; w = w->parentWidget()) {
-    if (auto* dock = qobject_cast<QDockWidget*>(w)) {
-      return dock;
-    }
-  }
-  return nullptr;
-}
-
 QDockWidget* controllerDock() {
   return dockOf(gRack.data());
-}
-
-/// A window of its own over the right part of OBS's window, all of it on that screen: Windows paints nothing beyond
-/// the edge.
-void floatBesideWindow(QDockWidget* dock) {
-  auto* window = static_cast<QWidget*>(obs_frontend_get_main_window());
-  if (window == nullptr) {
-    return;
-  }
-  constexpr int kGap = 16;
-  constexpr int kTitle = 40; // the window's own title bar, which is not part of the dock's size
-  const QRect screen = window->screen()->availableGeometry();
-  const QRect owner = window->frameGeometry().intersected(screen);
-  const QRect around = owner.isEmpty() ? screen : owner;
-  const int height = std::min(kFirstHeight, screen.height() - kTitle - 2 * kGap);
-  const int x = std::clamp(around.right() - kFirstWidth - kGap, screen.left(), screen.right() - kFirstWidth);
-  const int y = std::clamp(around.top() + 3 * kTitle, screen.top(), screen.bottom() - height - kTitle);
-  dock->setFloating(true);
-  dock->resize(kFirstWidth, height);
-  dock->move(x, y);
 }
 
 // ---- First time ---------------------------------------------------------------------------------------------------
@@ -313,7 +298,7 @@ void placeOnFirstShow() {
       }
       os_quick_write_utf8_file(marker, "1", 1, false);
       if (auto* dock = controllerDock()) {
-        floatBesideWindow(dock);
+        floatBesideWindow(dock, {});
       }
     }
     bfree(marker);

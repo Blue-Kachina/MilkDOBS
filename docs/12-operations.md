@@ -30,7 +30,7 @@ The installer has been tested on a clean CI machine without a GPU: install, inst
 4. **Size:** leave it at **Canvas size** unless you need something else.
 5. **Auto mode:**
    - **Hybrid** (default) changes presets in time with the music, about every 30 seconds unless you change the interval;
-   - **Timed**, **Beat** and **Energy** use the interval settings their labels name;
+   - **Timed**, **Beat** and **Energy** use the interval settings their labels name (in the dock: More, Settings, beside Auto);
    - **Manual** leaves every change to you.
 
 Each source has its own input, presets and settings.
@@ -51,7 +51,7 @@ Each source has a **Fade** level, and **Fade to** says what fading does:
 
 ## Preset textures from OBS
 
-**Preset texture source** shows one of your video sources (a camera, a video) inside presets that read `sampler_camera`, `sampler_video` or `sampler_subject`. Other presets ignore it, and it then costs nothing.
+**Preset texture source** (in the dock: More, Settings, Texture) shows one of your video sources (a camera, a video) inside presets that read `sampler_camera`, `sampler_video` or `sampler_subject`. Other presets ignore it, and it then costs nothing.
 
 **The subject presets** (filter on the tag `subject`) play with you instead of with lines and shapes. Give the camera a background-removal or Chroma Key filter in OBS and they use that cut-out. Without one MilkDOBS guesses who is in front, which needs a calm background.
 
@@ -78,6 +78,7 @@ There is one row per MilkDOBS source, showing the live preset, the preset you cu
 - **Drop a preset** there to cue it, or click to open the library. While your cue waits you get a preview picture, **Take**, **Cut** (no blend, no waiting for the beat) and **Cancel**, along with Back and Random.
 - **Fade** (Ctrl+click: back to 100%) and the crossfader side **A** or **B**.
 - **Macros:** eight knobs that change the look of this preset. Every preset has its own, with its own names; a knob it does not use is grey. Hold a knob and drag up or down to turn it (with Shift for fine steps); Ctrl+click puts it back.
+- **Drift:** lets the preset's knobs move a little by themselves, in time with the music. Further right moves them more; all the way left (the start, or Ctrl+click) is off. Beside it choose how often: every beat, bar or 4 bars. Your knobs stay where you set them, and one you turn holds still for a moment. With no beat, nothing drifts. It is also in the source's properties.
 - **Filters:** words, a list (for example Favourites) and a tag (type a few letters to shorten its list, Enter picks). Next, Random and automatic changes then pick only from the presets that match. What you pick yourself always works. A funnel on the closed row reminds you that a filter is on. Click the word **Filters** to see those presets in the library.
 - **Settings:** audio input, auto mode, Ignore master, Link and Follow.
 

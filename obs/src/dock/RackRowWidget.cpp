@@ -44,9 +44,13 @@ constexpr int kPictureLingerMs = 500; // a picture scrolled out of view is kept 
 constexpr int kPictureRetryMs = 1000;
 constexpr std::int64_t kSettingsReadNs = 500'000'000;
 
+bool countsBars(core::StripSnapshot::Mode mode) {
+  return mode == core::StripSnapshot::Mode::Beat || mode == core::StripSnapshot::Mode::Energy;
+}
+
 QLabel* caption(const QString& text, QWidget* parent) {
   auto* label = new QLabel(text, parent);
-  label->setMinimumWidth(40);
+  label->setMinimumWidth(46); // "Texture" in OBS's font: the boxes after them line up
   return label;
 }
 
@@ -278,6 +282,38 @@ void RackRowWidget::buildSlot(PictureSlot& slot, QWidget* parent, int width, int
   box->addWidget(slot.text);
 }
 
+/// How long auto waits: bars for Beat and Energy, seconds for Timed and Hybrid. The two are settings of their own.
+class IntervalBox final : public QDoubleSpinBox {
+public:
+  explicit IntervalBox(QWidget* parent) : QDoubleSpinBox(parent) {
+    setKeyboardTracking(false); // "30" is not first 3
+  }
+  /// `words`: "every %1 s".
+  void setUnit(bool bars, const QString& words) {
+    bars_ = bars;
+    setDecimals(bars ? 0 : 2);
+    setRange(1.0, bars ? 64.0 : 3600.0); // as the settings schema has them
+    setPrefix(words.section(QStringLiteral("%1"), 0, 0));
+    setSuffix(words.section(QStringLiteral("%1"), 1));
+  }
+  [[nodiscard]] bool inBars() const noexcept { return bars_; }
+  [[nodiscard]] QString textFromValue(double value) const override { // "30", not "30.00"
+    return locale().toString(value, 'f', QLocale::FloatingPointShortest);
+  }
+
+protected:
+  void wheelEvent(QWheelEvent* event) override {
+    if (hasFocus()) {
+      QDoubleSpinBox::wheelEvent(event);
+    } else {
+      event->ignore(); // it is the rows that scroll
+    }
+  }
+
+private:
+  bool bars_ = false;
+};
+
 void RackRowWidget::buildDrawer() {
   drawer_ = new QWidget(this);
   auto* drawer = new QVBoxLayout(drawer_);
@@ -344,6 +380,35 @@ void RackRowWidget::buildDrawer() {
     macros->addLayout(cell, 1);
   }
 
+  auto* driftLine = line(drawer);
+  auto* drift = new ResetSlider(drawer_, 0.0);
+  nameControl(drift, prefix_ + QStringLiteral("drift"), rack_.host().text("MilkDOBS.Drift"));
+  drift->setToolTip(rack_.t("Drift.Help"));
+  drift->setAccessibleDescription(rack_.t("Drift.Help"));
+  drift_.bind(drift, [this](double v) {
+    driftShown_ = v; // the settings are read seldom: do not put the old value back meanwhile
+    rack_.send(core::RackAction::MacroDrift, core::TargetStrip{id_}, {.number = v}, {});
+  });
+  driftValue_ = new QLabel(drawer_);
+  driftValue_->setMinimumWidth(36);
+  driftValue_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  driftEvery_ = new QComboBox(drawer_);
+  nameControl(driftEvery_, prefix_ + QStringLiteral("driftEvery"), rack_.host().text("MilkDOBS.DriftEvery"));
+  for (const char* every : {"beat", "bar", "4bars"}) {
+    const std::string key = std::string("MilkDOBS.DriftEvery.") + every;
+    driftEvery_->addItem(rack_.host().text(key.c_str()), QString::fromLatin1(every));
+  }
+  connect(driftEvery_, &QComboBox::activated, this, [this] {
+    rack_.send(core::RackAction::MacroDriftEvery,
+               core::TargetStrip{id_},
+               {.text = driftEvery_->currentData().toString().toStdString()},
+               rack_.host().text("MilkDOBS.DriftEvery") + QStringLiteral(": ") + driftEvery_->currentText());
+  });
+  driftLine->addWidget(caption(rack_.t("Drift"), drawer_));
+  driftLine->addWidget(drift, 1);
+  driftLine->addWidget(driftValue_);
+  driftLine->addWidget(driftEvery_);
+
   buildFilters(drawer);
 
   auto* more = line(drawer);
@@ -380,6 +445,21 @@ void RackRowWidget::buildDrawer() {
   beat_->setToolTip(rack_.t("Beat"));
   audio->addWidget(beat_);
 
+  auto* texture = line(setup);
+  texture->addWidget(caption(rack_.t("Texture"), setupBox_));
+  texture_ = new QComboBox(setupBox_);
+  nameControl(texture_, prefix_ + QStringLiteral("texture"), rack_.host().text("MilkDOBS.TextureInput"));
+  texture_->setToolTip(rack_.t("Texture.Help"));
+  texture_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  texture_->setMinimumContentsLength(8);
+  connect(texture_, &QComboBox::activated, this, [this] {
+    rack_.send(core::RackAction::TextureInput,
+               core::TargetStrip{id_},
+               {.text = texture_->currentData().toString().toStdString()},
+               rack_.t("Texture") + QStringLiteral(": ") + texture_->currentText());
+  });
+  texture->addWidget(texture_, 1);
+
   auto* mode = line(setup);
   mode->addWidget(caption(rack_.t("Auto"), setupBox_));
   auto_ = new QComboBox(setupBox_);
@@ -394,8 +474,19 @@ void RackRowWidget::buildDrawer() {
                rack_.host().text("MilkDOBS.Auto"));
   });
   mode->addWidget(auto_);
-  interval_ = new QLabel(setupBox_);
-  mode->addWidget(interval_, 1);
+  interval_ = new IntervalBox(setupBox_);
+  nameControl(interval_, prefix_ + QStringLiteral("interval"), rack_.t("Interval"));
+  interval_->setFocusPolicy(Qt::StrongFocus); // typing a number needs a click to be enough
+  connect(interval_, &QDoubleSpinBox::valueChanged, this, [this](double value) {
+    rack_.send(interval_->inBars() ? core::RackAction::IntervalBars : core::RackAction::IntervalSeconds,
+               core::TargetStrip{id_},
+               {.number = value},
+               rack_.t("Auto") + QStringLiteral(": ") + interval_->text());
+  });
+  mode->addWidget(interval_);
+  held_ = new QLabel(rack_.t("Interval.hold"), setupBox_);
+  mode->addWidget(held_);
+  mode->addStretch(1);
 
   auto* links = line(setup);
   links->addWidget(caption(rack_.t("Link"), setupBox_));
@@ -736,6 +827,11 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
   if (!auto_->view()->isVisible()) {
     auto_->setCurrentIndex(static_cast<int>(snapshot.mode));
   }
+  held_->setVisible(row.mode == core::ModeLabel::Hold);
+  if (snapshot.mode != modeShown_) {
+    modeShown_ = snapshot.mode;
+    audioReadNs_ = 0; // the interval may be the other one now
+  }
   if (!linkCombo_->view()->isVisible()) {
     linkCombo_->setCurrentIndex(static_cast<int>(row.link));
   }
@@ -758,6 +854,9 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
   }
   followOffsetShown_ = offset;
 
+  drift_.refresh(driftShown_); // every tick: a moved slider sends from here
+  driftValue_->setText(QStringLiteral("%1%").arg(static_cast<int>(std::lround(drift_.widget->value() * 100.0 / kSteps))));
+
   // Settings are read from the source, not from its snapshot: seldom is enough.
   const std::int64_t now = rack_.host().nowNs();
   if (audioReadNs_ != 0 && now - audioReadNs_ < kSettingsReadNs) {
@@ -770,6 +869,16 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
     inputs.emplace_back(qs(choice.name), qs(choice.id));
   }
   refreshCombo(audio_, inputs, qs(settings.audioId));
+  std::vector<std::pair<QString, QString>> textures;
+  for (const auto& choice : rack_.host().textureInputs(id_)) {
+    textures.emplace_back(qs(choice.name), qs(choice.id));
+  }
+  refreshCombo(texture_, textures, qs(settings.textureId));
+  showInterval(snapshot.mode, settings);
+  driftShown_ = settings.drift;
+  if (!driftEvery_->view()->isVisible()) { // not while somebody is choosing
+    driftEvery_->setCurrentIndex(driftEvery_->findData(qs(settings.driftEvery)));
+  }
   std::vector<std::pair<QString, QString>> tags{{rack_.t("Filter.tag.any"), QString()}};
   bool listed = row.filterTag.empty();
   for (const auto& tag : settings.tags) {
@@ -796,7 +905,6 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
       interval = rack_.t("Interval.bars").arg(settings.intervalBars);
       break;
   }
-  interval_->setText(interval);
   QStringList summary;
   for (const auto& [name, id] : inputs) {
     if (id == qs(settings.audioId)) {
@@ -805,6 +913,17 @@ void RackRowWidget::showDrawer(const core::RackRow& row, const core::StripSnapsh
   }
   summary << (interval.isEmpty() ? auto_->currentText() : auto_->currentText() + QStringLiteral(", ") + interval);
   summary_->setLine(summary.join(QStringLiteral(" \u00B7 ")));
+}
+
+void RackRowWidget::showInterval(core::StripSnapshot::Mode mode, const RowSettings& settings) {
+  interval_->setVisible(mode != core::StripSnapshot::Mode::Manual);
+  if (interval_->hasFocus() && interval_->inBars() == countsBars(mode)) {
+    return; // somebody is typing
+  }
+  const QSignalBlocker quiet(interval_);
+  const bool bars = countsBars(mode);
+  interval_->setUnit(bars, rack_.t(bars ? "Interval.bars" : "Interval.seconds"));
+  interval_->setValue(bars ? settings.intervalBars : settings.intervalSeconds);
 }
 
 /// A or B in the thumbnail's corner; without a thumbnail, in the title's line.

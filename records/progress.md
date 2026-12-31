@@ -1356,6 +1356,62 @@ The red run of `00c9146` was something else: GitHub had no macOS runner for the 
 
 ---
 
+## Session 36 · 24 December 2026 · Two docks with one header, and headings that sort
+
+**Intended outcome:** the user's changes to both docks. Decision D59.
+
+**Built**
+- **Settings in the open row:** the interval beside Auto (bars or seconds, whichever the mode uses) and the preset texture source under Audio. Both setting keys existed; the bus actions `IntervalBars`, `IntervalSeconds` and `TextureInput` are new.
+- **Header:** the library has the logo and the menu with "Floating window"; both docks have an × while they float. `DockPlacement` has the code that both use.
+- **Sorting:** clickable headings in place of the drop-down (`LibraryHeadings`), both ways round (`LibraryQuery::reversed`). Stars and times are columns under them.
+
+| Check | Result |
+|---|---|
+| `build.ps1` Release and Debug, with ctest | 540 and 489 tests, none failed; the pack test skipped there, and passed by itself in both with `MILKDOBS_TEST_PACK` on our 55 originals |
+| GCC in WSL, `-fsyntax-only -Werror`, `RackModel.cpp`, `LibraryModel.cpp` | no errors; the docks were not checked with it |
+| Portable OBS 33.0.3, `m6-docks.txt` | every step done, clean exit, OBS's own 1 leak. The library docked, floated, closed and came back; the interval and the texture source were in the saved collection |
+| The same OBS, `m6-library.txt` on our originals | the new sort steps done, clean exit. Its steps `library.row3` and `library.cue` FAILED: it searches for "geiss", which that folder does not have. Not run again with the whole pack |
+| Pictures of both docks, from the tests and from OBS | looked at |
+| `New-Package.ps1` to `build-night-release/package-36`, with `-ContentDir build-night-release/pc35` | T71 static PASS; 9,783 presets, 55 originals; setup `41facf76...23df`, zip `be55e124...7694`; the DLL is the one run in OBS. `build-night-release/content` is out of date (no new originals): do not package from it |
+
+`run-portable.ps1` now sets `WarnedAboutClosingDocks`: OBS shows a message box the first time a dock is closed.
+
+**Not run:** a mouse by hand, OBS with locked docks, a light theme, a scaled screen, CI, the installer itself.
+
+---
+
+## Session 37 · 31 December 2026 · Design for macro drift
+
+**Intended outcome:** a design, with no code, for an option that moves a preset's macros a little on the beat. Decision D60 (proposed).
+
+- **Changed:** [08](../docs/08-audio-timing.md) "Macro drift" and the D60 row in [01](../docs/01-product.md).
+- **Checked:** the design against the code that reads, loads and saves macros, and the beat clock's fields. No build, test or OBS run.
+- **Next:** the user reviews the design, then tries it by eye before the defaults are fixed.
+
+---
+
+## Session 38 · 31 December 2026 · Macro drift built
+
+**Intended outcome:** D60 as designed in session 37, with core tests. Built on `44805b6` with the uncommitted dock work of session 36 in the tree; both were committed together and pushed to main afterwards, at the user's request. Pins unchanged.
+
+**Built:** `core/MacroDrift.{h,cpp}`; the settings `macro_drift` and `macro_drift_every`; one `MacroDrift` per deck in `VisualizerSource`; both settings in the properties; a Drift slider and list under the controller's macro knobs. One departure from the design: a newly loaded preset does not wait two bars ([08](../docs/08-audio-timing.md), rule 4).
+
+| Check | Result |
+|---|---|
+| `build.ps1` Release, with ctest | 551 tests, none failed; the pack test skipped |
+| `build.ps1` Debug, with ctest | 500 tests, none failed; the pack test skipped |
+| GCC in WSL, `-fsyntax-only -Werror`, `MacroDrift.cpp` | no errors |
+| Portable OBS 33.0.3, `m6-drift.txt` | every dock step done, repeats 0, clean exit, 1 leak as before. Red of the test preset: 127 three times with drift off; 153, 159, 128, 187, 96 with it on; 127 after it was set to 0 |
+| `New-Package.ps1` to `build-night-release/package-37`, with `-ContentDir build-night-release/pc35` | T71 static PASS; setup `0f839bf4...0bad`, zip `8b099397...7ca5`; the DLL is the one run in OBS. Not installed |
+
+**Not run:** T20 with drift on, real music, a look by eye, CI, the installer itself.
+
+**Verdict (31 December 2026, after the package):** the user said "Looks good", so the defaults stay (off, `bar`, reach 0.25). The settings, presets and music tried were not recorded.
+
+**Next:** whether `beat` stays and whether any control needs an opt-out are still open; so are T20 with drift on and CI.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.

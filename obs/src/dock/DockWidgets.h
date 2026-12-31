@@ -249,11 +249,14 @@ struct ButtonLook {
 };
 /// Cheap when nothing changed: the refresh timer calls it.
 void setLook(QPushButton* button, const ButtonLook& look);
+/// The two at the end of a dock's header: what has no place of its own, and the close button of a dock that floats.
+[[nodiscard]] QPushButton* makeMenuButton(QWidget* parent, const QString& objectName, const QString& text);
+[[nodiscard]] QPushButton* makeCloseButton(QWidget* parent, const QString& objectName, const QString& text);
 /// Icons are drawn, not files: they take the colour of the button's text.
 enum class Glyph {
   Previous, Next, Shuffle, Dice, Back, Blackout, Pause, TakeAll, Metronome,
   Heart, Star, Folder, CloseAll, OpenAll, Search, ArrowDown, ArrowRight, Funnel, Info,
-  More, GoTo, OnAir,
+  More, GoTo, OnAir, ArrowUp, Close,
 };
 /// Fills the height of `rect`. `filled`: Heart and Star only.
 void drawGlyph(QPainter* painter, Glyph glyph, const QRectF& rect, const QColor& colour, bool filled = false);

@@ -6,6 +6,7 @@
 #include "dock/LibraryDock.h"
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QCursor>
@@ -23,6 +24,7 @@
 
 #include "Runtime.h"
 #include "dock/ControllerDock.h"
+#include "dock/DockPlacement.h"
 #include "dock/LibraryDock.Widget.h"
 #include "dock/RackRowWidget.h"
 #include "milkdobs/core/LibraryModel.h"
@@ -176,6 +178,7 @@ void refresh() {
   if (gLibrary->isVisible()) {
     noteCursorRow();
     refreshSources();
+    gLibrary->setFloats(dockFloats(gLibrary));
   }
   if (++gTicks >= kFoldersEvery && gLibrary->isVisible()) { // a closed dock scans nothing
     gTicks = 0;
@@ -199,12 +202,14 @@ void runTest(const std::string& verb, const std::string& text) {
   const std::string value = space == std::string::npos ? std::string{} : text.substr(space + 1);
   bool ok = false;
   if (verb == "press" && (name == "library.show" || name == "library.hide")) {
-    for (QWidget* w = gLibrary->parentWidget(); w != nullptr; w = w->parentWidget()) {
-      if (auto* dock = qobject_cast<QDockWidget*>(w)) {
-        dock->setVisible(name == "library.show");
-        ok = true;
-        break;
-      }
+    if (auto* dock = dockOf(gLibrary)) {
+      dock->setVisible(name == "library.show");
+      ok = true;
+    }
+  } else if (verb == "press" && name == "library.menu.floating") {
+    if (auto* action = gLibrary->findChild<QAction*>(QString::fromStdString(name))) {
+      action->trigger();
+      ok = true;
     }
   } else if (verb == "press" && name == "library.rescan") {
     scan(presetFolders());
@@ -227,9 +232,10 @@ void runTest(const std::string& verb, const std::string& text) {
     ok = gLibrary->toggleFolder(folder);
   } else if (verb == "press" &&
              (name.starts_with("library.reach.") || name.starts_with("library.group.") ||
-              name.starts_with("library.folders.") || name == "library.foldall" || name == "library.filters.clear")) {
+              name.starts_with("library.folders.") || name.starts_with("library.sort.") || name == "library.close" ||
+              name == "library.foldall" || name == "library.filters.clear")) {
     auto* button = gLibrary->findChild<QAbstractButton*>(QString::fromStdString(name));
-    ok = button != nullptr && button->isEnabled();
+    ok = button != nullptr && button->isEnabled() && !button->isHidden();
     if (ok) {
       button->click();
     }
@@ -248,12 +254,12 @@ void runTest(const std::string& verb, const std::string& text) {
   } else if (verb == "set" && name == "library.tab") {
     gLibrary->findChild<QComboBox*>(QStringLiteral("library.tab"))->setCurrentIndex(std::atoi(value.c_str()));
     ok = true;
-  } else if (verb == "set" && (name == "library.sort" || name == "library.tags")) {
-    auto* sort = gLibrary->findChild<QComboBox*>(QString::fromStdString(name));
-    const int index = sort->findData(QString::fromStdString(value));
+  } else if (verb == "set" && name == "library.tags") {
+    auto* tags = gLibrary->findChild<QComboBox*>(QString::fromStdString(name));
+    const int index = tags->findData(QString::fromStdString(value));
     ok = index >= 0;
     if (ok) {
-      sort->setCurrentIndex(index);
+      tags->setCurrentIndex(index);
     }
   } else if (verb == "shot") {
     const QString folder = qEnvironmentVariable("MILKDOBS_TEST_SHOTS");
@@ -262,12 +268,14 @@ void runTest(const std::string& verb, const std::string& text) {
         gLibrary->grab().save(folder + QStringLiteral("/%1.png").arg(QString::fromStdString(name)));
   }
   blog(ok ? LOG_INFO : LOG_WARNING,
-       "[milkdobs] test: library %s %s %s (%d rows, current '%s')",
+       "[milkdobs] test: library %s %s %s (%d rows, current '%s') %s%s",
        verb.c_str(),
        text.c_str(),
        ok ? "done" : "FAILED",
        gLibrary->rows(),
-       gLibrary->currentPreset().c_str());
+       gLibrary->currentPreset().c_str(),
+       gLibrary->isVisible() ? "" : "closed, ",
+       dockFloats(gLibrary) ? "floating" : "docked");
 }
 
 void onFrontendEvent(enum obs_frontend_event event, void*) {
@@ -297,7 +305,12 @@ void createLibraryDock() {
     return;
   }
   auto* library = new LibraryWidget(
-      {libraryText, cue, edit, [](const core::LibraryView& view) { LibraryStore::instance().setView(view); }});
+      {.text = libraryText,
+       .cue = cue,
+       .edit = edit,
+       .keep = [](const core::LibraryView& view) { LibraryStore::instance().setView(view); },
+       .setFloating = [](bool on) { setDockFloating(gLibrary, on, {.fromRight = 1}); }, // beside the controller
+       .close = [] { closeDockOf(gLibrary); }});
   if (!obs_frontend_add_dock_by_id(
           "milkdobs_library", obs_module_text("MilkDOBS.Library.Title"), library)) { // persisted
     blog(LOG_WARNING, "[milkdobs] the library dock could not be added");
