@@ -1412,6 +1412,16 @@ The red run of `00c9146` was something else: GitHub had no macOS runner for the 
 
 ---
 
+## Session 39 · 31 December 2026 · The Linux smoke test's black pictures
+
+**Found:** CI's Linux job failed "the picture" on `44805b6` and `2b1fd8c`: both screenshots black, every other check passed. `44805b6` added `obs/tests/host/presets/chain`, which sorts first, so the smoke test's take went to `clap/flash-on-beat.milk` instead of `colour/quadrants.milk`.
+
+**Changed:** `packaging/linux/smoke-test.sh` copies those two presets into a folder of its own. Checked with `bash -n` only; there is no OBS in WSL here, so the next CI run is the test. Committed and pushed to main at the user's request.
+
+The macOS job of `2b1fd8c` did not run: GitHub gave it no runner.
+
+---
+
 ### Add an entry for each implementation session
 
 - Date, milestone and intended outcome.

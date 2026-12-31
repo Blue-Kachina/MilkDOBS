@@ -28,8 +28,14 @@ printf '[General]\nFirstRun=true\nConfirmOnExit=false\n\n[Basic]\nProfile=Smoke\
 printf '[General]\nLastVersion=553648131\nEnableAutoUpdates=false\n' >"$config/global.ini"
 printf '[General]\nName=Smoke\n\n[Output]\nMode=Simple\n\n[SimpleOutput]\nFilePath=%s\n\n[Video]\nBaseCX=640\nBaseCY=360\nOutputCX=640\nOutputCY=360\nFPSType=1\nFPSInt=30\n' "$out" >"$config/basic/profiles/Smoke/basic.ini"
 echo '{"osc_enabled": true, "osc_port": 9010}' >"$config/plugin_config/milkdobs/controller.json"
+# Its own folder of just these two: the take goes from the first to the second, which the pictures are checked against.
+# Presets added beside the other test presets must not change which one that is.
+for preset in clap/flash-on-beat.milk colour/quadrants.milk; do
+  mkdir -p "$home/presets/$(dirname "$preset")"
+  cp "$tree/obs/tests/host/presets/$preset" "$home/presets/$preset"
+done
 scene="$home/Smoke.json"
-python3 -I - "$home/click.wav" "$tree/obs/tests/host/presets" "$scene" <<'PY'
+python3 -I - "$home/click.wav" "$home/presets" "$scene" <<'PY'
 import json, sys
 wav, presets, out = sys.argv[1:]
 music, viz, scene = ("6d696c6b-646f-4273-8d%s" % s for s in ("75-736963000001", "76-697a00000001", "73-63656e650001"))
